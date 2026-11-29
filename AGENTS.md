@@ -123,10 +123,22 @@ the F-Droid buildbot queue — verify with
 `curl -s https://f-droid.org/api/v1/packages/app.sidecoin` (JSON when live,
 404 before). Three tester reviews carried it through (mezinster,
 junkerderprovinz, ianrosswilliams — each cost fix rounds, see findings below).
-**Current state:** 26.10.29 (`versionCode 20261029`, fdroiddata recipe commit
-`f1a3075ad1`, source commit `570f266348d8bf40e4aaf6e35b1a6ed24fbc30ba`; GitHub
-release v26.10.29 asset `app-fdroid-release.apk` 20,287,580 bytes, sha256
-`3f851735…a928b83`, signer cert matches `AllowedAPKSigningKeys`). Earlier:
+**Current state:** 26.11.30 (`versionCode 20261130`, recipe commit
+`cd2b6e1065`, source commit `ec2a8471b691aeead0cac155c24039bea0fceafb` =
+peeled v26.11.30; GitHub release v26.11.30 asset `app-fdroid-release.apk`
+20,367,932 bytes, sha256 `3b7a816c…f0fa34`, curl-verified HTTP 200 +
+byte-identical to the built APK, signer cert matches `AllowedAPKSigningKeys`)
+— **update MR
+[fdroiddata!59757](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/59757)
+opened 2026-11-30, pipeline running**. The 26.11.30 release ALSO rewrote the
+store listing against the current app (16 sidechains, 9 mainnet-live,
+mainnet-first copy, live deposit claims, the real host list) and added the
+FreeBank scaffold to `apps/mobile/src/data/platforms.ts` (it was listed by
+the registry but tapped into "Platform not found" — the wallet's
+`apps/wallet/src/data/platforms.ts` has the SAME gap, open follow-up).
+Earlier: 26.10.29 (`versionCode 20261029`, recipe commit `f1a3075ad1`, source
+commit `570f266348d8bf40e4aaf6e35b1a6ed24fbc30ba`; asset 20,287,580 bytes,
+sha256 `3f851735…a928b83`). Before that:
 26.10.5 pipeline `2915044830` all green including the reproducible `check apk`
 step (28.7 MB, 44 native libs — quick-crypto/nitro/OpenSSL removed). mezinster's
 review was answered with note `3958314135`; their follow-up (note
@@ -520,18 +532,24 @@ re-pinned to the real registry after dc33b18) — master CI is green again
 except the long-known desktop-client ubuntu job. The queue (owner order,
 2026-11-30):
 
-1. **THE ANDROID APP ON THE PIXEL 5 — the mobile APK release** (owner:
-   next session moves to the Android app on the Pixel 5). It carries the
-   real Coin News feed, the real SideShift swap, the real mainnet
-   dashboards, the registry update, Flush, the demo-mode removal. Build
-   `assembleFdroidRelease` + `assembleAppstoreDebug` for on-device work,
-   install on the Pixel 5, walk EVERY newly-reachable screen, then run
-   the FULL F-Droid checklist above (the LAUNCH_SIDECHAINS count changed
-   11→16 — listing counts MUST be re-checked, checklist item 5) + the
-   version-bump trio + the one-Builds-block rule + the release sequencing
-   (GitHub asset BEFORE the fdroiddata recipe push). Pixel 5 state: it
-   was ROOTED + 100%-wiped in 2026-11 (see the fdroid-tester skill
-   learnings) — no VPN/PCAPdroid assumptions; verify wlan0's subnet live.
+1. **THE ANDROID RELEASE — SHIPPED 2026-11-30, follow through.** v26.11.30
+   (versionCode 20261130, source commit `ec2a8471`) is released: GitHub
+   release + verified asset up, maintenance copy + listing + release notes
+   rewritten against the current app, recipe pushed as fdroiddata MR
+   **!59757** (pipeline running at session end). Full checklist was run —
+   the one NEW finding it caught: FreeBank was listed by the registry but
+   had no scaffold entry (tapped into "Platform not found") — fixed in
+   mobile `src/data/platforms.ts`; **the wallet's platforms.ts has the
+   SAME gap (open follow-up)**. NEXT ACTIONS: watch !59757 (reviews +
+   pipeline; the Binaries asset is already live so no 404 risk), answer
+   any review rounds same-day; after merge, the F-Droid buildbot publishes
+   — verify with
+   `curl -s https://f-droid.org/api/v1/packages/app.sidecoin` (JSON when
+   live). 26.11.30 (fdroid flavor) is INSTALLED + LAUNCHED on the Pixel 5
+   (`0C151FDD400648`, Android 14) — walk the newly-reachable screens
+   in-app (deposits, swap, feed, platform list) and confirm the fdroid
+   all-unlocked state; Pixel 5 was ROOTED + wiped 2026-11, no
+   VPN/PCAPdroid assumptions.
 2. **BitNames integration** — owner-ordered INSTEAD of Elements+; the
    owner is reaching out to L2L about signet. STILL blocked on the signet
    CTIP: the signet enforcer answers GetCtip slot 2 with `{}` (no

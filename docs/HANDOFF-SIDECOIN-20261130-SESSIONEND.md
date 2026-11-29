@@ -129,3 +129,87 @@ shared 351 (+1 skip) · wallet 431 (29 committed files) + vue-tsc · mobile
 vue-tsc · web 126 · smarthub 5 · desktop 76 · api-client 12 · observability
 17 · sidecoin-api 71. CI green on every job except the pre-existing
 `desktop-client (ubuntu-latest)` failure.
+
+## THE 26.11.30 ANDROID RELEASE (same session, owner order — SHIPPED)
+
+The full F-Droid release flow ran end-to-end the same session. Everything
+below is verified.
+
+**Release contents** (18 mobile+shared commits since v26.10.29): mainnet
+default + signet (betanet retired), the live Thunder account + two-step M5
+deposits, the Flush platform screen (status/escrow/asset registry + M5
+deposits), the real SideShift swap, the real Coin News feed, the real
+mainnet dashboards + eCash Farm spot, the real 16-entry mainnet slot-map
+registry, Demo Mode removal, Flush → Basic-tier entitlements, the
+Buffer-free derivation refactor.
+
+**Checklist results** (AGENTS items 1–11):
+- 1/2 ✓ single Builds block; maintenance copy bumped in the same change
+  (bump commit `ec2a847` tagged v26.11.30 → peeled `ec2a8471b6…`; recipe
+  facts commit `23771e4` pushed with it).
+- 3 ✓ asset re-verified against the actual upload: HTTP 200,
+  content-length 20367932, downloaded sha256 byte-identical to the built
+  APK. Facts recorded in the maintenance copy's rolling log.
+- 4 ✓ `fdroid rewritemeta` zero diff (run twice; the only normalization
+  was line-wrapping the NonFreeNet reason string).
+- 5 ✓ listing REWRITTEN against the app: "10 live sidechains" → "16
+  registered sidechains — 9 live on eCash mainnet"; the 11-bullet chain
+  list → the real 16-entry map (9 mainnet-live + 7 proposed); the stale
+  "runs against signet and betanet" TEST NETWORKS paragraph → mainnet-first
+  copy (fork is live); "deposit & withdraw in development" → deposits LIVE
+  for Thunder + Flush, withdrawals/workflows still disabled-and-labelled;
+  host list updated (esplora.ecash.ninja, flush.markets, sideshift.ai,
+  supaqt.com; betanet host dropped).
+- 7 ✓ flavor-string grep clean (fdroid gates verified in
+  ProBenefitsScreen/SettingsScreen/entitlements; the PRO strings in
+  SendScreen are entitlement-gated and never render on fdroid since the
+  fdroid flavor unlocks everything).
+- 8 ✓ self-rooted screens enumerated by grep: ExploreScreen (fixed in
+  26.10.29) + PlaceholderScreen — BOTH self-apply insets; every other
+  screen uses the shared `Screen` primitive.
+- 9 ✓ mock disclosure: Feed is real Coin News only; swap is real;
+  Markets chart honestly badged "Mock data"; Send coin-control rows
+  labelled "Display-only sample coins"; Toolbox split tool labelled
+  staging/preview (completion is queue item 3).
+- 10 ✓ dead-control sweep: ZERO `<Pressable>` without onPress/disabled.
+- **NEW FINDING (the checklist earning its keep):** FreeBank (mainnet slot
+  130) was rendered by the registry-driven list but had NO scaffold entry —
+  tapping it hit "Platform not found. This platform route does not exist."
+  Fixed in `apps/mobile/src/data/platforms.ts` (Shuttle-pattern entry;
+  live-index facts: activated h978341, treasury 1,000,000 sats, tx
+  `ed79559e…`). **The WALLET's `apps/wallet/src/data/platforms.ts` has the
+  same gap — open follow-up.**
+
+**The artifacts:**
+- APK: `app-fdroid-release.apk` 20,367,932 bytes, sha256
+  `3b7a816cbdf51b8764f9a4b0d2d6b408a88f451cdd0d32a11532caf124f0fa34`,
+  cert `42126930dd…52d65d4` (= AllowedAPKSigningKeys), 42 native libs, 2
+  ttf, no OpenSSL/quick-crypto/nitro; `aapt` confirms
+  versionCode 20261130 / versionName 26.11.30.
+- GitHub release v26.11.30 + asset uploaded with the EXACT required
+  filename; `curl -sIL` 200 + content-length verified.
+- fdroiddata: recipe bumped on a fresh branch off current master
+  (`bump-app.sidecoin-26.11.30`, commit `cd2b6e1065`), pushed to the fork,
+  **MR !59757 opened**, pipeline running at session end. Recipe commit =
+  peeled v26.11.30 = `ec2a8471b691aeead0cac155c24039bea0fceafb`.
+
+**On-device:** 26.11.30 installed over 26.10.29 on the Pixel 5
+(`0C151FDD400648`, Android 14) via `adb install -r` (monotonic code ✓) and
+LAUNCHED — `app.sidecoin/.MainActivity` is the top resumed activity (pid
+verified). The in-app walkthrough of the newly-reachable screens remains
+for the next session.
+
+**CI note:** the v26.11.30 tag run's `release.yml` ci-gate failed on
+`Install Linux dependencies` (ubuntu) — the SAME long-known desktop/tauri
+apt failure (libwebkit2gtk-4.1-dev/libappindicator3-dev do not resolve on
+the Ubuntu 26.04 runner image), which fail-fast-cancelled the macos/windows
+siblings. Not a regression; the guardian on both release commits is green
+on every job except the same known desktop-client (ubuntu) job. Fixing the
+desktop Linux CI deps is its own task.
+
+**Standing verification commands:**
+- MR pipeline: `glab api "projects/fdroid%2Ffdroiddata/merge_requests/59757"`
+- live index (post-merge): `curl -s https://f-droid.org/api/v1/packages/app.sidecoin`
+- the pending slot-46 deposit receipt:
+  `curl -s https://sidecoin.app/v1/drivechain/sidechain/46` (treasury
+  becomes tx `776c7ad4…`)
