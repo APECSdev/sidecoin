@@ -38,8 +38,14 @@ export type TabParamList = {
 export type RootStackParamList = {
   main: NavigatorScreenParams<TabParamList> | undefined;
   onboarding: undefined;
-  /** autoScan: open the QR scanner immediately (the FAB "Scan" action). */
-  send: { autoScan?: boolean } | undefined;
+  /**
+   * autoScan: open the QR scanner immediately (the FAB "Scan" action).
+   * prefillAddress/prefillAmount: the Swap flow's "Send from wallet" hands
+   * a SideShift shift's deposit address (+ intended amount) to the form.
+   */
+  send:
+    | { autoScan?: boolean; prefillAddress?: string; prefillAmount?: string }
+    | undefined;
   receive: undefined;
   settings: undefined;
   swap: undefined;

@@ -1,618 +1,651 @@
 // apps/mobile/src/screens/AssetSwapScreen.tsx
 //
-// Ported from apps/wallet/src/views/AssetSwapView.vue.
+// The REAL SideShift.ai swap flow (owner order 2026-11-29) — ported from the
+// rewritten apps/wallet/src/views/AssetSwapView.vue. The previous revision
+// was the 1:1 port of the old mock "Preview mode" view (fake balances, fake
+// rates, fake liquidity); it was removed with the de-mock sweep.
 //
-// Ported 1:1. The four assets, three market rows, the from/to refs, the
-// flipAssets swap, and all five computeds (selectedFromAsset, selectedToAsset,
-// parsedAmount, estimatedReceive, canPreview, routeStatus) are carried over
-// unchanged — including the fact that the quote is 1:1 in preview mode and
-// `estimatedReceive` is therefore just `parsedAmount.toFixed(8)`.
-//
-// Platform substitutions, no logic loss:
-//   • `<select v-model>` is replaced with a pressable symbol-chip row. RN has
-//     no native <select>; a chip row preserves the same single-choice
-//     semantics and keeps the selected value in the same state variables.
-//   • `<input inputmode="decimal">` -> TextInput with keyboardType
-//     "decimal-pad"; parsing still runs through the same Number() + isFinite
-//     guard.
-//   • `<output>` -> a Text node.
-//   • The route market `<table>` becomes a stacked row list (a 4-column table
-//     is not readable at phone width).
-//   • "Preview quote" remains a disabled-until-valid button exactly as before;
-//     it has no handler in the Vue view either.
+// Flow, identical to the web wallet:
+//   1. the settle-coin list comes LIVE from SideShift's public catalog
+//      (direct fetch — no credential in the app);
+//   2. live pair bounds (min/max deposit + indicative rate) load per coin
+//      through the adapter's /v1/swap/pairs proxy;
+//   3. a shift is created through the adapter's /v1/swap/shift proxy (the
+//      Ed25519 credential is Worker-held — it must never ship in an APK);
+//   4. the user sends ECX to the shift's deposit address — "Send from
+//      wallet" pre-fills SendScreen with it;
+//   5. SideShift settles to the settle address once the deposit confirms;
+//      shift status polls live while the screen is open.
+// Unconfigured proxy => the honest NOT_CONFIGURED notice, never fake data.
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { deriveReceiveAddress } from "@sidecoin/shared";
 
 import { ECASH, GRAY } from "../theme/colors";
 import {
   Badge,
   Body,
-  Button,
   Card,
   Eyebrow,
-  Mono,
   Muted,
+  Screen,
+  SkeletonCard,
 } from "../components/ui";
+import { loadWallet } from "../keystore";
+import type { RootStackParamList } from "../navigation/types";
+import {
+  createSwapShift,
+  fetchSwapCoins,
+  getSwapPairs,
+  getSwapShift,
+  SwapError,
+  type SwapCoin,
+  type SwapPairInfo,
+  type SwapShift,
+} from "../api";
 
-const assets = [
-  {
-    symbol: "eCash",
-    name: "eCash L1",
-    chain: "L1",
-    balance: "1.32257244",
-  },
-  {
-    symbol: "THUNDER",
-    name: "Thunder Network",
-    chain: "Thunder",
-    balance: "3.02700000",
-  },
-  {
-    symbol: "ZSD",
-    name: "zSide",
-    chain: "zSide",
-    balance: "0.70000000",
-  },
-  {
-    symbol: "BTA",
-    name: "BitAssets",
-    chain: "BitAssets",
-    balance: "0.00000000",
-  },
-];
+const SWAPS_STORAGE_KEY = "sidecoin.swaps.v1";
+const POLL_MS = 30_000;
 
-const marketRows = [
-  {
-    pair: "eCash / THUNDER",
-    route: "L1 → Thunder",
-    rate: "1.00000000",
-    liquidity: "94%",
-  },
-  {
-    pair: "THUNDER / ZSD",
-    route: "Thunder → zSide",
-    rate: "0.99750000",
-    liquidity: "81%",
-  },
-  {
-    pair: "eCash / BTA",
-    route: "L1 → BitAssets",
-    rate: "1.00000000",
-    liquidity: "Preview",
-  },
-];
+interface StoredSwap {
+  id: string;
+  createdAt: number;
+  depositCoin: string;
+  settleCoin: string;
+  settleAddress: string;
+  depositAddress: string | null;
+  depositAmount?: string;
+}
 
 export function AssetSwapScreen(): React.JSX.Element {
-  const insets = useSafeAreaInsets();
-  const [fromAsset, setFromAsset] = useState("eCash");
-  const [toAsset, setToAsset] = useState("THUNDER");
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+
+  const [coins, setCoins] = useState<SwapCoin[]>([]);
+  const [coinsLoading, setCoinsLoading] = useState(true);
+  const [coinsError, setCoinsError] = useState<string | null>(null);
+
+  const [settleCoin, setSettleCoin] = useState("");
+  const [settleAddress, setSettleAddress] = useState("");
+  const [refundAddress, setRefundAddress] = useState("");
   const [amount, setAmount] = useState("");
-  const [slippage] = useState("0.50");
 
-  const selectedFromAsset =
-    assets.find((asset) => asset.symbol === fromAsset) ?? assets[0];
-  const selectedToAsset =
-    assets.find((asset) => asset.symbol === toAsset) ?? assets[1];
+  const [pairInfo, setPairInfo] = useState<SwapPairInfo | null>(null);
+  const [pairLoading, setPairLoading] = useState(false);
+  const [pairError, setPairError] = useState<string | null>(null);
 
-  const parsedAmount = (() => {
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [notConfigured, setNotConfigured] = useState(false);
+  const [activeShift, setActiveShift] = useState<SwapShift | null>(null);
+
+  const [storedSwaps, setStoredSwaps] = useState<StoredSwap[]>([]);
+  const [statuses, setStatuses] = useState<
+    Record<string, SwapShift | SwapError>
+  >({});
+
+  // ECX is always the deposit coin; the destination list is the live
+  // catalog filtered to single-network, online, non-ECX coins.
+  const settleChoices = useMemo(
+    () =>
+      coins.filter(
+        (coin) =>
+          coin.coin !== "ECX" &&
+          coin.networks.length === 1 &&
+          !coin.settleOffline,
+      ),
+    [coins],
+  );
+
+  const selectedCoin = useMemo(
+    () => settleChoices.find((c) => c.coin === settleCoin) ?? null,
+    [settleChoices, settleCoin],
+  );
+
+  const amountOutsideBounds = useMemo(() => {
+    if (!pairInfo || amount.trim() === "") return false;
     const n = Number(amount);
-    return Number.isFinite(n) && n > 0 ? n : 0;
-  })();
+    if (!Number.isFinite(n) || n <= 0) return false;
+    const min = pairInfo.min ? Number(pairInfo.min) : null;
+    const max = pairInfo.max ? Number(pairInfo.max) : null;
+    if (min != null && n < min) return true;
+    if (max != null && n > max) return true;
+    return false;
+  }, [pairInfo, amount]);
 
-  const estimatedReceive = !parsedAmount
-    ? "0.00000000"
-    : parsedAmount.toFixed(8);
+  const canCreate =
+    !coinsLoading &&
+    !coinsError &&
+    settleCoin !== "" &&
+    settleAddress.trim() !== "" &&
+    !creating &&
+    !amountOutsideBounds;
 
-  const canPreview = parsedAmount > 0 && fromAsset !== toAsset;
+  const loadSwaps = useCallback(async () => {
+    try {
+      const raw = await AsyncStorage.getItem(SWAPS_STORAGE_KEY);
+      const parsed = raw ? (JSON.parse(raw) as StoredSwap[]) : [];
+      if (Array.isArray(parsed)) setStoredSwaps(parsed);
+    } catch {
+      setStoredSwaps([]);
+    }
+  }, []);
 
-  const routeStatus =
-    fromAsset === toAsset
-      ? "Choose another asset"
-      : !parsedAmount
-        ? "Enter an amount"
-        : "Route ready";
+  const persistSwap = useCallback(async (swap: StoredSwap) => {
+    const next = [...storedSwaps, swap].slice(-20);
+    setStoredSwaps(next);
+    try {
+      await AsyncStorage.setItem(SWAPS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Storage full/unavailable: the in-memory list still works this visit.
+    }
+  }, [storedSwaps]);
 
-  function flipAssets(): void {
-    const currentFrom = fromAsset;
-    setFromAsset(toAsset);
-    setToAsset(currentFrom);
-  }
+  const loadCoins = useCallback(async () => {
+    setCoinsLoading(true);
+    setCoinsError(null);
+    try {
+      const all = await fetchSwapCoins();
+      setCoins(all);
+      setSettleCoin((current) => {
+        if (current !== "") return current;
+        const first = all.find(
+          (coin) =>
+            coin.coin !== "ECX" &&
+            coin.networks.length === 1 &&
+            !coin.settleOffline,
+        );
+        return first ? first.coin : "";
+      });
+    } catch (e) {
+      console.error("[AssetSwapScreen] Failed to load SideShift coins:", e);
+      setCoinsError(
+        "The SideShift coin catalog is unavailable right now. Please try again.",
+      );
+    } finally {
+      setCoinsLoading(false);
+    }
+  }, []);
 
-  function renderAssetChips(
-    selected: string,
-    onSelect: (symbol: string) => void,
-  ): React.JSX.Element {
-    return (
-      <View style={styles.chipRow}>
-        {assets.map((asset) => {
-          const isSelected = asset.symbol === selected;
-          return (
-            <Pressable
-              key={asset.symbol}
-              accessibilityRole="button"
-              accessibilityState={{ selected: isSelected }}
-              onPress={() => onSelect(asset.symbol)}
-              style={[styles.chip, isSelected ? styles.chipActive : null]}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  isSelected ? styles.chipTextActive : null,
-                ]}
-              >
-                {asset.symbol}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    );
-  }
+  const loadPairInfo = useCallback(async () => {
+    if (settleCoin === "") {
+      setPairInfo(null);
+      return;
+    }
+    setPairLoading(true);
+    setPairError(null);
+    try {
+      const pairs = await getSwapPairs(`ECX,${settleCoin}`);
+      setPairInfo(
+        pairs.find(
+          (p) => p.depositCoin === "ECX" && p.settleCoin === settleCoin,
+        ) ?? null,
+      );
+    } catch (e) {
+      console.error("[AssetSwapScreen] Failed to load pair bounds:", e);
+      setPairInfo(null);
+      setPairError("Live pair bounds are unavailable right now.");
+    } finally {
+      setPairLoading(false);
+    }
+  }, [settleCoin]);
+
+  const refreshStatus = useCallback(async (id: string) => {
+    try {
+      const shift = await getSwapShift(id);
+      setStatuses((prev) => ({ ...prev, [id]: shift }));
+    } catch (e) {
+      console.error("[AssetSwapScreen] Shift status fetch failed:", e);
+      setStatuses((prev) => ({ ...prev, [id]: e as SwapError }));
+    }
+  }, []);
+
+  const pollAll = useCallback(async () => {
+    for (const swap of storedSwaps) {
+      await refreshStatus(swap.id);
+    }
+  }, [storedSwaps, refreshStatus]);
+
+  const createShift = useCallback(async () => {
+    setCreateError(null);
+    setNotConfigured(false);
+    setActiveShift(null);
+    setCreating(true);
+    try {
+      const wallet = await loadWallet({ authenticate: false });
+      // Refund route: the wallet's own receive address when the user did not
+      // override it, so a failed shift auto-refunds into THIS wallet.
+      const refund =
+        refundAddress.trim() ||
+        (wallet
+          ? deriveReceiveAddress(wallet.mnemonic, wallet.network, 0)
+          : "");
+
+      const shift = await createSwapShift({
+        depositCoin: "ECX",
+        settleCoin,
+        settleAddress: settleAddress.trim(),
+        ...(refund ? { refundAddress: refund } : {}),
+        ...(amount.trim() ? { depositAmount: amount.trim() } : {}),
+      });
+      setActiveShift(shift);
+
+      await persistSwap({
+        id: shift.id,
+        createdAt: Date.now(),
+        depositCoin: String(shift.depositCoin ?? "ECX"),
+        settleCoin: String(shift.settleCoin ?? settleCoin),
+        settleAddress: settleAddress.trim(),
+        depositAddress: shift.depositAddress ?? null,
+        ...(amount.trim() ? { depositAmount: amount.trim() } : {}),
+      });
+      void refreshStatus(shift.id);
+    } catch (e) {
+      console.error("[AssetSwapScreen] Failed to create shift:", e);
+      if (e instanceof SwapError) {
+        if (e.code === "NOT_CONFIGURED") {
+          setNotConfigured(true);
+        } else {
+          setCreateError(e.message);
+        }
+      } else {
+        setCreateError(
+          "We couldn't create the swap. Please check your connection and try again.",
+        );
+      }
+    } finally {
+      setCreating(false);
+    }
+  }, [
+    refundAddress,
+    settleCoin,
+    settleAddress,
+    amount,
+    persistSwap,
+    refreshStatus,
+  ]);
+
+  const statusText = useCallback((swap: StoredSwap): string => {
+    const s = statuses[swap.id];
+    if (!s) return "Checking…";
+    if (s instanceof SwapError) return "Status unavailable";
+    return s.status ?? "Created";
+  }, [statuses]);
+
+  const shiftIsTerminal = useCallback(
+    (swap: StoredSwap): boolean => {
+      const s = statuses[swap.id];
+      if (!s || s instanceof SwapError) return false;
+      return s.status === "settled" || s.status === "refunded";
+    },
+    [statuses],
+  );
+
+  const sendFromWallet = useCallback(
+    (swap: StoredSwap) => {
+      if (!swap.depositAddress) return;
+      navigation.navigate("send", {
+        prefillAddress: swap.depositAddress,
+        ...(swap.depositAmount
+          ? { prefillAmount: swap.depositAmount }
+          : {}),
+      });
+    },
+    [navigation],
+  );
+
+  useEffect(() => {
+    void loadSwaps();
+    void loadCoins();
+  }, [loadSwaps, loadCoins]);
+
+  useEffect(() => {
+    void loadPairInfo();
+  }, [loadPairInfo]);
+
+  useEffect(() => {
+    void pollAll();
+    const timer = setInterval(() => void pollAll(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [pollAll]);
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <Card style={styles.hero}>
-        <View style={styles.heroTags}>
-          <Eyebrow>Asset routing</Eyebrow>
-          <Badge label="Preview mode" tone="active" />
-        </View>
+    <Screen>
+      <Eyebrow>Asset routing</Eyebrow>
+      <View style={styles.headingRow}>
+        <Text style={styles.title}>Asset Swap</Text>
+        <Badge label="SideShift.ai" tone="active" />
+      </View>
+      <Muted>
+        Swap ECX from this wallet for another coin through SideShift.ai. The
+        rate is set when your deposit confirms; refunds return to your wallet
+        automatically if a shift cannot settle.
+      </Muted>
 
-        <Text style={styles.heroTitle}>Asset Swap</Text>
-        <Body style={styles.heroBody}>
-          Swap between eCash and Drivechain assets on Signet. Preview routes,
-          quotes, fees, and settlement paths from one wallet-native trading
-          surface.
-        </Body>
+      {notConfigured ? (
+        <Card tone="inset" testID="swap-not-configured">
+          <Body>
+            The swap service is not connected yet. The sidecoin-api swap proxy
+            needs its SideShift credentials configured before shifts can be
+            created.
+          </Body>
+        </Card>
+      ) : null}
 
-        <View style={styles.statsRow}>
-          <View style={styles.statCell}>
-            <Text style={styles.statValue}>8</Text>
-            <Text style={styles.statLabel}>Assets</Text>
-          </View>
-          <View style={[styles.statCell, styles.statCellBordered]}>
-            <Text style={styles.statValue}>12</Text>
-            <Text style={styles.statLabel}>Routes</Text>
-          </View>
-          <View style={styles.statCell}>
-            <Text style={styles.statValue}>Signet</Text>
-            <Text style={styles.statLabel}>Network</Text>
-          </View>
-        </View>
+      {/* From: always ECX from this wallet */}
+      <Card tone="inset">
+        <Body>From</Body>
+        <Muted>Your ECX (eCash mainnet)</Muted>
+        <TextInput
+          value={amount}
+          onChangeText={setAmount}
+          keyboardType="decimal-pad"
+          placeholder="Amount (optional)"
+          placeholderTextColor={GRAY[600]}
+          style={styles.amountInput}
+          testID="swap-amount"
+        />
+        <Text style={styles.fromCoinLabel}>ECX</Text>
       </Card>
 
-      <Card style={styles.swapCard}>
-        {/* From */}
-        <Card tone="inset" style={styles.sideCard}>
-          <View style={styles.sideHead}>
-            <View style={styles.sideHeadCopy}>
-              <Text style={styles.sideLabel}>From</Text>
-              <Muted style={styles.sideName}>{selectedFromAsset.name}</Muted>
-            </View>
-            <Muted style={styles.sideBalance}>
-              Balance: {selectedFromAsset.balance}
-            </Muted>
-          </View>
+      {/* To */}
+      <Card tone="inset">
+        <Body>To</Body>
+        <Muted>{selectedCoin ? selectedCoin.name : "—"}</Muted>
 
-          <View style={styles.amountRow}>
-            <TextInput
-              value={amount}
-              onChangeText={setAmount}
-              keyboardType="decimal-pad"
-              placeholder="0.0"
-              placeholderTextColor={GRAY[700]}
-              style={styles.amountInput}
-            />
+        {coinsLoading ? (
+          <Muted>Loading coins…</Muted>
+        ) : coinsError ? (
+          <Muted>{coinsError}</Muted>
+        ) : (
+          <View style={styles.chipRow} testID="swap-coin-chips">
+            {settleChoices.map((coin) => (
+              <Pressable
+                key={coin.coin}
+                onPress={() => setSettleCoin(coin.coin)}
+                testID={`swap-coin-${coin.coin}`}
+                style={[
+                  styles.chip,
+                  coin.coin === settleCoin ? styles.chipSelected : null,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    coin.coin === settleCoin ? styles.chipTextSelected : null,
+                  ]}
+                >
+                  {coin.coin}
+                </Text>
+              </Pressable>
+            ))}
           </View>
+        )}
 
-          {renderAssetChips(fromAsset, setFromAsset)}
-        </Card>
-
-        <View style={styles.flipRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Flip swap direction"
-            onPress={flipAssets}
-            style={styles.flipButton}
-          >
-            <Text style={styles.flipGlyph}>⇅</Text>
-          </Pressable>
-        </View>
-
-        {/* To */}
-        <Card tone="inset" style={styles.sideCard}>
-          <View style={styles.sideHead}>
-            <View style={styles.sideHeadCopy}>
-              <Text style={styles.sideLabel}>To</Text>
-              <Muted style={styles.sideName}>{selectedToAsset.name}</Muted>
-            </View>
-            <Muted style={styles.sideBalance}>
-              Balance: {selectedToAsset.balance}
-            </Muted>
-          </View>
-
-          <View style={styles.amountRow}>
-            <Text style={styles.amountOutput}>{estimatedReceive}</Text>
-          </View>
-
-          {renderAssetChips(toAsset, setToAsset)}
-        </Card>
-
-        {/* Route details */}
-        <Card tone="inset" style={styles.routeCard}>
-          <View style={styles.routeRow}>
-            <Text style={styles.routeLabel}>Route</Text>
-            <Text style={styles.routeValue}>
-              {selectedFromAsset.chain} → {selectedToAsset.chain}
-            </Text>
-          </View>
-          <View style={styles.routeRow}>
-            <Text style={styles.routeLabel}>Rate</Text>
-            <Text style={styles.routeValue}>1.00000000</Text>
-          </View>
-          <View style={styles.routeRow}>
-            <Text style={styles.routeLabel}>Slippage tolerance</Text>
-            <Text style={styles.routeValue}>{slippage}%</Text>
-          </View>
-          <View style={styles.routeRow}>
-            <Text style={styles.routeLabel}>Estimated fee</Text>
-            <Text style={styles.routeValue}>0.00001000 BTC</Text>
-          </View>
-          <View style={styles.routeRow}>
-            <Text style={styles.routeLabel}>Settlement path</Text>
-            <Text style={styles.routeValue}>Signet route preview</Text>
-          </View>
-          <View style={styles.routeRow}>
-            <Text style={styles.routeLabel}>Status</Text>
-            <Text style={styles.routeStatus}>{routeStatus}</Text>
-          </View>
-        </Card>
-
-        <Button
-          label="Preview quote"
-          disabled={!canPreview}
-          onPress={() => {
-            /* Preview only — the Vue view has no handler on this button. */
-          }}
-          fullWidth
-          style={styles.previewButton}
+        <TextInput
+          value={settleAddress}
+          onChangeText={setSettleAddress}
+          placeholder="Your destination address"
+          placeholderTextColor={GRAY[600]}
+          style={styles.addressInput}
+          testID="swap-settle-address"
+        />
+        <TextInput
+          value={refundAddress}
+          onChangeText={setRefundAddress}
+          placeholder="Refund address (optional — defaults to your ECX wallet)"
+          placeholderTextColor={GRAY[600]}
+          style={styles.addressInput}
+          testID="swap-refund-address"
         />
       </Card>
 
-      <Card style={styles.marketCard}>
-        <View style={styles.marketHead}>
-          <Text style={styles.marketTitle}>Route Market</Text>
-          <Muted style={styles.marketSub}>Signet liquidity preview</Muted>
-        </View>
-
-        <View style={styles.marketTable}>
-          <View style={styles.marketHeaderRow}>
-            <Text style={styles.marketTh}>Pair / Route</Text>
-            <Text style={styles.marketThRight}>Rate</Text>
+      {/* Live pair bounds */}
+      {pairLoading ? (
+        <Muted>Loading pair bounds…</Muted>
+      ) : pairError ? (
+        <Muted>{pairError}</Muted>
+      ) : pairInfo ? (
+        <Card tone="inset" testID="swap-pair-bounds">
+          <View style={styles.boundsRow}>
+            <Muted>Deposit range</Muted>
+            <Text style={styles.boundsValue}>
+              {pairInfo.min ?? "—"} – {pairInfo.max ?? "—"} ECX
+            </Text>
           </View>
-          {marketRows.map((row) => (
-            <View key={row.pair} style={styles.marketRow}>
-              <View style={styles.marketCell}>
-                <Text style={styles.marketPair}>{row.pair}</Text>
-                <Text style={styles.marketRoute}>{row.route}</Text>
-              </View>
-              <View style={styles.marketCellEnd}>
-                <Mono style={styles.marketRate}>{row.rate}</Mono>
-                <Text style={styles.marketLiquidity}>{row.liquidity}</Text>
-              </View>
-            </View>
-          ))}
-        </View>
-      </Card>
+          <View style={styles.boundsRow}>
+            <Muted>Indicative rate</Muted>
+            <Text style={styles.boundsValue}>
+              1 ECX ≈ {pairInfo.rate ?? "—"} {pairInfo.settleCoin}
+            </Text>
+          </View>
+          <Muted>
+            Variable shifts settle at the market rate when your deposit is
+            received — the figure above is indicative.
+          </Muted>
+        </Card>
+      ) : null}
 
-      <Card style={styles.flowCard}>
-        <Text style={styles.marketTitle}>Swap Flow</Text>
-        <View style={styles.flowSteps}>
-          {[
-            { eyebrow: "Step 1", title: "Choose route" },
-            { eyebrow: "Step 2", title: "Preview quote" },
-            { eyebrow: "Step 3", title: "Settle on Signet" },
-          ].map((step) => (
-            <Card key={step.eyebrow} tone="inset" style={styles.flowStep}>
-              <Text style={styles.flowEyebrow}>{step.eyebrow}</Text>
-              <Text style={styles.flowTitle}>{step.title}</Text>
-            </Card>
-          ))}
-        </View>
-      </Card>
-
-      <Card tone="accent" style={styles.routingCard}>
-        <Text style={styles.routingTitle}>Drivechain Routing</Text>
-        <Muted style={styles.routingBody}>
-          Move value between L1, Thunder, zSide, BitAssets, and future
-          Drivechain markets from one Sidecoin wallet.
+      {amountOutsideBounds ? (
+        <Muted>
+          That amount is outside the live deposit range for this pair.
         </Muted>
+      ) : null}
+      {createError ? <Muted>{createError}</Muted> : null}
+
+      <Pressable
+        onPress={() => void createShift()}
+        disabled={!canCreate}
+        style={[styles.createButton, !canCreate ? styles.createDisabled : null]}
+        testID="swap-create"
+      >
+        <Text style={styles.createButtonText}>
+          {creating ? "Creating shift…" : "Create shift"}
+        </Text>
+      </Pressable>
+
+      {/* Created shift */}
+      {activeShift && activeShift.depositAddress ? (
+        <Card tone="inset" testID="swap-active-shift">
+          <Body>Shift created</Body>
+          <Muted>
+            Send ECX to the deposit address below. SideShift settles{" "}
+            {String(activeShift.settleCoin ?? "")} to your address once the
+            deposit confirms.
+          </Muted>
+          <Text style={styles.depositAddress} selectable>
+            {activeShift.depositAddress}
+          </Text>
+          {activeShift.min || activeShift.max ? (
+            <Muted>
+              Deposit range: {activeShift.min ?? "—"} – {activeShift.max ?? "—"}{" "}
+              ECX
+            </Muted>
+          ) : null}
+          <Pressable
+            onPress={() =>
+              sendFromWallet({
+                id: activeShift.id,
+                createdAt: Date.now(),
+                depositCoin: String(activeShift.depositCoin ?? "ECX"),
+                settleCoin: String(activeShift.settleCoin ?? ""),
+                settleAddress: String(activeShift.settleAddress ?? ""),
+                depositAddress: activeShift.depositAddress,
+                ...(amount.trim() ? { depositAmount: amount.trim() } : {}),
+              })
+            }
+            style={styles.sendButton}
+            testID="swap-send-from-wallet"
+          >
+            <Text style={styles.sendButtonText}>Send from wallet</Text>
+          </Pressable>
+        </Card>
+      ) : null}
+
+      {/* Stored shifts */}
+      <Card tone="inset">
+        <Body>Your shifts</Body>
+        {storedSwaps.length === 0 ? (
+          <SkeletonCard lines={1} />
+        ) : (
+          [...storedSwaps].reverse().map((swap) => (
+            <View key={swap.id} style={styles.shiftRow} testID={`swap-item-${swap.id}`}>
+              <View style={styles.boundsRow}>
+                <Text style={styles.shiftPair}>ECX → {swap.settleCoin}</Text>
+                <Badge
+                  label={statusText(swap)}
+                  tone={shiftIsTerminal(swap) ? "active" : "neutral"}
+                />
+              </View>
+              <Text style={styles.depositAddressSmall} selectable>
+                {swap.depositAddress ?? "address unassigned"}
+              </Text>
+              {swap.depositAddress && !shiftIsTerminal(swap) ? (
+                <Pressable onPress={() => sendFromWallet(swap)}>
+                  <Text style={styles.sendLink}>Send from wallet</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ))
+        )}
       </Card>
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    gap: 24,
-  },
-  hero: {
-    padding: 24,
-  },
-  heroTags: {
+  headingRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
     alignItems: "center",
     gap: 8,
+    marginTop: 4,
   },
-  heroTitle: {
-    marginTop: 12,
-    fontSize: 34,
+  title: {
+    fontSize: 28,
     fontWeight: "900",
     color: "#ffffff",
-  },
-  heroBody: {
-    marginTop: 12,
-    fontSize: 13,
-    lineHeight: 22,
-  },
-  statsRow: {
-    marginTop: 20,
-    flexDirection: "row",
-    borderWidth: 1,
-    borderColor: GRAY[800],
-    borderRadius: 16,
-    backgroundColor: "rgba(3,7,18,0.7)",
-    padding: 12,
-  },
-  statCell: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: 8,
-  },
-  statCellBordered: {
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: GRAY[800],
-  },
-  statValue: {
-    fontSize: 18,
-    fontWeight: "900",
-    color: ECASH[400],
-  },
-  statLabel: {
-    marginTop: 2,
-    fontSize: 10,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    color: GRAY[500],
-  },
-  swapCard: {
-    padding: 16,
-  },
-  sideCard: {
-    padding: 16,
-  },
-  sideHead: {
-    marginBottom: 12,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 12,
-  },
-  sideHeadCopy: {
-    flexShrink: 1,
-  },
-  sideLabel: {
-    fontSize: 13,
-    color: GRAY[400],
-  },
-  sideName: {
-    marginTop: 4,
-    fontSize: 12,
-  },
-  sideBalance: {
-    fontSize: 12,
-    color: GRAY[600],
-  },
-  amountRow: {
-    flexDirection: "row",
   },
   amountInput: {
-    flex: 1,
-    minWidth: 0,
+    marginTop: 12,
     fontSize: 28,
     fontWeight: "600",
     color: "#ffffff",
-    padding: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: GRAY[800],
+    paddingVertical: 6,
   },
-  amountOutput: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 28,
-    fontWeight: "600",
-    color: "#ffffff",
+  fromCoinLabel: {
+    marginTop: 4,
+    fontSize: 13,
+    fontWeight: "700",
+    color: ECASH[400],
   },
   chipRow: {
-    marginTop: 12,
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
+    marginTop: 12,
   },
   chip: {
     borderWidth: 1,
     borderColor: GRAY[700],
-    borderRadius: 10,
-    backgroundColor: GRAY[900],
+    borderRadius: 6,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 6,
   },
-  chipActive: {
+  chipSelected: {
     borderColor: ECASH[500],
+    backgroundColor: "rgba(16, 185, 129, 0.12)",
   },
   chipText: {
     fontSize: 13,
-    fontWeight: "600",
+    fontWeight: "700",
     color: GRAY[300],
   },
-  chipTextActive: {
+  chipTextSelected: {
+    color: ECASH[400],
+  },
+  addressInput: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: GRAY[700],
+    borderRadius: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 13,
+    fontFamily: "monospace",
     color: "#ffffff",
   },
-  flipRow: {
+  boundsRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 8,
+  },
+  boundsValue: {
+    fontSize: 13,
+    fontFamily: "monospace",
+    color: "#ffffff",
+  },
+  createButton: {
+    marginTop: 16,
+    backgroundColor: ECASH[600],
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: "center",
+  },
+  createDisabled: {
+    backgroundColor: GRAY[800],
+  },
+  createButtonText: {
+    color: "#ffffff",
+    fontWeight: "900",
+    fontSize: 14,
+  },
+  depositAddress: {
+    marginTop: 8,
+    fontSize: 12,
+    fontFamily: "monospace",
+    color: GRAY[200],
+  },
+  depositAddressSmall: {
+    marginTop: 4,
+    fontSize: 11,
+    fontFamily: "monospace",
+    color: GRAY[500],
+  },
+  sendButton: {
+    marginTop: 12,
+    backgroundColor: ECASH[600],
+    borderRadius: 12,
     paddingVertical: 12,
     alignItems: "center",
   },
-  flipButton: {
-    borderWidth: 1,
-    borderColor: GRAY[700],
-    borderRadius: 999,
-    backgroundColor: GRAY[950],
-    padding: 8,
-  },
-  flipGlyph: {
-    fontSize: 16,
-    color: GRAY[300],
-  },
-  routeCard: {
-    marginTop: 16,
-    padding: 16,
-    gap: 8,
-  },
-  routeRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 16,
-  },
-  routeLabel: {
-    fontSize: 13,
-    color: GRAY[400],
-  },
-  routeValue: {
-    flexShrink: 1,
-    fontSize: 13,
-    textAlign: "right",
-    color: GRAY[200],
-  },
-  routeStatus: {
-    flexShrink: 1,
-    fontSize: 13,
-    textAlign: "right",
-    color: ECASH[300],
-  },
-  previewButton: {
-    marginTop: 16,
-  },
-  marketCard: {
-    overflow: "hidden",
-  },
-  marketHead: {
-    borderBottomWidth: 1,
-    borderBottomColor: GRAY[800],
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-  },
-  marketTitle: {
-    fontSize: 18,
+  sendButtonText: {
+    color: "#ffffff",
     fontWeight: "900",
-    color: "#ffffff",
-  },
-  marketSub: {
-    marginTop: 4,
     fontSize: 13,
   },
-  marketTable: {
-    padding: 4,
-  },
-  marketHeaderRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    backgroundColor: "rgba(3,7,18,0.6)",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  marketTh: {
-    fontSize: 11,
+  sendLink: {
+    marginTop: 6,
+    fontSize: 12,
     fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    color: GRAY[500],
-  },
-  marketThRight: {
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    color: GRAY[500],
-  },
-  marketRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    borderTopWidth: 1,
-    borderTopColor: GRAY[800],
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  marketCell: {
-    flexShrink: 1,
-    gap: 4,
-  },
-  marketCellEnd: {
-    alignItems: "flex-end",
-    gap: 4,
-  },
-  marketPair: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#ffffff",
-  },
-  marketRoute: {
-    fontSize: 13,
-    color: GRAY[400],
-  },
-  marketRate: {
-    fontSize: 13,
-    color: ECASH[300],
-  },
-  marketLiquidity: {
-    fontSize: 13,
-    color: GRAY[300],
-  },
-  flowCard: {
-    padding: 20,
-  },
-  flowSteps: {
-    marginTop: 16,
-    gap: 12,
-  },
-  flowStep: {
-    padding: 16,
-  },
-  flowEyebrow: {
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 2,
-    color: GRAY[500],
-  },
-  flowTitle: {
-    marginTop: 4,
-    fontWeight: "600",
-    color: "#ffffff",
-  },
-  routingCard: {
-    padding: 20,
-  },
-  routingTitle: {
-    fontSize: 18,
-    fontWeight: "900",
     color: ECASH[400],
   },
-  routingBody: {
-    marginTop: 8,
-    fontSize: 13,
-    lineHeight: 22,
+  shiftRow: {
+    marginTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: GRAY[800],
+    paddingTop: 12,
+  },
+  shiftPair: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#ffffff",
   },
 });

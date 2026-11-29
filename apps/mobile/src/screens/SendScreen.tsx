@@ -164,6 +164,27 @@ export function SendScreen(): React.JSX.Element {
     }
   }, [route.params?.autoScan, navigation]);
 
+  // The Swap flow ("Send from wallet") lands here with a shift's deposit
+  // address (+ the intended amount) so the user gets a ready-to-sign form.
+  // The params are cleared right away (autoScan precedent) and are visible
+  // state only — the user still reviews and confirms before signing.
+  React.useEffect(() => {
+    const prefillAddress = route.params?.prefillAddress;
+    const prefillAmount = route.params?.prefillAmount;
+    if (typeof prefillAddress === "string" && prefillAddress !== "") {
+      setAddress(prefillAddress);
+    }
+    if (typeof prefillAmount === "string" && prefillAmount !== "") {
+      setAmount(prefillAmount);
+    }
+    if (prefillAddress !== undefined || prefillAmount !== undefined) {
+      navigation.setParams({
+        prefillAddress: undefined,
+        prefillAmount: undefined,
+      });
+    }
+  }, [route.params?.prefillAddress, route.params?.prefillAmount, navigation]);
+
   // The network label tracks the stored wallet network (the wallet default is
   // mainnet), so the header chip stays truthful instead of hardcoding one
   // network name.

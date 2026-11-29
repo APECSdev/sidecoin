@@ -9,6 +9,7 @@
 
 import {
   SidecoinClient,
+  DEFAULT_BASE_URL,
   type SidechainSummary,
   type DepositsPage,
   type WalletBalance,
@@ -655,4 +656,154 @@ export async function getRawTransaction(
     throw new Error(`Raw tx ${txid} returned non-hex data: ${hex.slice(0, 40)}…`);
   }
   return hex;
+}
+
+// ---------------------------------------------------------------------------
+// SideShift.ai swap surface (owner order 2026-11-29; parity with the web
+// wallet's api module). Public coin catalog read directly from sideshift.ai
+// (CORS-free in RN, no credential); affiliate-scoped calls go through the
+// sidecoin-api Worker's /v1/swap/* proxy, which holds the Ed25519
+// credential server-side. Unconfigured Worker => 503 NOT_CONFIGURED.
+// ---------------------------------------------------------------------------
+
+/** Public, credential-free SideShift coin catalog. */
+export const SIDESHIFT_COINS_URL = "https://sideshift.ai/api/v2/coins";
+
+export interface SwapCoin {
+  coin: string;
+  name: string;
+  networks: string[];
+  mainnet: string;
+  depositOffline: boolean;
+  settleOffline: boolean;
+}
+
+/** A SideShift shift (variable-rate for ECX deposits). */
+export interface SwapShift {
+  id: string;
+  depositCoin: string;
+  settleCoin: string;
+  depositAddress: string | null;
+  depositMemo?: string | null;
+  settleAddress?: string | null;
+  min?: string | null;
+  max?: string | null;
+  status?: string;
+  rate?: string | null;
+  createdAt?: string;
+  [key: string]: unknown;
+}
+
+/** Live pair bounds + indicative rate. */
+export interface SwapPairInfo {
+  depositCoin: string;
+  settleCoin: string;
+  depositNetwork?: string;
+  settleNetwork?: string;
+  min?: string;
+  max?: string;
+  rate?: string;
+  [key: string]: unknown;
+}
+
+/** Error from the swap proxy, carrying the adapter error code verbatim. */
+export class SwapError extends Error {
+  readonly code: string;
+  readonly status: number;
+  constructor(code: string, message: string, status: number) {
+    super(message);
+    this.name = "SwapError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+function swapBase(): string {
+  return `${_apiBaseUrl || DEFAULT_BASE_URL}/swap`;
+}
+
+async function swapErrorFrom(res: Response): Promise<SwapError> {
+  let code = "UPSTREAM_ERROR";
+  let message = `Swap proxy returned HTTP ${res.status}.`;
+  try {
+    const body = (await res.json()) as {
+      error?: { code?: string; message?: string };
+    };
+    if (body?.error?.code) code = body.error.code;
+    if (body?.error?.message) message = body.error.message;
+  } catch {
+    // Non-JSON body: keep the HTTP-level fallbacks.
+  }
+  return new SwapError(code, message, res.status);
+}
+
+/** Fetch the public SideShift coin catalog (no credential, direct). */
+export async function fetchSwapCoins(): Promise<SwapCoin[]> {
+  const res = await globalThis.fetch(SIDESHIFT_COINS_URL, {
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) {
+    throw new SwapError(
+      "SIDESHIFT_UNAVAILABLE",
+      `SideShift coin catalog returned HTTP ${res.status}.`,
+      res.status,
+    );
+  }
+  const coins = (await res.json()) as SwapCoin[];
+  if (!Array.isArray(coins)) {
+    throw new SwapError(
+      "SIDESHIFT_UNAVAILABLE",
+      "SideShift coin catalog returned an unexpected shape.",
+      502,
+    );
+  }
+  return coins;
+}
+
+/**
+ * Create a variable-rate shift: ECX (from this wallet) -> the settle coin.
+ * Variable only — ECX deposits are `depositVariableOnly` on SideShift.
+ */
+export async function createSwapShift(body: {
+  depositCoin: string;
+  settleCoin: string;
+  settleAddress: string;
+  refundAddress?: string;
+  depositAmount?: string;
+}): Promise<SwapShift> {
+  const payload: Record<string, string> = {
+    depositCoin: body.depositCoin,
+    settleCoin: body.settleCoin,
+    settleAddress: body.settleAddress,
+  };
+  if (body.refundAddress) payload.refundAddress = body.refundAddress;
+  if (body.depositAmount) payload.depositAmount = body.depositAmount;
+
+  const res = await globalThis.fetch(`${swapBase()}/shift`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await swapErrorFrom(res);
+  return (await res.json()) as SwapShift;
+}
+
+/** Poll a shift's status. */
+export async function getSwapShift(shiftId: string): Promise<SwapShift> {
+  const res = await globalThis.fetch(
+    `${swapBase()}/shift/${encodeURIComponent(shiftId)}`,
+    { headers: { accept: "application/json" } },
+  );
+  if (!res.ok) throw await swapErrorFrom(res);
+  return (await res.json()) as SwapShift;
+}
+
+/** Live pair bounds through the swap proxy. */
+export async function getSwapPairs(coins: string): Promise<SwapPairInfo[]> {
+  const res = await globalThis.fetch(
+    `${swapBase()}/pairs?pairs=${encodeURIComponent(coins)}`,
+    { headers: { accept: "application/json" } },
+  );
+  if (!res.ok) throw await swapErrorFrom(res);
+  return (await res.json()) as SwapPairInfo[];
 }
