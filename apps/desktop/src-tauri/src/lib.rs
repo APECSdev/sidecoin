@@ -2,7 +2,7 @@
 
 //! Sidecoin Desktop — Tauri backend
 //!
-//! eCash Bitcoin hard fork wallet with BIP-300/301 Drivechain support.
+//! eCash drivechain wallet with BIP-300/301 Drivechain support.
 //! https://ecash.com
 
 use tauri_specta::{collect_commands, Builder};
@@ -56,7 +56,6 @@ pub fn run() {
         .invoke_handler(invoke_handler)
         .setup(|_app| {
             tracing::info!("Sidecoin Desktop starting — https://ecash.com");
-            tracing::info!("eCash hard fork target: 2026-10-31 15:00Z (block ~973,728)");
             Ok(())
         })
         .run(tauri::generate_context!())

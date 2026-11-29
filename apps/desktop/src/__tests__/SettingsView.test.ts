@@ -113,16 +113,6 @@ describe("SettingsView.vue", () => {
     expect(wrapper.text()).toContain("Version: 26.5.11");
   });
 
-  it("should display fork target in debug info", () => {
-    const wrapper = mount(SettingsView);
-    expect(wrapper.text()).toContain("Fork Target: 2026-10-31 15:00Z");
-  });
-
-  it("should display fork block in debug info", () => {
-    const wrapper = mount(SettingsView);
-    expect(wrapper.text()).toContain("Fork Block: ~973,728");
-  });
-
   it("should list all sidechain names in debug info", () => {
     const wrapper = mount(SettingsView);
     expect(wrapper.text()).toContain("Thunder");

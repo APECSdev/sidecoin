@@ -2,7 +2,7 @@
 //
 // Tests for DashboardView.vue.
 // Covers loading state, balance display, block info display,
-// fork countdown banner, error state, and the formatSats helper logic.
+// error state, and the formatSats helper logic.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
@@ -138,21 +138,6 @@ describe("DashboardView.vue", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("Height:");
     expect(wrapper.text()).toContain("Hash:");
-  });
-
-  it("should render the fork countdown banner", async () => {
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.text()).toContain("eCash Hard Fork");
-    expect(wrapper.text()).toContain("2026-10-31 15:00Z");
-    expect(wrapper.text()).toContain("Block ~973,728");
-  });
-
-  it("should render BIP-300/301 drivechain info in fork banner", async () => {
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.text()).toContain("BIP-300 / BIP-301 Drivechains");
-    expect(wrapper.text()).toContain("7 sidechains at launch");
   });
 
   it("should show error state when invoke fails", async () => {

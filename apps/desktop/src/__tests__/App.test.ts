@@ -2,7 +2,7 @@
 //
 // Tests for the root App.vue component.
 // Verifies the navigation sidebar, branding, route links,
-// fork countdown info, and main content area render correctly.
+// and main content area render correctly.
 
 import { describe, it, expect } from "vitest";
 import { mount } from "@vue/test-utils";
@@ -64,21 +64,6 @@ describe("App.vue", () => {
   it("should render the subtitle 'eCash Drivechains Wallet'", async () => {
     const wrapper = await mountApp();
     expect(wrapper.text()).toContain("eCash Drivechains Wallet");
-  });
-
-  it("should render the fork countdown date", async () => {
-    const wrapper = await mountApp();
-    expect(wrapper.text()).toContain("2026-10-31 15:00Z");
-  });
-
-  it("should render the fork block estimate", async () => {
-    const wrapper = await mountApp();
-    expect(wrapper.text()).toContain("block ~973,728");
-  });
-
-  it("should render 'eCash Hard Fork' text", async () => {
-    const wrapper = await mountApp();
-    expect(wrapper.text()).toContain("eCash Hard Fork");
   });
 
   it("should render navigation links for all 5 routes", async () => {

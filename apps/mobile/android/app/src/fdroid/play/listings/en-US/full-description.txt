@@ -31,7 +31,7 @@ Proposed (live on signet, awaiting a mainnet slot):
 • 🏷️ BitNames • 💎 BitAssets • 🎯 Truthcoin • ⚛️ Photon • 🔄 CoinShift • 🧬 RISCy • 🌨️ Snowside
 
 🌐 MAINNET + SIGNET
-The eCash fork is live and Sidecoin runs against eCash mainnet by default; signet remains available for testing. L1 reads and broadcasts go to community Esplora endpoints (esplora.ecash.ninja, esplora.signet.drivechain.info). Platform status and escrow read the drivechain index through sidecoin.app; Flush chain data comes from flush.markets; swap quotes from sideshift.ai; the market price from eCash Farm; news from supaqt.com.
+Sidecoin runs against eCash mainnet by default; signet remains available for testing. L1 reads and broadcasts go to community Esplora endpoints (esplora.ecash.ninja, esplora.signet.drivechain.info). Platform status and escrow read the drivechain index through sidecoin.app; Flush chain data comes from flush.markets; swap quotes from sideshift.ai; the market price from eCash Farm; news from supaqt.com.
 
 🪶 LIGHTWEIGHT BY DESIGN
 • No full chain download — talks to public Esplora nodes

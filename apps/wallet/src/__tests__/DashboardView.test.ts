@@ -264,19 +264,6 @@ describe("DashboardView.vue", () => {
     });
   });
 
-  it("should render the fork countdown banner", async () => {
-    const wrapper = await mountDashboard();
-    expect(wrapper.text()).toContain("eCash Hard Fork");
-    expect(wrapper.text()).toContain("2026-10-31 15:00Z");
-    expect(wrapper.text()).toContain("Block ~973,728");
-  });
-
-  it("should render BIP-300/301 drivechain info in fork banner", async () => {
-    const wrapper = await mountDashboard();
-    expect(wrapper.text()).toContain("BIP-300 / BIP-301 Drivechains");
-    expect(wrapper.text()).toContain("7 platforms at launch");
-  });
-
   it("should show a friendly error (not the raw error) when the index call fails", async () => {
     // The raw transport string must NOT leak to the user — it goes to the
     // console only. The UI shows a friendly, actionable message instead.

@@ -6,7 +6,7 @@
 // — real treasuries; owner order 2026-11-29), the L1 wallet balance card
 // (deriveReceiveAddress +
 // getL1Balance), the live ECX market price (eCash Farm), the per-platform
-// portfolio grid with the Basic/PRO treatment, the fork countdown banner,
+// portfolio grid with the Basic/PRO treatment,
 // and the Coin News preview are all carried over with their exact copy.
 //
 // Platform substitutions, no logic loss:
@@ -524,15 +524,6 @@ export function DashboardScreen(): React.JSX.Element {
             </View>
           </View>
 
-          {/* Fork countdown banner */}
-          <View style={styles.forkBanner}>
-            <Text style={styles.forkBannerTitle}>
-              eCash Hard Fork — 2026-10-31 15:00Z — Block ~973,728
-            </Text>
-            <Text style={styles.forkBannerSub}>
-              BIP-300 / BIP-301 Drivechains · 7 platforms at launch
-            </Text>
-          </View>
         </View>
       ) : null}
     </ScrollView>
@@ -781,22 +772,5 @@ const styles = StyleSheet.create({
   openButton: {
     marginTop: 16,
     alignSelf: "flex-start",
-  },
-  forkBanner: {
-    borderWidth: 1,
-    borderColor: ECASH[800],
-    borderRadius: 8,
-    backgroundColor: ECASH[950] ?? "#431407",
-    padding: 16,
-  },
-  forkBannerTitle: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: ECASH[400],
-  },
-  forkBannerSub: {
-    marginTop: 4,
-    fontSize: 11,
-    color: ECASH[600] ?? ECASH[500],
   },
 });

@@ -30,7 +30,6 @@ import {
   SATOSHIS_PER_COIN,
   satoshisToCoin,
   coinToSatoshis,
-  getForkCountdown,
   getBlockSubsidy,
   BIP300_VOTING_WINDOW_BLOCKS,
   BIP300_ACK_THRESHOLD,
@@ -289,44 +288,6 @@ describe("Satoshi Conversion", () => {
     const coinStr = satoshisToCoin(original);
     const backToSat = coinToSatoshis(coinStr);
     expect(backToSat).toBe(original);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Fork Countdown
-// ---------------------------------------------------------------------------
-
-describe("Fork Countdown", () => {
-  it("returns positive values before the fork", () => {
-    // 2026-10-30T15:00:00Z = exactly 1 day before activation
-    const oneDayBefore = new Date("2026-10-30T15:00:00Z").getTime();
-    const countdown = getForkCountdown(ECASH_MAINNET, oneDayBefore);
-
-    expect(countdown.isPast).toBe(false);
-    expect(countdown.days).toBe(1);
-    expect(countdown.hours).toBe(0);
-    expect(countdown.minutes).toBe(0);
-    expect(countdown.seconds).toBe(0);
-    expect(countdown.totalMilliseconds).toBeGreaterThan(0);
-  });
-
-  it("returns isPast=true after the fork", () => {
-    const afterFork = new Date("2026-11-01T00:00:00Z").getTime();
-    const countdown = getForkCountdown(ECASH_MAINNET, afterFork);
-
-    expect(countdown.isPast).toBe(true);
-    expect(countdown.totalMilliseconds).toBeLessThan(0);
-  });
-
-  it("returns zeros at exact activation time", () => {
-    const exact = new Date("2026-10-31T15:00:00Z").getTime();
-    const countdown = getForkCountdown(ECASH_MAINNET, exact);
-
-    expect(countdown.isPast).toBe(true); // totalMilliseconds === 0, which is <= 0
-    expect(countdown.days).toBe(0);
-    expect(countdown.hours).toBe(0);
-    expect(countdown.minutes).toBe(0);
-    expect(countdown.seconds).toBe(0);
   });
 });
 

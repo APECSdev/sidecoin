@@ -295,16 +295,6 @@ describe("SettingsView.vue", () => {
     consoleSpy.mockRestore();
   });
 
-  it("should display fork target in debug info", () => {
-    const wrapper = mount(SettingsView);
-    expect(wrapper.text()).toContain("Fork Target: 2026-10-31 15:00Z");
-  });
-
-  it("should display fork block in debug info", () => {
-    const wrapper = mount(SettingsView);
-    expect(wrapper.text()).toContain("Fork Block: ~973,728");
-  });
-
   it("should list all platform names in debug info", () => {
     const wrapper = mount(SettingsView);
     expect(wrapper.text()).toContain("Thunder");

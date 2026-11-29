@@ -16,7 +16,7 @@ export default defineConfig({
         name: "Sidecoin — eCash Drivechains Wallet",
         short_name: "Sidecoin",
         description:
-          "Browser wallet for the eCash BIP-300/301 Drivechain hard fork.",
+          "Browser wallet for eCash BIP-300/301 Drivechains.",
         theme_color: "#0a0a0a",
         background_color: "#030712",
         display: "standalone",

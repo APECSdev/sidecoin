@@ -73,11 +73,6 @@ describe("App.vue", () => {
     expect(wrapper.text()).not.toContain("Web Edition");
   });
 
-  it("should render the fork countdown date", async () => {
-    const wrapper = await mountApp();
-    expect(wrapper.text()).toContain("2026-10-31 15:00Z");
-  });
-
   it("should use the default theme class by default", async () => {
     const wrapper = await mountApp();
     expect(wrapper.classes()).toContain("theme-default");

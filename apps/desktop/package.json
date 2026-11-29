@@ -1,7 +1,7 @@
 {
   "name": "@sidecoin/desktop",
   "version": "26.5.11",
-  "description": "Sidecoin — Desktop wallet for the eCash Bitcoin hard fork with BIP-300/301 Drivechain support.",
+  "description": "Sidecoin — Desktop wallet for eCash with BIP-300/301 Drivechain support.",
   "private": true,
   "license": "MIT",
   "type": "module",

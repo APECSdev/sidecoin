@@ -1,6 +1,6 @@
 // packages/shared/src/chain/config.ts
 //
-// Central chain configuration constants for the eCash hard fork.
+// Central chain configuration constants for eCash.
 //
 // These values define the consensus rules, address formats, and
 // network parameters for the Sidecoin wallet. They are derived from:

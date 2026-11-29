@@ -418,14 +418,24 @@ pushing a recipe update.
 
 ### Build & deploy (Android)
 
+**STANDING ORDER (owner, 2026-11-30): do NOT build a release while we are
+working on updates. For every update, build the fdroid APK and PUSH it to
+the Pixel 5 for the owner's review (`adb install -r` + launch) — the same
+release-signing key as the installed build means `-r` upgrades in place
+without touching the stored wallet. No tags, no GitHub releases, no
+fdroiddata recipe pushes without the owner's explicit sign-off.**
+
 ```
 cd apps/mobile
-npx tsc --noEmit && npx jest      # 259 tests, 21 suites
+npx tsc --noEmit && npx jest      # 341 tests, 27 suites
+
 cd android && ./gradlew assembleFdroidRelease
 adb -s <serial> install -r app/build/outputs/apk/fdroid/release/app-fdroid-release.apk
+adb -s <serial> shell am start -n app.sidecoin/.MainActivity
 ```
 
-- `applicationId app.sidecoin`, `versionCode 20261005`, `versionName 26.10.5`,
+- Pixel 5 serial: `0C151FDD400648` (Android 14; ROOTED + wiped 2026-11).
+- `applicationId app.sidecoin`, `versionCode 20261130`, `versionName 26.11.30`,
   minSdk 24, compileSdk/targetSdk 35, RN 0.81.1 / React 19.1.0, NDK
   `27.1.12297006`, Kotlin 2.0.21, Gradle 8.13. Release APK ~29 MB (26.10.5)
   after dropping quick-crypto/nitro/OpenSSL and NativeWind; earlier: 35 MB in
@@ -600,9 +610,10 @@ pnpm --filter @sidecoin/<pkg> test|type-check
 Always re-run the affected package's `test` + `type-check` after edits; both
 must be green before commit.
 
-**Test baselines** (`pnpm --filter <pkg> test`; session-end 2026-11-30):
-shared 351 (+1 skip) · wallet 431 (29 files) · web 126 · explorer 43 ·
-desktop 76 · smarthub 5 · mobile 343 (27 suites; `--maxWorkers=2` under
+**Test baselines** (`pnpm --filter <pkg> test`; after the 2026-11-30 fork-copy
+removal, which deleted the passed-event countdowns + their test pins):
+shared 348 (+1 skip) · wallet 427 (29 files) · web 120 · explorer 43 ·
+desktop 69 · smarthub 5 · mobile 341 (27 suites; `--maxWorkers=2` under
 host load) · api-client 12 · observability 17. sidecoin-api (separate
 repo): 71. Run suites SERIALLY on this host — parallel runs under its
 load-13 produce starvation flakes that all pass in isolation.
@@ -673,13 +684,18 @@ load-13 produce starvation flakes that all pass in isolation.
    is the default (`DEFAULT_NETWORK_ID`, `chain/networks.ts`) and is not
    production. **`alphanet` was removed** when its chain stalled — do not
    re-add it.
-6. **Fork activation is block ~973,728 on 2026-10-31 15:00 UTC**
-   ([ecash.com](https://ecash.com)). It lives in every `ChainConfig.fork`
-   (`packages/shared/src/chain/config.ts`) plus the countdown components in
-   `apps/web`, `apps/wallet`, `apps/desktop`, and the Rust node log
-   (`apps/desktop/src-tauri/src/lib.rs`). Regtest forks at block 0; betanet at
-   967,680. On a date change, grep `2026-10-31` and `973_728` / `973,728` and
-   update every hit.
+6. **Fork activation WAS block ~973,728 on 2026-10-31 15:00 UTC — the fork
+   is LIVE, and per owner order 2026-11-30 every user-facing reference was
+   REMOVED ("it has already passed").** The countdown machinery is GONE:
+   `apps/web/src/components/ForkCountdown.vue` deleted; the wallet/desktop/
+   mobile dashboard fork banners, sidebar cards, and settings debug lines
+   removed; the Rust fork-target log line removed; `getForkCountdown()` +
+   its tests removed from shared; every test pin updated. The consensus data
+   STAYS: `ChainConfig.fork` in `packages/shared/src/chain/config.ts`
+   (regtest forks at block 0, betanet at 967,680) and the `network.ts`
+   fork-parameter docs — live chain params, not event copy. Do NOT
+   re-introduce fork countdowns, "upcoming" copy, or `eCash Hard Fork`
+   strings on any user-facing surface.
    **The Founders / Diamond Circle deadline is a PRODUCT date, decoupled from
    the consensus fork date: December 31, 2026, end of day UTC** (countdown
    components target `2027-01-01T00:00:00Z`). `is_alpha` locks at THAT
@@ -688,8 +704,8 @@ load-13 produce starvation flakes that all pass in isolation.
    `DiamondCircleExplainer.astro`, `FoundersFooterCTA.astro`) and in
    sidecoin-api (`founders.ts` + `0001_founders.sql` comments). On a deadline
    change, grep `December 31` + `2027-01-01` in both repos. Never conflate the
-   two dates: the fork countdown (`ForkCountdown.vue` et al.) always tracks
-   consensus.
+   two dates: the Founders countdowns are the ONLY countdowns left in the
+   product (the fork countdowns were removed with the passed event).
 7. **External sources for eCash/ECX facts** (check before changing consensus
    params, address formats, or fork values):
    - [ecash.com](https://ecash.com) — official site + live fork countdown

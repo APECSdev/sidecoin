@@ -4,7 +4,6 @@
 // Landing page for sidecoin.app
 
 import BaseLayout from "../layouts/BaseLayout.astro";
-import ForkCountdown from "../components/ForkCountdown.vue";
 import SidechainCard from "../components/SidechainCard.astro";
 import { SIDECHAINS } from "../data/sidechains";
 ---
@@ -66,21 +65,13 @@ import { SIDECHAINS } from "../data/sidechains";
     </div>
   </header>
 
-  <!-- ─── Fork Countdown ────────────────────────────────────── -->
-  <section class="border-b border-gray-800 bg-gray-950 px-6 py-12">
-    <div class="mx-auto max-w-5xl">
-      <ForkCountdown client:load />
-    </div>
-  </section>
-
   <!-- ─── What is Sidecoin ──────────────────────────────────── -->
   <section id="downloads" class="mx-auto max-w-5xl px-6 py-20">
     <h2 class="text-center text-3xl font-bold md:text-4xl">
       What is <span class="text-ecash-400" aria-hidden="true">Sidecoin</span><span class="sr-only">Sidecoin</span>?
     </h2>
     <p class="mx-auto mt-6 max-w-3xl text-center text-lg leading-relaxed text-gray-400">
-      Sidecoin is the Drivechains Financial Hub for eCash. It is built for the
-      upcoming eCash hard fork (block ~973,728, October 31 2026), supporting
+      Sidecoin is the Drivechains Financial Hub for eCash, supporting
       BIP-300 Hashrate Escrows and BIP-301 Blind Merged Mining so sidechains can
       be secured by Bitcoin's full SHA-256d hashrate.
     </p>

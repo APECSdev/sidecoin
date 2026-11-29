@@ -390,23 +390,6 @@ describe("DashboardScreen", () => {
     });
   });
 
-  it("should render the fork countdown banner", async () => {
-    render(<DashboardScreen />);
-    await waitFor(() => {
-      expect(screen.getByText(/eCash Hard Fork/)).toBeTruthy();
-    });
-    expect(screen.getByText(/2026-10-31 15:00Z/)).toBeTruthy();
-    expect(screen.getByText(/Block ~973,728/)).toBeTruthy();
-  });
-
-  it("should render BIP-300/301 drivechain info in fork banner", async () => {
-    render(<DashboardScreen />);
-    await waitFor(() => {
-      expect(screen.getByText(/BIP-300 \/ BIP-301 Drivechains/)).toBeTruthy();
-    });
-    expect(screen.getByText(/7 platforms at launch/)).toBeTruthy();
-  });
-
   it("should show a friendly error (not the raw error) when the index call fails", async () => {
     // The raw transport string must NOT leak to the user — it goes to the
     // console only. The UI shows a friendly, actionable message instead.

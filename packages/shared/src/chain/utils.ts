@@ -1,7 +1,7 @@
 // packages/shared/src/chain/utils.ts
 //
 // Utility functions for chain-related calculations:
-// fork countdown, subsidy schedule, sidechain deposit
+// subsidy schedule, sidechain deposit
 // thresholds, and address format detection.
 
 import type { ChainConfig, AddressFormat } from "../types";
@@ -63,42 +63,6 @@ export function coinToSatoshis(coinStr: string): bigint {
   const totalSatoshis = BigInt(wholePart) * SATOSHIS_PER_COIN + BigInt(fracPart);
 
   return isNegative ? -totalSatoshis : totalSatoshis;
-}
-
-// ---------------------------------------------------------------------------
-// Fork Countdown
-// ---------------------------------------------------------------------------
-
-/**
- * Calculate the time remaining until the eCash hard fork activation.
- *
- * @param config - The chain configuration containing fork parameters
- * @param now - Current time (defaults to Date.now() for testability)
- * @returns Object with days, hours, minutes, seconds remaining; negative if past
- */
-export function getForkCountdown(
-  config: ChainConfig,
-  now: number = Date.now()
-): {
-  totalMilliseconds: number;
-  days: number;
-  hours: number;
-  minutes: number;
-  seconds: number;
-  isPast: boolean;
-} {
-  const activationMs = new Date(config.fork.activationTimestampUtc).getTime();
-  const totalMilliseconds = activationMs - now;
-  const isPast = totalMilliseconds <= 0;
-
-  const absDiff = Math.abs(totalMilliseconds);
-
-  const days = Math.floor(absDiff / (1000 * 60 * 60 * 24));
-  const hours = Math.floor((absDiff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-  const minutes = Math.floor((absDiff % (1000 * 60 * 60)) / (1000 * 60));
-  const seconds = Math.floor((absDiff % (1000 * 60)) / 1000);
-
-  return { totalMilliseconds, days, hours, minutes, seconds, isPast };
 }
 
 // ---------------------------------------------------------------------------

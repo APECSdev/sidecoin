@@ -674,8 +674,6 @@ function DebugInfo({ usingDefault }: { usingDefault: boolean }): React.JSX.Eleme
           <Mono style={styles.debugLine}>
             Adapter: {usingDefault ? "Default" : "Custom"}
           </Mono>
-          <Mono style={styles.debugLine}>Fork Target: 2026-10-31 15:00Z</Mono>
-          <Mono style={styles.debugLine}>Fork Block: ~973,728</Mono>
           <Mono style={styles.debugLine}>
             Platforms: Thunder · zSide · BitNames · BitAssets · Photon ·
             Truthcoin · CoinShift

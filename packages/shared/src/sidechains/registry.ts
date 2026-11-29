@@ -1,7 +1,6 @@
 // packages/shared/src/sidechains/registry.ts
 //
-// Static registry of the drivechain (BIP-300) sidechains for the eCash
-// hard fork.
+// Static registry of the drivechain (BIP-300) sidechains for eCash.
 //
 // SLOT ASSIGNMENTS ARE AUTHORITATIVE — sourced from the LIVE MAINNET
 // drivechain index (https://seed.ecash.eu.com/thunder/drivechain/sidechains,
@@ -285,7 +284,7 @@ export const SIDECHAIN_COINSHIFT: SidechainDescriptor = {
 // Snowside — an Avalanche L1 EVM sidechain with native BTC gas via BMM.
 //
 // Snowside (https://snowside.network) is a dedicated Avalanche Layer-1 for
-// the eCash hard fork: an EVM execution environment whose native gas token
+// eCash: an EVM execution environment whose native gas token
 // is BTC, secured by Blind Merged Mining (BIP-301). Its receive address is
 // a standard Ethereum-style 0x address (BIP-44 coin type 60), derived via
 // deriveEvmAddress(). BMM payouts / fee distribution go to that same EVM

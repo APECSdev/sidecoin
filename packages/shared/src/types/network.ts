@@ -157,7 +157,8 @@ export interface ConsensusParams {
 }
 
 /**
- * Fork-specific parameters describing the eCash hard fork event itself.
+ * Fork-specific parameters describing the eCash fork event (activated
+ * 2026-10-31, block ~973,728).
  */
 export interface ForkParams {
   /**
