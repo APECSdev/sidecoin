@@ -226,7 +226,7 @@ export function deriveAddressPublicKey(
     throw new Error("Public derivation cannot produce a hardened child");
   }
   const data = concat(account.point, be32(index));
-  const { tweak, chainCode } = scheme === "thunder-v18"
+  const { tweak } = scheme === "thunder-v18"
     ? v18Tweak(account.chainCode, data)
     : v19Tweak(account.chainCode, data);
   return pointAdd(account.point, baseMul(tweak));
