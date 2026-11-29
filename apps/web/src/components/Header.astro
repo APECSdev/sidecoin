@@ -119,14 +119,22 @@ const links = [
       if (nodes.length === 0) return;
 
       try {
-        const res = await fetch("https://supaqt.com/v1/market/price/ecash", {
+        // Real traded ECX spot from eCash Farm (SideShift feed — the same
+        // one dashboard.ecash.com publishes). `spot` can be null right after
+        // a Farm redeploy; treat that as "no data yet" → keep the live pill.
+        const res = await fetch("https://ecashfarm.com/v1/markets", {
           headers: { accept: "application/json" },
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-        const price = await res.json();
+        const body = await res.json();
+        const spot = body && body.spot ? body.spot : null;
         const priceUsd =
-          price && typeof price.price_usd === "string" ? price.price_usd : "";
+          spot &&
+          typeof spot.priceUsd === "number" &&
+          Number.isFinite(spot.priceUsd)
+            ? spot.priceUsd.toFixed(2)
+            : "";
 
         nodes.forEach((node) => {
           node.textContent = priceUsd ? `ECX USD ${priceUsd}` : "ECX live";
