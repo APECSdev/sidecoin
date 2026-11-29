@@ -7,13 +7,6 @@ import type { SidechainSummary, ChainBalance, MarketPrice } from "../api";
 import { deriveReceiveAddress } from "@sidecoin/shared";
 import { loadWallet, WALLET_NETWORK_EVENT } from "../keystore";
 import type { WalletNetwork } from "../keystore";
-import {
-  DEMO_DASHBOARD_ROWS,
-  DEMO_L1_ADDRESS,
-  DEMO_L1_BALANCE_SATS,
-  DEMO_MODE_EVENT,
-  isDemoModeEnabled,
-} from "../demo";
 import { canAccessPlatform, isProPlatform } from "../entitlements";
 import { claimAlphaGrant } from "../alpha";
 import { getPlatformById } from "../data/platforms";
@@ -32,7 +25,6 @@ const totalSats = ref<bigint>(0n);
 const totalDeposits = ref(0);
 const loading = ref(true);
 const error = ref<string | null>(null);
-const demoMode = ref(isDemoModeEnabled());
 
 // L1 wallet balance — independent of the platform inflow fan-out below.
 // Derived from the same BIP-84 receive address ReceiveView shows
@@ -63,50 +55,7 @@ const eventCountLabel = computed(() => {
   return totalDeposits.value === 1 ? "event" : "events";
 });
 
-function applyDemoDashboard() {
-  const built: ChainRow[] = DEMO_DASHBOARD_ROWS.map((row) => ({
-    summary: {
-      slot: row.slot,
-      id: row.id,
-      displayName: row.displayName,
-      description: row.description,
-      status: row.status,
-    },
-    provisioned: row.provisioned,
-    depositCount: row.depositCount,
-    totalSats: row.totalSats,
-  }));
-
-  rows.value = built;
-  totalSats.value = built.reduce((acc, row) => acc + row.totalSats, 0n);
-  totalDeposits.value = built.reduce((acc, row) => acc + row.depositCount, 0);
-  loading.value = false;
-  error.value = null;
-}
-
-function applyDemoL1Balance() {
-  l1Address.value = DEMO_L1_ADDRESS;
-  l1Balance.value = {
-    chainId: "signet",
-    address: DEMO_L1_ADDRESS,
-    source: "indexed",
-    totalSats: DEMO_L1_BALANCE_SATS,
-    seen: true,
-    updatedAtHeight: 210123,
-    note: "Demo Mode sample balance",
-  };
-  l1Loading.value = false;
-  l1Error.value = null;
-}
-
 async function load() {
-  demoMode.value = isDemoModeEnabled();
-
-  if (demoMode.value) {
-    applyDemoDashboard();
-    return;
-  }
-
   loading.value = true;
   error.value = null;
   try {
@@ -143,13 +92,6 @@ async function load() {
 }
 
 async function loadL1Balance() {
-  demoMode.value = isDemoModeEnabled();
-
-  if (demoMode.value) {
-    applyDemoL1Balance();
-    return;
-  }
-
   l1Loading.value = true;
   l1Error.value = null;
 
@@ -209,12 +151,6 @@ async function loadMarketPrice() {
   }
 }
 
-function handleDemoModeChanged() {
-  demoMode.value = isDemoModeEnabled();
-  load();
-  loadL1Balance();
-}
-
 // React to a persisted network change from Settings: re-derive the L1
 // address + re-fetch the balance for the new network.
 function handleWalletNetworkChanged() {
@@ -226,7 +162,6 @@ function handleWalletNetworkChanged() {
 }
 
 onMounted(() => {
-  window.addEventListener(DEMO_MODE_EVENT, handleDemoModeChanged);
   window.addEventListener(WALLET_NETWORK_EVENT, handleWalletNetworkChanged);
   load();
   loadL1Balance();
@@ -234,7 +169,6 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener(DEMO_MODE_EVENT, handleDemoModeChanged);
   window.removeEventListener(WALLET_NETWORK_EVENT, handleWalletNetworkChanged);
 });
 
@@ -288,34 +222,6 @@ function platformHref(platformId: string): string {
       </div>
       <AlphaMeter class="mt-2" />
     </div>
-
-    <section
-      v-if="demoMode"
-      class="mb-6 rounded-2xl border border-ecash-700 bg-gradient-to-br from-ecash-950/60 via-gray-900 to-gray-950 p-5"
-      data-test="demo-mode-dashboard-banner"
-    >
-      <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-        <div>
-          <span class="inline-flex rounded-full bg-ecash-500 px-2.5 py-1 text-xs font-black uppercase tracking-wide text-gray-950">
-            Demo Mode
-          </span>
-          <h3 class="mt-3 text-xl font-black text-white">Sample financial hub activity is enabled</h3>
-          <p class="mt-2 max-w-3xl text-sm leading-6 text-gray-300">
-            You are viewing sample balances and platform activity across the
-            Drivechains Financial Hub.
-          </p>
-        </div>
-
-        <div class="flex flex-wrap gap-3">
-          <a
-            href="#/settings"
-            class="rounded-lg border border-ecash-700 px-4 py-2 text-sm font-bold text-ecash-400 hover:bg-ecash-900/40"
-          >
-            Manage demo
-          </a>
-        </div>
-      </div>
-    </section>
 
     <!-- Dashboard summary and Coin News preview -->
     <div

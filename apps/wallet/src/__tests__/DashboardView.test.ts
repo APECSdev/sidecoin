@@ -2,7 +2,7 @@
 //
 // Tests for DashboardView.vue.
 // Covers loading/error states, platform activity fan-out, aggregate inflow,
-// Basic/PRO dashboard card treatment, the fork banner, Demo Mode, the bigint
+// Basic/PRO dashboard card treatment, the fork banner, the bigint
 // formatSats helper, and the L1 wallet balance card.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -10,7 +10,6 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createRouter, createWebHashHistory } from "vue-router";
 import DashboardView from "../views/DashboardView.vue";
 import { saveWallet } from "../keystore";
-import { DEMO_MODE_STORAGE_KEY } from "../demo";
 
 // ---------------------------------------------------------------------------
 // Mock the API module
@@ -355,21 +354,6 @@ describe("DashboardView.vue", () => {
     expect(sourceLink.exists()).toBe(true);
     expect(sourceLink.attributes("href")).toBe("https://ecashfarm.com");
     expect(sourceLink.text()).toContain("eCash Farm");
-  });
-
-  it("should use Demo Mode display data when enabled", async () => {
-    localStorage.setItem(DEMO_MODE_STORAGE_KEY, "1");
-
-    const wrapper = await mountDashboard();
-
-    expect(mockGetSidechains).not.toHaveBeenCalled();
-    expect(mockGetDeposits).not.toHaveBeenCalled();
-    expect(mockGetL1Balance).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain("Demo Mode");
-    expect(wrapper.text()).toContain("Sample financial hub activity is enabled");
-    expect(wrapper.text()).toContain("1.32257244");
-    expect(wrapper.text()).toContain("28 events across 8 platforms");
-    expect(wrapper.text()).toContain("RISCy");
   });
 
   // --- L1 wallet balance card ----------------------------------------------
