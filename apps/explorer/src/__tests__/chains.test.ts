@@ -21,6 +21,10 @@ describe("explorer chain registry", () => {
   });
 
   it("keeps non-indexed explorer chains marked coming soon", () => {
+    // Registry chains without a live explorer indexer stay "coming soon"
+    // under the explorer's own policy — including chains that are LIVE on
+    // mainnet (the registry status is slot/lifecycle truth; the explorer
+    // status gates live fetching only).
     expect(getExplorerChain("zside")?.status).toBe("coming soon");
     expect(getExplorerChain("bitassets")?.status).toBe("coming soon");
     expect(getExplorerChain("photon")?.status).toBe("coming soon");
@@ -29,15 +33,35 @@ describe("explorer chain registry", () => {
     expect(getExplorerChain("riscy")?.status).toBe("coming soon");
     expect(getExplorerChain("snowside")?.status).toBe("coming soon");
     expect(getExplorerChain("elementsplus")?.status).toBe("coming soon");
+    expect(getExplorerChain("solana")?.status).toBe("coming soon");
+    expect(getExplorerChain("flush")?.status).toBe("coming soon");
+    expect(getExplorerChain("shuttle")?.status).toBe("coming soon");
+    expect(getExplorerChain("sidepot")?.status).toBe("coming soon");
+    expect(getExplorerChain("freebank")?.status).toBe("coming soon");
+    expect(getExplorerChain("tally")?.status).toBe("coming soon");
   });
 
   it("keeps authoritative sparse shared slots in explorer", () => {
+    // The REAL mainnet slot map (registry updated 2026-11-29 from the
+    // live mainnet drivechain index) — slots are sparse, never array
+    // indexes; Snowside holds a NULL slot (mainnet 88 activated as
+    // Sidepot).
     expect(getExplorerChain("bitnames")?.slot).toBe(2);
+    expect(getExplorerChain("riscy")?.slot).toBe(3);
+    expect(getExplorerChain("bitassets")?.slot).toBe(4);
+    expect(getExplorerChain("solana")?.slot).toBe(8);
     expect(getExplorerChain("thunder")?.slot).toBe(9);
-    expect(getExplorerChain("zside")?.slot).toBe(98);
     expect(getExplorerChain("truthcoin")?.slot).toBe(13);
+    expect(getExplorerChain("elementsplus")?.slot).toBe(24);
+    expect(getExplorerChain("flush")?.slot).toBe(46);
+    expect(getExplorerChain("shuttle")?.slot).toBe(47);
+    expect(getExplorerChain("sidepot")?.slot).toBe(88);
+    expect(getExplorerChain("zside")?.slot).toBe(98);
+    expect(getExplorerChain("photon")?.slot).toBe(99);
+    expect(getExplorerChain("freebank")?.slot).toBe(130);
+    expect(getExplorerChain("tally")?.slot).toBe(131);
     expect(getExplorerChain("coinshift")?.slot).toBe(255);
-    expect(getExplorerChain("elementsplus")?.slot).toBeNull();
+    expect(getExplorerChain("snowside")?.slot).toBeNull();
   });
 
   it("keeps the full explorer status policy explicit", () => {
@@ -47,17 +71,25 @@ describe("explorer chain registry", () => {
       ),
     ).toEqual({
       l1: "active",
+      // LAUNCH_SIDECHAINS order: the 9 mainnet-live chains first, then
+      // the proposed ones. "active" stays restricted to the indexed set
+      // (l1/bitnames/thunder) by the explorer's own fetch policy.
       thunder: "active",
+      flush: "coming soon",
+      solana: "coming soon",
+      elementsplus: "coming soon",
       zside: "coming soon",
+      sidepot: "coming soon",
+      freebank: "coming soon",
+      tally: "coming soon",
+      shuttle: "coming soon",
       bitnames: "active",
       bitassets: "coming soon",
-      photon: "coming soon",
       truthcoin: "coming soon",
+      photon: "coming soon",
       coinshift: "coming soon",
-      riscy: "coming soon",
       snowside: "coming soon",
-      freebank: "coming soon",
-      elementsplus: "coming soon",
+      riscy: "coming soon",
     });
   });
 

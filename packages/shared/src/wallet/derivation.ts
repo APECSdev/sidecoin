@@ -54,6 +54,7 @@ import { sha256 } from "@noble/hashes/sha256";
 import { ripemd160 } from "@noble/hashes/ripemd160";
 import { blake3 } from "@noble/hashes/blake3";
 import { keccak_256 } from "@noble/hashes/sha3";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 
 import type { NetworkId } from "../types/network";
@@ -148,7 +149,7 @@ export function scriptPubKeyFromAddress(address: string): string {
   const words = decoded.words;
   const version = words[0]; // witness version (0 for P2WPKH)
   const program = bech32.fromWords(words.slice(1));
-  const programHex = Buffer.from(program).toString("hex");
+  const programHex = bytesToHex(program);
   const versionOp = version === 0 ? "00" : version.toString(16).padStart(2, "0");
   const pushLen = program.length.toString(16).padStart(2, "0");
   return `${versionOp}${pushLen}${programHex}`;
@@ -264,8 +265,8 @@ export function formatDepositAddress(slot: number, address: string): string {
   // The hashed body INCLUDES the trailing underscore (both reference
   // implementations build `s{slot}_{addr}_` first, then hash it).
   const body = `s${slot}_${address}_`;
-  const digest = Buffer.from(sha256(Buffer.from(body, "utf8")));
-  const checksum = digest.toString("hex").slice(0, 6);
+  const digest = sha256(utf8ToBytes(body));
+  const checksum = bytesToHex(digest).slice(0, 6);
 
   return `${body}${checksum}`;
 }
@@ -279,7 +280,7 @@ export function formatDepositAddress(slot: number, address: string): string {
  */
 function toChecksumAddress(addrHex: string): string {
   const lower = addrHex.toLowerCase();
-  const hash = Buffer.from(keccak_256(Buffer.from(lower, "utf8"))).toString("hex");
+  const hash = bytesToHex(keccak_256(utf8ToBytes(lower)));
   let out = "0x";
 
   for (let i = 0; i < lower.length; i++) {
@@ -355,7 +356,7 @@ export function deriveEvmAddress(
 
   // Ethereum address = keccak_256(pubkey[1:])[12:32] — drop the 0x04 prefix.
   const hash = keccak_256(uncPubkey.subarray(1));
-  const addrHex = Buffer.from(hash.subarray(12)).toString("hex"); // 40 lowercase chars
+  const addrHex = bytesToHex(hash.subarray(12)); // 40 lowercase chars
 
   return toChecksumAddress(addrHex);
 }
