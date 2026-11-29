@@ -502,49 +502,44 @@ adb -s <serial> install -r app/build/outputs/apk/fdroid/release/app-fdroid-relea
     header showed 98 while the engine had already drained to 92. Regression-
     pinned by `AlphaMeter.test.tsx`'s fake-timer countdown test.
 
-## NEXT SESSION MISSION (handoff 2026-11-29, session end)
+## NEXT SESSION MISSION (handoff 2026-11-30, session end)
 
-Flush (slot 46) is SHIPPED end-to-end: shared flush-v1 module + the s46_
-wrapper, mobile service (receive + live M5 deposit + the flush.markets
-read API), platform screen (live chain status, escrow, the ASSET REGISTRY
-view), Basic-tier entitlements. Elements+ integration is SKIPPED per
-owner order. The queue, in order:
+Flush (slot 46) is now SHIPPED ON ALL SURFACES: shared flush-v1 module +
+the s46_ wrapper, the mobile service + platform screen, the adapter
+`/v1/flush/*` proxy (deployed, live-verified), the web-wallet
+PlatformDetailView flush branch (receive + two-step M5 deposit + asset
+registry — the whole deposit flow IS browser-capable, CTIP from the
+CORS-open drivechain proxy), Basic-tier entitlements — plus a LIVE mainnet
+slot-46 M5 deposit receipt (tx `776c7ad4…`, 100k sats; confirm-on-chain
+pending at session end, see the handoff doc). The 2026-11-29 session's two
+missed explorer gates were also repaired (`e18dece`: derivation.ts
+Buffer-free after f6f64c5 pulled it into the browser type graph; explorer
+chain tests re-pinned to the real registry after dc33b18) — master CI is
+green again except the long-known desktop-client ubuntu job. The queue:
 
-1. **Web wallet Flush view** — owner-queued, NOT started: adapter proxy
-   route `/v1/flush/*` → flush.markets/api/v1/* (CORS-open; the API 403s
-   browser Origins — same pattern as `/v1/drivechain/*`), wallet api
-   helpers, the Vue PlatformDetailView flush branch (receive + two-step
-   deposit + assets list; the L1 deposit pipeline is already proven in
-   the browser by the live tests — esplora + the drivechain proxy are
-   both CORS-open, so UNLIKE Thunder the whole Flush deposit flow works
-   in the web wallet).
-2. **BitNames integration** — owner-ordered INSTEAD of Elements+, but
-   UNCONFIRMED on signet as of 2026-11-29: the signet enforcer answers
-   GetCtip slot 2 with `{}` (no treasury/CTIP; slot 9/Thunder answers
-   live), no public RPC (:6002 unreachable), no public repo/API. The
-   orchestrator box (ssh `orch-1`) runs a watchtower cron every 10 min
-   that records `BITNAMES_SIGNET_UNBLOCKED` in
-   `/root/watchtower/events.log` the moment slot 2 gains a CTIP — check
-   it first thing next session, then wire the Thunder-pattern flows
-   (the s2_ wrapper is the same shared code).
-3. **Mobile APK release** — carries: demo-mode removal, the real Coin
-   News feed, the real SideShift swap, the real mainnet dashboards, the
-   registry update, Flush. Run the FULL F-Droid checklist (the
-   LAUNCH_SIDECHAINS count changed 11→16 — listing counts MUST be
-   re-checked, checklist item 5) + the version-bump trio + the
-   one-Builds-block rule + the release sequencing (asset BEFORE the
-   fdroiddata recipe push).
-4. **Toolbox split tool completion** (owner: keep + complete) + the
+1. **BitNames integration** — owner-ordered INSTEAD of Elements+; the
+   owner is reaching out to L2L about signet. STILL blocked on the signet
+   CTIP: the signet enforcer answers GetCtip slot 2 with `{}` (no
+   treasury; slot 9/Thunder answers live), no public RPC (:6002), no
+   public repo/API. FIRST ACTION: `ssh orch-1`, check
+   `/root/watchtower/events.log` for `BITNAMES_SIGNET_UNBLOCKED`, then
+   wire the Thunder-pattern flows (the s2_ wrapper is the same shared
+   code; both apps already carry the BitNames tabs).
+2. **Mobile APK release** — carries the real Coin News feed, the real
+   SideShift swap, the real mainnet dashboards, the registry update,
+   Flush. Run the FULL F-Droid checklist (the LAUNCH_SIDECHAINS count
+   changed 11→16 — listing counts MUST be re-checked, checklist item 5) +
+   the version-bump trio + the one-Builds-block rule + the release
+   sequencing (asset BEFORE the fdroiddata recipe push).
+3. **Toolbox split tool completion** (owner: keep + complete) + the
    SendView/SendScreen coin-control sample-coin rows → REAL UTXOs (the
    remaining de-mock items).
-5. RISCy → Basic entitlements when the owner proposes it for slot 3
+4. RISCy → Basic entitlements when the owner proposes it for slot 3
    (comment already in all three entitlement sources).
-6. SupaQt→apecs.dev sweep — still blocked on apecs.dev's Worker
+5. SupaQt→apecs.dev sweep — still blocked on apecs.dev's Worker
    upstream secrets (NOT_CONFIGURED).
-- Full handoff delivered in session chat 2026-11-15; work plan: audit what
-  each app does per-chain (wallet SidechainsView, mobile platforms screens,
-  explorer chains.ts, web sidechains.ts), wire Thunder first (slot exists),
-  Elements+ pending slot.
+
+Full narrative + receipts: docs/HANDOFF-SIDECOIN-20261130-SESSIONEND.md.
 
 ## Commands
 
@@ -564,10 +559,12 @@ pnpm --filter @sidecoin/<pkg> test|type-check
 Always re-run the affected package's `test` + `type-check` after edits; both
 must be green before commit.
 
-**Test baselines** (`pnpm --filter <pkg> test`; session-end 2026-11-29):
-shared 351 (+1 skip) · wallet 422 (29 files) · web 126 · explorer 43 ·
-desktop 76 · smarthub 5 · mobile 343 (27 suites) · api-client 12 ·
-observability 17. sidecoin-api (separate repo): 65.
+**Test baselines** (`pnpm --filter <pkg> test`; session-end 2026-11-30):
+shared 351 (+1 skip) · wallet 431 (29 files) · web 126 · explorer 43 ·
+desktop 76 · smarthub 5 · mobile 343 (27 suites; `--maxWorkers=2` under
+host load) · api-client 12 · observability 17. sidecoin-api (separate
+repo): 71. Run suites SERIALLY on this host — parallel runs under its
+load-13 produce starvation flakes that all pass in isolation.
 
 ## CI (`.github/workflows/`)
 
