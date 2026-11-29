@@ -64,16 +64,21 @@
 #
 #   Route (a) additionally needs a HOSTED binary at `Binaries:`/`binary:` for
 #   publish.py to fetch and compare. The signed release APK is attached to the
-#   v26.10.29 GitHub release (asset app-fdroid-release.apk, 20,287,580 bytes,
-#   SHA-256 3f8517359b5a5cbd82c59326f82a5da44f3c6c06c4448403f67e05618a928b83),
-#   so `Binaries:` below resolves to it via %v -> versionName. If verification
-#   ever fails, publish is SKIPPED (publish.py counts it as failed), not
-#   silently re-signed, so an upstream mismatch can never ship a wrong APK.
+#   v26.11.30 GitHub release (asset app-fdroid-release.apk, 20,367,932 bytes,
+#   SHA-256 3b7a816cbdf51b8764f9a4b0d2d6b408a88f451cdd0d32a11532caf124f0fa34,
+#   re-verified by curl -sL against the hosted asset on release day: HTTP 200,
+#   content-length 20367932, downloaded sha256 byte-identical to the built
+#   APK), so `Binaries:` below resolves to it via %v -> versionName. If
+#   verification ever fails, publish is SKIPPED (publish.py counts it as
+#   failed), not silently re-signed, so an upstream mismatch can never ship a
+#   wrong APK. The 26.10.29 asset was 20,287,580 bytes / SHA-256
+#   3f8517359b5a5cbd82c59326f82a5da44f3c6c06c4448403f67e05618a928b83.
 #
 #   NOTE: `Binaries:` uses %v -> versionName, so it currently resolves to the
-#   v26.10.29 release, which must be tagged and uploaded before submission.
+#   v26.11.30 release, which must be tagged and uploaded before submission.
 #
-#   The binary is REBUILT at commit 570f2663 (was 06745903 at 26.10.22,
+#   The binary is REBUILT at commit ec2a847 (26.11.30; was 570f2663 at
+#   26.10.29, 06745903 at 26.10.22,
 #   66a95bb2 at 26.10.12, 2eb9a668 at 26.10.5). 26.10.22 answers junkerderprovinz's review (note
 #   4064134145): the fdroid flavor now unlocks every platform and feature
 #   free of charge — no paid tier, no upgrade CTAs, no PRO mention in the UI
@@ -207,15 +212,15 @@ Builds:
   # Keep ONLY the latest block: F-Droid builds and publishes every entry, and
   # mezinster (MR fdroiddata!50457) asked for the 26.10.1 block to be dropped
   # — it was the build that still shipped prebuilt OpenSSL.
-  - versionName: 26.10.29
-    versionCode: 20261029
-    # FULL 40-char hash, not the v26.10.29 tag. Build_Metadata_Reference:
+  - versionName: 26.11.30
+    versionCode: 20261130
+    # FULL 40-char hash, not the v26.11.30 tag. Build_Metadata_Reference:
     # "Don't use branch name or tag name. The full commit hash should be used."
-    # This commit's build is CI-verified byte-identical to the hosted
+    # The 26.10.29 commit's build was CI-verified byte-identical to the hosted
     # reference binary (fdroid build: "compared built binary to supplied
     # reference binary successfully"); earlier commits embed absolute build
     # paths and the build-machine IP in resources.arsc (see the SIGNING note).
-    commit: 570f266348d8bf40e4aaf6e35b1a6ed24fbc30ba
+    commit: ec2a8471b691aeead0cac155c24039bea0fceafb
     # `subdir` is the MODULE directory, not the Gradle project root. fdroidserver
     # roots both the gradle invocation (build.py) and the APK search at
     # `root_dir = build_dir/subdir` (common.prepare_source), and its default
@@ -364,18 +369,20 @@ AllowedAPKSigningKeys:
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 26.10.29
-CurrentVersionCode: 20261029
+CurrentVersion: 26.11.30
+CurrentVersionCode: 20261130
 
 # NonFreeNet: the wallet talks to third-party hosted services that are not
 # free software and cannot be self-hosted by the user from within the app:
-#   • https://sidecoin.app/v1        (Sidecoin adapter)
-#   • https://esplora.beta.ecash.ninja   (Betanet block explorer / API)
+#   • https://sidecoin.app/v1        (Sidecoin adapter: swap proxy, drivechain index, entitlements)
+#   • https://esplora.ecash.ninja    (eCash mainnet block explorer / API)
 #   • https://esplora.signet.drivechain.info (Signet block explorer / API)
+#   • https://flush.markets/api/v1    (Flush chain data: status/assets/stats)
+#   • https://sideshift.ai/api/v2    (SideShift coin catalog + swap)
 #   • https://ecashfarm.com/v1       (ECX market price)
 #   • https://supaqt.com/v1          (SupaQt Coin News feeds)
 # This is an anti-feature, not a blocker. The reason is carried in the
 # localized-string form below so linsui's "Add the reasons." request is met.
 AntiFeatures:
   NonFreeNet:
-    en-US: Talks to hosted sidecoin.app, Esplora, eCash Farm and SupaQt services
+    en-US: Talks to hosted sidecoin.app, Esplora, Flush, SideShift, eCash Farm and SupaQt services
