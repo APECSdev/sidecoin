@@ -10,17 +10,24 @@ import {
   getDeposits,
   getL1Utxos,
   getCtip,
+  getDrivechainSlot,
+  fetchFlushStatus,
+  fetchFlushAssets,
   broadcastTransaction,
   satsToBtc,
   L1_CHAIN_ID,
 } from "../api";
-import type { Deposit, WalletBalance, Utxo } from "../api";
+import type { Deposit, WalletBalance, Utxo, FlushStatus, FlushAsset } from "../api";
 import {
   deriveDrivechainAddress,
   deriveSigningKey,
   formatDepositAddress,
   buildAndSignDepositTransaction,
   estimateDepositVsize,
+  deriveFlushReceiveAddress,
+  flushDepositString,
+  FLUSH_SLOT,
+  type Ctip,
   type SignedDepositTransaction,
 } from "@sidecoin/shared";
 import { parseCoinsToSats, toSpendableUtxo } from "../send";
@@ -385,12 +392,353 @@ async function loadThunderData() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Live Flush (slot 46) data — receive derivation, the live escrow, and
+// read-only chain data from flush.markets through the adapter's CORS-open
+// /v1/flush/* proxy
+// ---------------------------------------------------------------------------
+//
+// Mirrors the shipped mobile Flush integration. Flush is a Basic platform;
+// the flush-v1 receive key at index i IS the L1 mainnet receive key at
+// index i (one mnemonic covers both chains). Per-address Flush balances
+// are NOT readable yet — the public API serves chain data, not accounts,
+// and mainnet signing is not available to wallets (even the official
+// browser extension) until it ships — so the balance card stays an
+// honest dash. The deposit itself is FULLY live: a BIP-300 M5 L1 deposit
+// into the slot-46 escrow, built and signed in this wallet and broadcast
+// through the same public Esplora endpoint as any L1 send.
+
+/** localStorage key for the revealed flush-v1 address index (same key name
+ * as the mobile store). */
+const FLUSH_INDEX_STORAGE_KEY = "sidecoin.flush.addressIndex.v1";
+
+/** The honest status note the Flush cards render (same facts as mobile). */
+const FLUSH_NETWORK_STATUS_NOTE =
+  "The Flush chain is live on mainnet (blocks every 15 seconds, public " +
+  "chain data on the Status tab). The wallet cannot read Flush balances or sign " +
+  "Flush trades yet — the public API serves chain data, not accounts, and " +
+  "mainnet signing is not available to wallets (even the official " +
+  "browser extension) until it ships. Deposits are held in the slot-46 " +
+  "escrow and credit on Flush with the deposit.";
+
+const flushHasWallet = ref(false);
+const flushAddress = ref("");
+const flushDepositAddress = ref("");
+const flushAddressIndex = ref(0);
+const flushReceiveError = ref("");
+const flushTreasury = ref<string | null>(null);
+const flushStatus = ref<FlushStatus | null>(null);
+const flushAssets = ref<FlushAsset[] | null>(null);
+const flushChainError = ref("");
+
+const flushDepositAmountInput = ref("");
+const flushDepositReview = ref<SignedDepositTransaction | null>(null);
+const flushDepositAmountSatoshis = ref(0n);
+const flushDepositBusy = ref(false);
+const flushDepositReceiptTxid = ref("");
+const flushDepositFlowError = ref("");
+
+function flushStoredIndex(): number {
+  try {
+    const raw = localStorage.getItem(FLUSH_INDEX_STORAGE_KEY);
+    const n = raw ? Number(raw) : 0;
+    return Number.isInteger(n) && n >= 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveFlushIndex(index: number): void {
+  try {
+    localStorage.setItem(FLUSH_INDEX_STORAGE_KEY, String(index));
+  } catch {
+    // Storage unavailable: derivation still works this session.
+  }
+}
+
+function resetFlushDepositFlow() {
+  flushDepositReview.value = null;
+  flushDepositAmountSatoshis.value = 0n;
+  flushDepositReceiptTxid.value = "";
+  flushDepositFlowError.value = "";
+}
+
+function resetFlushData() {
+  flushHasWallet.value = false;
+  flushAddress.value = "";
+  flushDepositAddress.value = "";
+  flushAddressIndex.value = 0;
+  flushReceiveError.value = "";
+  flushTreasury.value = null;
+  flushStatus.value = null;
+  flushAssets.value = null;
+  flushChainError.value = "";
+  flushDepositBusy.value = false;
+  resetFlushDepositFlow();
+}
+
+/**
+ * The slot-46 CTIP: the live treasury UTXO from the mainnet drivechain
+ * index — the adapter's CORS-open /v1/drivechain/sidechain/46 route (the
+ * enforcer's GetCtip is NOT browser-readable, which is exactly why the
+ * Flush deposit flow works in the web wallet while Thunder's CTIP read
+ * does not). Read immediately before build: the deposit spends it, so a
+ * stale CTIP (another deposit landing in between) makes the tx invalid.
+ */
+async function flushCtip(): Promise<Ctip> {
+  const row = await getDrivechainSlot(FLUSH_SLOT);
+  const treasury = row.treasury;
+  if (
+    !treasury ||
+    typeof treasury.value_sats !== "number" ||
+    !Number.isFinite(treasury.value_sats) ||
+    treasury.value_sats <= 0
+  ) {
+    throw new Error(
+      "Flush: the mainnet index reports no funded treasury for slot 46.",
+    );
+  }
+  return {
+    txid: treasury.txid.toLowerCase(),
+    vout: treasury.vout,
+    valueSats: BigInt(treasury.value_sats),
+  };
+}
+
+/** "New address": advance the flush-v1 index, then re-derive. */
+async function advanceFlushReceive() {
+  const wallet = loadWallet();
+  if (!wallet) {
+    flushReceiveError.value =
+      "Wallet setup required — create a wallet key first.";
+    return;
+  }
+  try {
+    const next = flushAddressIndex.value + 1;
+    saveFlushIndex(next);
+    flushAddressIndex.value = next;
+    const address = deriveFlushReceiveAddress(
+      wallet.mnemonic,
+      wallet.network,
+      next,
+    );
+    flushAddress.value = address;
+    flushDepositAddress.value = flushDepositString(address);
+    flushReceiveError.value = "";
+  } catch (e) {
+    console.error("[PlatformDetailView] Failed to advance Flush address:", e);
+    flushReceiveError.value = String(e);
+  }
+}
+
+async function loadFlushData() {
+  if (platform.value?.id !== "flush" || locked.value) {
+    resetFlushData();
+    return;
+  }
+
+  const wallet = loadWallet();
+  if (!wallet) {
+    resetFlushData();
+    return;
+  }
+
+  flushHasWallet.value = true;
+
+  // The revealed flush-v1 index persists across sessions (localStorage).
+  const index = flushStoredIndex();
+  flushAddressIndex.value = index;
+  try {
+    const address = deriveFlushReceiveAddress(
+      wallet.mnemonic,
+      wallet.network,
+      index,
+    );
+    flushAddress.value = address;
+    flushDepositAddress.value = flushDepositString(address);
+    flushReceiveError.value = "";
+  } catch (e) {
+    console.error("[PlatformDetailView] Failed to derive Flush address:", e);
+    flushAddress.value = "";
+    flushDepositAddress.value = "";
+    flushReceiveError.value = String(e);
+    return;
+  }
+
+  // The live escrow (the real slot-46 treasury on eCash) — the one live
+  // L2-adjacent number readable today. Failure falls back to "—" on the
+  // card; it does not block the deposit flow (which reads its own CTIP).
+  try {
+    const row = await getDrivechainSlot(FLUSH_SLOT);
+    flushTreasury.value =
+      row.treasury && typeof row.treasury.value_sats === "number"
+        ? satsToBtc(BigInt(row.treasury.value_sats))
+        : null;
+  } catch (e) {
+    console.error("[PlatformDetailView] Flush escrow read failed:", e);
+    flushTreasury.value = null;
+  }
+
+  // Live chain data from flush.markets's public API (FastBlocks — height,
+  // escrow, and the full asset registry). Failure surfaces as a non-fatal
+  // banner; the cards keep their "—" fallbacks instead of breaking the page.
+  try {
+    const [status, assets] = await Promise.all([
+      fetchFlushStatus(),
+      fetchFlushAssets(),
+    ]);
+    flushStatus.value = status;
+    flushAssets.value = assets;
+  } catch (e) {
+    console.error("[PlatformDetailView] Flush chain data failed:", e);
+    flushStatus.value = null;
+    flushAssets.value = null;
+    flushChainError.value = String(e);
+  }
+}
+
+// Flush M5 deposit execution — client-side, the same discipline as the
+// Thunder flow: build + sign WITHOUT broadcasting, then an explicit
+// broadcast of the reviewed transaction. Confirmed non-coinbase UTXOs
+// only, greedy largest-first selection with the fee re-estimated per
+// input, the current CTIP spent as the treasury input, the flush-v1
+// address in the OP_RETURN, change back to the depositor. No advance on
+// the receive index — the revealed address stays put.
+
+async function reviewFlushDeposit() {
+  resetFlushDepositFlow();
+
+  const wallet = loadWallet();
+  if (!wallet) {
+    flushDepositFlowError.value =
+      "Wallet setup required — create a wallet key before depositing.";
+    return;
+  }
+
+  let depositSats: bigint;
+  try {
+    depositSats = parseCoinsToSats(flushDepositAmountInput.value);
+  } catch (e) {
+    flushDepositFlowError.value = String(e);
+    return;
+  }
+  if (depositSats <= 0n) {
+    flushDepositFlowError.value = "Enter a deposit amount greater than zero.";
+    return;
+  }
+  if (wallet.network !== "mainnet") {
+    flushDepositFlowError.value =
+      `Flush deposits need eCash mainnet; the wallet is on "${wallet.network}" — switch networks in Settings first.`;
+    return;
+  }
+  if (!flushAddress.value || !flushDepositAddress.value) {
+    flushDepositFlowError.value =
+      "Flush address not derived yet — try again in a moment.";
+    return;
+  }
+
+  flushDepositBusy.value = true;
+  try {
+    const network = wallet.network;
+    const key = deriveSigningKey(wallet.mnemonic, network, 0);
+
+    // CTIP fetched immediately before build — see the race note above.
+    const ctip = await flushCtip();
+    const utxoSet = await getL1Utxos(key.address, {}, network);
+    if (utxoSet.truncated) {
+      throw new Error(
+        "The L1 UTXO set was truncated upstream; refusing to build from an incomplete set. Please try again shortly.",
+      );
+    }
+    // Funding inputs must be confirmed and non-coinbase (maturity guard).
+    const spendable = utxoSet.utxos.filter(
+      (u) => u.confirmations >= 1 && !u.isCoinbase,
+    );
+
+    // Greedy largest-first selection; the fee is re-estimated as inputs are
+    // added so the final selection actually covers deposit + fee(count).
+    const vsizeFor = (n: number) =>
+      estimateDepositVsize({
+        numUserInputs: n,
+        l2Address: flushAddress.value,
+        hasChange: true,
+      });
+    const sorted = [...spendable].sort((a, b) =>
+      b.valueSats > a.valueSats ? 1 : b.valueSats < a.valueSats ? -1 : 0,
+    );
+    const chosen: Utxo[] = [];
+    let userTotal = 0n;
+    let fee = 0n;
+    for (const utxo of sorted) {
+      chosen.push(utxo);
+      userTotal += utxo.valueSats;
+      fee = BigInt(Math.ceil(vsizeFor(chosen.length) * FEE_RATE_SAT_PER_VB));
+      if (userTotal >= depositSats + fee) break;
+    }
+    if (chosen.length === 0 || userTotal < depositSats + fee) {
+      throw new Error(
+        `Not enough confirmed L1 balance: ${satsToBtc(userTotal)} available, need ` +
+          `${satsToBtc(depositSats + fee)} (deposit + fee).`,
+      );
+    }
+
+    const signed = buildAndSignDepositTransaction({
+      network,
+      sidechainSlot: FLUSH_SLOT,
+      ctip,
+      l2Address: flushAddress.value,
+      depositSatoshis: depositSats,
+      feeSatoshis: fee,
+      selectedUtxos: chosen.map(toSpendableUtxo),
+      changeScriptPubKey: key.scriptPubKey,
+      signingKeys: [key],
+    });
+    flushDepositAmountSatoshis.value = depositSats;
+    flushDepositReview.value = signed;
+  } catch (e) {
+    console.error("[PlatformDetailView] Flush deposit build failed:", e);
+    flushDepositFlowError.value = String(e);
+  } finally {
+    flushDepositBusy.value = false;
+  }
+}
+
+async function broadcastFlushDeposit() {
+  const built = flushDepositReview.value;
+  if (!built) return;
+
+  const wallet = loadWallet();
+  if (!wallet) {
+    flushDepositFlowError.value =
+      "Wallet setup required — create a wallet key before depositing.";
+    return;
+  }
+
+  flushDepositBusy.value = true;
+  try {
+    const receipt = await broadcastTransaction(
+      L1_CHAIN_ID,
+      built.hex,
+      wallet.network,
+    );
+    flushDepositReceiptTxid.value = receipt.txid;
+    flushDepositReview.value = null;
+    flushDepositAmountInput.value = "";
+  } catch (e) {
+    console.error("[PlatformDetailView] Flush deposit broadcast failed:", e);
+    flushDepositFlowError.value = String(e);
+  } finally {
+    flushDepositBusy.value = false;
+  }
+}
+
 // Reload when the route moves between platforms or the unlock state
 // changes (the component is reused across /platforms/:platformId).
 watch(
   () => [platform.value?.id, locked.value],
   () => {
     void loadThunderData();
+    void loadFlushData();
   },
   { immediate: true },
 );
@@ -487,6 +835,44 @@ const metricCards = computed<MetricCard[]>(() => {
       { label: "Payments", value: "—", caption: "Live payment data not indexed yet" },
       { label: "Channels", value: "—", caption: "Live channel data not indexed yet" },
       { label: "Liquidity", value: "—", caption: "Live liquidity data not indexed yet" },
+    ];
+  }
+
+  if (id === "flush") {
+    // LIVE chain data from flush.markets's public API (FastBlocks, the
+    // asset registry) + the slot-46 escrow. Per-address Flush balances
+    // are NOT readable yet (no account reads without a signed Connect
+    // session; mainnet wallet signing is not available to anyone yet) —
+    // honest dashes, never mock data.
+    return [
+      {
+        label: "Chain",
+        value: flushStatus.value ? String(flushStatus.value.flushHeight) : "—",
+        caption: flushStatus.value
+          ? `FastBlocks · every ${flushStatus.value.blockTarget}s`
+          : "Live chain data unavailable",
+      },
+      {
+        label: "Escrow (slot 46)",
+        value: flushStatus.value
+          ? String(flushStatus.value.escrowEcx)
+          : (flushTreasury.value ?? "—"),
+        caption: flushStatus.value || flushTreasury.value
+          ? "Live treasury on eCash"
+          : "Live escrow data unavailable",
+      },
+      {
+        label: "Assets",
+        value: flushAssets.value ? String(flushAssets.value.length) : "—",
+        caption: flushAssets.value
+          ? "Live registry — on curve, pools, launches"
+          : "Live asset data unavailable",
+      },
+      {
+        label: "Platform Balance",
+        value: "—",
+        caption: "Wallet balances need Flush signing (not out yet)",
+      },
     ];
   }
 
@@ -622,7 +1008,13 @@ function secondaryFieldPlaceholder(): string {
   return "0.00000000";
 }
 
-const thunderActivityEmptyLabel = computed(() => {
+const activityEmptyLabel = computed(() => {
+  // Thunder is the only platform with per-address live activity today;
+  // every other platform keeps an honest generic empty state (this label
+  // used to claim "No Thunder deposits" on every platform page).
+  if (platform.value?.id !== "thunder") {
+    return "No platform activity yet — live activity appears as platform integrations come online.";
+  }
   if (!thunderHasWallet.value) {
     return "Wallet setup required — your Thunder activity appears once key setup is complete.";
   }
@@ -717,6 +1109,14 @@ function openBitNamesMessages(contactName: string) {
       <p class="mt-1 text-sm">{{ thunderError }}</p>
     </div>
 
+    <div
+      v-if="platform.id === 'flush' && flushChainError"
+      class="mt-4 rounded bg-red-900/30 p-4 text-red-400"
+    >
+      <p class="font-semibold">Error loading Flush chain data</p>
+      <p class="mt-1 text-sm">{{ flushChainError }}</p>
+    </div>
+
     <ProGate
       v-if="locked"
       class="mt-6"
@@ -802,6 +1202,33 @@ function openBitNamesMessages(contactName: string) {
           </div>
 
           <div
+            v-else-if="platform.id === 'flush'"
+            class="mt-6 grid gap-3 sm:grid-cols-2"
+          >
+            <div class="rounded-xl border border-gray-800 bg-gray-950 p-4">
+              <p class="text-xs uppercase tracking-widest text-gray-500">Deposit</p>
+              <p class="mt-2 font-semibold text-white">Move L1 ECX into Flush (slot 46)</p>
+              <button
+                class="mt-4 rounded-lg bg-ecash-600 px-4 py-2 text-sm font-bold text-white hover:bg-ecash-500"
+                @click="selectedTabId = 'parent-chain'"
+              >
+                Open deposit tools
+              </button>
+            </div>
+
+            <div class="rounded-xl border border-gray-800 bg-gray-950 p-4">
+              <p class="text-xs uppercase tracking-widest text-gray-500">Chain status</p>
+              <p class="mt-2 font-semibold text-white">Live FastBlocks height and the asset registry</p>
+              <button
+                class="mt-4 rounded-lg border border-gray-700 px-4 py-2 text-sm font-semibold text-gray-200 hover:bg-gray-800"
+                @click="selectedTabId = 'status'"
+              >
+                View chain data
+              </button>
+            </div>
+          </div>
+
+          <div
             v-else
             class="mt-6 grid gap-3 sm:grid-cols-2"
           >
@@ -831,7 +1258,7 @@ function openBitNamesMessages(contactName: string) {
             Recent activity
           </p>
           <div v-if="activityRows.length === 0" class="rounded-xl border border-gray-800 bg-gray-900 p-4 text-sm text-gray-500">
-            {{ thunderActivityEmptyLabel }}
+            {{ activityEmptyLabel }}
           </div>
 
           <div v-else class="overflow-x-auto">
@@ -1269,6 +1696,12 @@ function openBitNamesMessages(contactName: string) {
               class="mt-2 w-full rounded border border-gray-800 bg-gray-900 px-3 py-2 font-mono text-xs text-ecash-400"
             />
             <input
+              v-else-if="platform.id === 'flush' && flushDepositAddress"
+              disabled
+              :value="flushDepositAddress"
+              class="mt-2 w-full rounded border border-gray-800 bg-gray-900 px-3 py-2 font-mono text-xs text-ecash-400"
+            />
+            <input
               v-else
               disabled
               placeholder="Live deposit address not indexed"
@@ -1280,9 +1713,31 @@ function openBitNamesMessages(contactName: string) {
             v-if="platform.id === 'thunder' && thunderDepositAddress"
             class="mt-2 text-xs text-gray-500"
           >
-            Send L1 funds to this address to deposit into Thunder.
-            In-wallet deposit execution is not wired yet.
+            Send L1 funds to this address to deposit into Thunder — or build
+            the deposit in-wallet below.
           </p>
+
+          <p
+            v-if="platform.id === 'flush' && flushDepositAddress"
+            class="mt-2 text-xs text-gray-500"
+          >
+            Send L1 funds to this s46_ address to deposit into Flush — or
+            build the deposit in-wallet below.
+          </p>
+
+          <p
+            v-if="platform.id === 'flush' && flushAddress"
+            class="mt-1 break-all font-mono text-xs text-gray-500"
+          >
+            Sidechain receive address (bare): {{ flushAddress }}
+          </p>
+
+          <div
+            v-if="platform.id === 'flush' && flushReceiveError"
+            class="mt-3 rounded bg-red-900/30 p-3 text-xs text-red-400"
+          >
+            {{ flushReceiveError }}
+          </div>
 
           <label class="mt-4 block">
             <span class="text-xs uppercase tracking-widest text-gray-500">Deposit amount</span>
@@ -1294,12 +1749,27 @@ function openBitNamesMessages(contactName: string) {
               class="mt-2 w-full rounded border border-gray-800 bg-gray-900 px-3 py-2 text-sm text-gray-200 placeholder-gray-600"
             />
             <input
+              v-else-if="platform.id === 'flush'"
+              v-model="flushDepositAmountInput"
+              :disabled="flushDepositBusy"
+              placeholder="0.00000000"
+              class="mt-2 w-full rounded border border-gray-800 bg-gray-900 px-3 py-2 text-sm text-gray-200 placeholder-gray-600"
+            />
+            <input
               v-else
               disabled
               placeholder="0.00000000"
               class="mt-2 w-full rounded border border-gray-800 bg-gray-900 px-3 py-2 text-sm text-gray-400 placeholder-gray-600"
             />
           </label>
+
+          <p
+            v-if="platform.id === 'flush' && flushDepositAddress"
+            class="mt-2 text-xs text-gray-500"
+          >
+            Spends the slot-46 treasury on L1 · flat {{ FEE_RATE_SAT_PER_VB }} szats/vB ·
+            credits {{ flushAddress }} when the chain credits it
+          </p>
 
           <button
             v-if="platform.id === 'thunder'"
@@ -1308,6 +1778,14 @@ function openBitNamesMessages(contactName: string) {
             @click="reviewThunderDeposit"
           >
             {{ thunderDepositBusy ? "Working…" : "Review deposit" }}
+          </button>
+          <button
+            v-else-if="platform.id === 'flush'"
+            :disabled="flushDepositBusy || !flushDepositAddress"
+            class="mt-5 rounded-lg bg-ecash-600 px-4 py-2 text-sm font-bold text-white hover:bg-ecash-500 disabled:bg-gray-800 disabled:text-gray-600"
+            @click="reviewFlushDeposit"
+          >
+            {{ flushDepositBusy ? "Working…" : "Review deposit" }}
           </button>
           <button
             v-else
@@ -1371,6 +1849,79 @@ function openBitNamesMessages(contactName: string) {
           >
             Deposit broadcast: {{ thunderDepositReceiptTxid }}
           </p>
+
+          <div
+            v-if="platform.id === 'flush' && flushDepositFlowError"
+            class="mt-3 rounded bg-red-900/30 p-3 text-xs text-red-400"
+          >
+            {{ flushDepositFlowError }}
+          </div>
+
+          <div
+            v-if="platform.id === 'flush' && flushDepositReview"
+            class="mt-4 rounded border border-ecash-800 bg-gray-900 p-3 text-xs text-gray-300"
+          >
+            <p class="font-semibold text-white">Deposit ready — review before broadcast</p>
+            <dl class="mt-2 space-y-1">
+              <div class="flex justify-between gap-4">
+                <dt class="text-gray-500">Deposit</dt>
+                <dd>{{ satsToBtc(flushDepositAmountSatoshis) }}</dd>
+              </div>
+              <div class="flex justify-between gap-4">
+                <dt class="text-gray-500">Fee</dt>
+                <dd>{{ flushDepositReview.feeSatoshis }} szats</dd>
+              </div>
+              <div class="flex justify-between gap-4">
+                <dt class="text-gray-500">Change back</dt>
+                <dd>{{ satsToBtc(flushDepositReview.changeSatoshis) }}</dd>
+              </div>
+            </dl>
+            <p class="mt-2 text-gray-500">
+              CTIP-spending deposit (M5) into the slot-46 escrow. If another
+              deposit advances the treasury before this confirms, the node
+              rejects the broadcast — re-review to retry with a fresh CTIP.
+            </p>
+            <div class="mt-3 flex gap-2">
+              <button
+                :disabled="flushDepositBusy"
+                class="rounded-lg bg-ecash-600 px-4 py-2 text-sm font-bold text-white hover:bg-ecash-500 disabled:bg-gray-800 disabled:text-gray-600"
+                @click="broadcastFlushDeposit"
+              >
+                Broadcast deposit
+              </button>
+              <button
+                :disabled="flushDepositBusy"
+                class="rounded-lg border border-gray-700 px-4 py-2 text-sm font-semibold text-gray-200 hover:bg-gray-800"
+                @click="flushDepositReview = null"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+
+          <p
+            v-if="platform.id === 'flush' && flushDepositReceiptTxid"
+            class="mt-3 break-all rounded bg-ecash-950/40 p-3 font-mono text-xs text-ecash-400"
+          >
+            Deposit broadcast: {{ flushDepositReceiptTxid }}
+          </p>
+
+          <p
+            v-if="platform.id === 'flush'"
+            class="mt-4 rounded border border-gray-800 bg-gray-900 p-3 text-xs leading-5 text-gray-400"
+          >
+            {{ FLUSH_NETWORK_STATUS_NOTE }}
+          </p>
+
+          <button
+            v-if="platform.id === 'flush'"
+            :disabled="flushDepositBusy"
+            type="button"
+            class="mt-3 rounded-lg border border-gray-700 px-4 py-2 text-sm font-semibold text-gray-200 hover:bg-gray-800 disabled:text-gray-600"
+            @click="advanceFlushReceive"
+          >
+            New address
+          </button>
         </div>
 
         <div class="rounded-xl border border-gray-800 bg-gray-950 p-5">
@@ -1424,7 +1975,7 @@ function openBitNamesMessages(contactName: string) {
           v-if="activityRows.length === 0"
           class="mt-5 rounded-xl border border-gray-800 bg-gray-950 p-5 text-sm text-gray-500"
         >
-          {{ thunderActivityEmptyLabel }}
+          {{ activityEmptyLabel }}
         </div>
 
         <div v-else class="mt-5 overflow-x-auto rounded-xl border border-gray-800 bg-gray-950">
@@ -1571,6 +2122,71 @@ function openBitNamesMessages(contactName: string) {
         :contacts="bitNamesContacts"
         :messages="bitNamesMessages"
       />
+
+      <div v-else-if="platform.id === 'flush' && selectedTab" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
+        <div>
+          <h3 class="text-xl font-bold text-white">Assets of the chain</h3>
+          <p class="mt-3 text-sm leading-6 text-gray-400">
+            Every asset of the Flush chain, whatever its market — none yet, a
+            bonding curve, or pools. Live from the chain's public registry;
+            open a market on flush.markets to trade.
+          </p>
+
+          <p
+            v-if="flushAssets === null"
+            class="mt-4 rounded-xl border border-gray-800 bg-gray-950 p-4 text-sm text-gray-500"
+          >
+            Live asset data unavailable right now.
+          </p>
+          <p
+            v-else-if="flushAssets.length === 0"
+            class="mt-4 rounded-xl border border-gray-800 bg-gray-950 p-4 text-sm text-gray-500"
+          >
+            No assets registered on the chain yet.
+          </p>
+          <div v-else class="mt-4 space-y-3">
+            <div
+              v-for="asset in flushAssets"
+              :key="asset.id"
+              class="rounded-xl border border-gray-800 bg-gray-950 p-4"
+            >
+              <p class="font-semibold text-white">{{ asset.ticker }} — {{ asset.displayName }}</p>
+              <p class="mt-1 text-xs text-gray-400">
+                {{ asset.market.status }} · {{ asset.holders }}
+                {{ asset.holders === 1 ? "holder" : "holders" }} ·
+                {{ asset.market.priceEcx != null ? `${asset.market.priceEcx} ECX` : "no market price" }}
+              </p>
+              <p class="mt-1 text-xs text-gray-500">
+                supply {{ asset.supply.toLocaleString("en-US") }} ·
+                {{ asset.fixedSupply ? "fixed" : "mutable" }} supply
+              </p>
+            </div>
+          </div>
+
+          <p v-if="flushStatus" class="mt-4 text-xs text-gray-500">
+            Chain height {{ flushStatus.flushHeight }} · eCash
+            {{ flushStatus.ecashHeight }} · indexer lag {{ flushStatus.indexerLag }}
+          </p>
+        </div>
+
+        <aside class="space-y-4">
+          <div class="rounded-xl border border-gray-800 bg-gray-950 p-6">
+            <p class="text-xs uppercase tracking-widest text-gray-500">Chain status</p>
+            <h3 class="mt-2 text-xl font-black text-white">FastBlocks, live on mainnet</h3>
+            <p class="mt-3 text-sm leading-6 text-gray-400">{{ FLUSH_NETWORK_STATUS_NOTE }}</p>
+          </div>
+
+          <div class="rounded-xl border border-gray-800 bg-gray-950 p-6">
+            <p class="text-xs uppercase tracking-widest text-gray-500">Slot 46 escrow</p>
+            <h3 class="mt-2 text-xl font-black text-white">Deposits credit with the deposit</h3>
+            <p class="mt-3 text-sm leading-6 text-gray-400">
+              The s46_ deposit address is the only deposit path — a plain send
+              to the escrow is not a deposit. Withdrawals return to L1 through
+              the BIP-300 flow once Flush signing ships.
+            </p>
+          </div>
+        </aside>
+      </div>
 
       <div v-else-if="selectedTab" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
         <div>

@@ -920,3 +920,136 @@ export async function getMainnetSidechains(): Promise<MainnetSidechain[]> {
   }
   return rows;
 }
+
+/**
+ * GET /drivechain/sidechain/:slot — one live mainnet slot from the index
+ * (the adapter's CORS-open proxy; the index itself sends no CORS headers).
+ * A slot with no activated sidechain answers title "no sidechain holds that
+ * slot" and treasury null.
+ */
+export async function getDrivechainSlot(slot: number): Promise<MainnetSidechain> {
+  const base = _apiBaseUrl || DEFAULT_BASE_URL;
+  const res = await globalThis.fetch(
+    `${base}/drivechain/sidechain/${encodeURIComponent(slot)}`,
+    { headers: { accept: "application/json" } },
+  );
+  if (!res.ok) {
+    throw new Error(
+      `Drivechain index returned HTTP ${res.status} for slot ${slot}.`,
+    );
+  }
+  return (await res.json()) as MainnetSidechain;
+}
+
+// ---------------------------------------------------------------------------
+// Flush (BIP-300 slot 46) chain data — flush.markets's public API v1,
+// proxied CORS-open by the adapter's /v1/flush/* route (the origin 403s
+// browser Origins; same pattern as /v1/drivechain/*). Verified live
+// 2026-11-29: the chain runs FastBlocks with the full asset registry.
+// ---------------------------------------------------------------------------
+
+/** Live chain status from /v1/flush/status. */
+export interface FlushStatus {
+  flushHeight: number;
+  flushBlockTime: number;
+  ecashHeight: number;
+  slot: number;
+  slotActive: boolean;
+  escrowEcx: number;
+  indexerLag: number;
+  blockTarget: number;
+}
+
+/** One asset of the chain, from /v1/flush/assets. */
+export interface FlushAsset {
+  id: string;
+  ticker: string;
+  displayName: string;
+  info: string;
+  decimals: number;
+  supply: number;
+  holders: number;
+  launched: boolean;
+  fixedSupply: boolean;
+  registeredHeight: number;
+  market: {
+    status: string;
+    priceEcx: number | null;
+    volume24hEcx: number | null;
+    pools: number;
+  };
+}
+
+/** Read the live chain status (heights, escrow, indexer lag). */
+export async function fetchFlushStatus(): Promise<FlushStatus> {
+  const base = _apiBaseUrl || DEFAULT_BASE_URL;
+  const res = await globalThis.fetch(`${base}/flush/status`, {
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) {
+    throw new Error(`Flush status returned HTTP ${res.status}.`);
+  }
+  const body = (await res.json()) as {
+    flush?: { height?: number; time?: number };
+    ecash?: { height?: number };
+    slot?: number;
+    slot_active?: boolean;
+    escrow_ecx?: number;
+    indexer_lag?: number;
+    block_target?: number;
+  };
+  if (typeof body.flush?.height !== "number") {
+    throw new Error("Flush status returned no chain height.");
+  }
+  return {
+    flushHeight: body.flush.height,
+    flushBlockTime: body.flush.time ?? 0,
+    ecashHeight: body.ecash?.height ?? 0,
+    slot: body.slot ?? 46,
+    slotActive: body.slot_active ?? true,
+    escrowEcx: body.escrow_ecx ?? 0,
+    indexerLag: body.indexer_lag ?? 0,
+    blockTarget: body.block_target ?? 15,
+  };
+}
+
+/** Read the chain's asset registry (every asset, whatever its market). */
+export async function fetchFlushAssets(): Promise<FlushAsset[]> {
+  const base = _apiBaseUrl || DEFAULT_BASE_URL;
+  const res = await globalThis.fetch(`${base}/flush/assets`, {
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) {
+    throw new Error(`Flush assets returned HTTP ${res.status}.`);
+  }
+  const body = (await res.json()) as {
+    items?: Array<Record<string, unknown>>;
+  };
+  const items = Array.isArray(body.items) ? body.items : [];
+  return items.map((raw) => {
+    const market = (raw.market ?? {}) as Record<string, unknown>;
+    return {
+      id: String(raw.id ?? ""),
+      ticker: String(raw.ticker ?? ""),
+      displayName: String(raw.display_name ?? raw.ticker ?? ""),
+      info: typeof raw.info === "string" ? raw.info : "",
+      decimals: typeof raw.decimals === "number" ? raw.decimals : 0,
+      supply: typeof raw.supply === "number" ? raw.supply : 0,
+      holders: typeof raw.holders === "number" ? raw.holders : 0,
+      launched: raw.launched === true,
+      fixedSupply: raw.fixed_supply === true,
+      registeredHeight:
+        typeof raw.registered_height === "number" ? raw.registered_height : 0,
+      market: {
+        status: String(market.status ?? ""),
+        priceEcx:
+          typeof market.price_ecx === "number" ? market.price_ecx : null,
+        volume24hEcx:
+          typeof market.volume_24h_ecx === "number"
+            ? market.volume_24h_ecx
+            : null,
+        pools: typeof market.pools === "number" ? market.pools : 0,
+      },
+    };
+  });
+}

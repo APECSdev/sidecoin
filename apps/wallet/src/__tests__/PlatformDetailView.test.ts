@@ -17,6 +17,9 @@ vi.mock("../api", async () => {
     getDeposits: vi.fn(),
     getL1Utxos: vi.fn(),
     getCtip: vi.fn(),
+    getDrivechainSlot: vi.fn(),
+    fetchFlushStatus: vi.fn(),
+    fetchFlushAssets: vi.fn(),
     broadcastTransaction: vi.fn(),
   };
 });
@@ -28,9 +31,12 @@ import {
   getDeposits,
   getL1Utxos,
   getCtip,
+  getDrivechainSlot,
+  fetchFlushStatus,
+  fetchFlushAssets,
   broadcastTransaction,
 } from "../api";
-import { deriveSigningKey } from "@sidecoin/shared";
+import { deriveSigningKey, deriveFlushReceiveAddress, flushDepositString } from "@sidecoin/shared";
 
 const mockGetCoinNewsFeeds = vi.mocked(getCoinNewsFeeds);
 const mockGetCoinNewsPosts = vi.mocked(getCoinNewsPosts);
@@ -38,6 +44,9 @@ const mockGetWalletBalance = vi.mocked(getWalletBalance);
 const mockGetDeposits = vi.mocked(getDeposits);
 const mockGetL1Utxos = vi.mocked(getL1Utxos);
 const mockGetCtip = vi.mocked(getCtip);
+const mockGetDrivechainSlot = vi.mocked(getDrivechainSlot);
+const mockFetchFlushStatus = vi.mocked(fetchFlushStatus);
+const mockFetchFlushAssets = vi.mocked(fetchFlushAssets);
 const mockBroadcastTransaction = vi.mocked(broadcastTransaction);
 
 // The standard all-"abandon" BIP-39 test mnemonic. Its pinned Thunder
@@ -82,6 +91,49 @@ const EMPTY_THUNDER_DEPOSITS = {
   nextCursor: null,
 };
 
+// The live slot-46 row as the mainnet drivechain index serves it (captured
+// 2026-11-29; the treasury UTXO is the deposit flow's CTIP).
+const FLUSH_SLOT_ROW = {
+  slot: 46,
+  title: "Flush",
+  description: "Tokens, assets and a DEX on a fast chain over eCash. github.com/block-fabric/backbone-flush",
+  vote_count: 1816,
+  proposal_height: 976322,
+  activation_height: 978331,
+  treasury: {
+    txid: "0d750dffd4b358e546149c70bd6955dd99a9df8d6abd21acd1115083ef0ce42d",
+    vout: 0,
+    value_sats: 1116009500,
+  },
+};
+
+const FLUSH_STATUS = {
+  flushHeight: 164921,
+  flushBlockTime: 1795991301,
+  ecashHeight: 986011,
+  slot: 46,
+  slotActive: true,
+  escrowEcx: 11.16,
+  indexerLag: 0,
+  blockTarget: 15,
+};
+
+const FLUSH_ASSETS = [
+  {
+    id: "b179c28a791f08111b41f6e513655ddaca0e7f32a2382de17cbfd3d83e78571c",
+    ticker: "ECXI",
+    displayName: "ECXI",
+    info: "ECXI is the first inscription token on Flush (ECX)",
+    decimals: 6,
+    supply: 21000000,
+    holders: 1,
+    launched: true,
+    fixedSupply: true,
+    registeredHeight: 100712,
+    market: { status: "on_curve", priceEcx: null, volume24hEcx: null, pools: 0 },
+  },
+];
+
 
 async function mountPlatform(path: string) {
   const router = createRouter({
@@ -115,6 +167,9 @@ describe("PlatformDetailView.vue", () => {
       utxos: [],
       truncated: false,
     });
+    mockGetDrivechainSlot.mockResolvedValue(FLUSH_SLOT_ROW);
+    mockFetchFlushStatus.mockResolvedValue(FLUSH_STATUS);
+    mockFetchFlushAssets.mockResolvedValue(FLUSH_ASSETS);
     mockGetCoinNewsFeeds.mockResolvedValue([
       {
         id: "us-weekly",
@@ -449,7 +504,7 @@ describe("PlatformDetailView.vue", () => {
       .findAll("input")
       .find((i) => (i.element as HTMLInputElement).value === "s9_k81Deknpsx5Zi6WxUkeMQYrohvt_fbbfdc");
     expect(depositInput).toBeDefined();
-    expect(wrapper.text()).toContain("In-wallet deposit execution is not wired yet.");
+    expect(wrapper.text()).toContain("or build the deposit in-wallet below.");
   });
 
   it("keeps the honest fallback and error banner when Thunder data fails", async () => {
@@ -597,5 +652,232 @@ describe("PlatformDetailView.vue", () => {
 
     expect(mockGetWalletBalance).not.toHaveBeenCalled();
     expect(mockGetDeposits).not.toHaveBeenCalled();
+  });
+
+  // ---- Flush (slot 46): receive, chain data, and the M5 deposit flow ----
+
+  it("renders Flush with live chain data and the honest balance dash", async () => {
+    seedTestWallet();
+
+    const wrapper = await mountPlatform("/platforms/flush");
+    await flushPromises();
+
+    // Live data loads through the adapter proxies — and the Flush page
+    // makes NO Thunder reads (no balance/deposit/enforcer calls).
+    expect(mockGetDrivechainSlot).toHaveBeenCalledWith(46);
+    expect(mockFetchFlushStatus).toHaveBeenCalledTimes(1);
+    expect(mockFetchFlushAssets).toHaveBeenCalledTimes(1);
+    expect(mockGetWalletBalance).not.toHaveBeenCalled();
+    expect(mockGetDeposits).not.toHaveBeenCalled();
+    expect(mockGetCtip).not.toHaveBeenCalled();
+
+    // Metric cards render the live FastBlocks height, escrow and registry.
+    expect(wrapper.text()).toContain("164921");
+    expect(wrapper.text()).toContain("FastBlocks · every 15s");
+    expect(wrapper.text()).toContain("11.16");
+    expect(wrapper.text()).toContain("Live treasury on eCash");
+    expect(wrapper.text()).toContain("Live registry — on curve, pools, launches");
+    // Per-address balances are not readable yet — an honest dash, never a
+    // fake number.
+    expect(wrapper.text()).toContain("Wallet balances need Flush signing (not out yet)");
+  });
+
+  it("shows the s46_ wrapper and the bare flx1 address in the Parent Chain tab", async () => {
+    seedTestWallet();
+
+    const wrapper = await mountPlatform("/platforms/flush");
+    const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
+    expect(parentChain).toBeDefined();
+    await parentChain!.trigger("click");
+    await flushPromises();
+
+    // flush-v1 index-0 for the test mnemonic — the golden vector shared
+    // with the mobile service suite (the wrapper rule is byte-identical to
+    // Thunder's s9_).
+    const depositInput = wrapper
+      .findAll("input")
+      .find(
+        (i) =>
+          (i.element as HTMLInputElement).value ===
+          "s46_flx1qcr8te4kr609gcawutmrza0j4xv80jy8ztqexjx_2349b7",
+      );
+    expect(depositInput).toBeDefined();
+    expect(wrapper.text()).toContain(
+      "Sidechain receive address (bare): flx1qcr8te4kr609gcawutmrza0j4xv80jy8ztqexjx",
+    );
+    expect(wrapper.text()).toContain("flat 2 szats/vB");
+    expect(wrapper.text()).toContain("Spends the slot-46 treasury on L1");
+  });
+
+  it("lists the live asset registry on the Status tab", async () => {
+    seedTestWallet();
+
+    const wrapper = await mountPlatform("/platforms/flush");
+    const statusTab = wrapper.findAll("button").find((b) => b.text() === "Status");
+    expect(statusTab).toBeDefined();
+    await statusTab!.trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Assets of the chain");
+    expect(wrapper.text()).toContain("ECXI — ECXI");
+    expect(wrapper.text()).toContain("on_curve · 1 holder · no market price");
+    expect(wrapper.text()).toContain("supply 21,000,000 · fixed supply");
+    expect(wrapper.text()).toContain("Chain height 164921 · eCash 986011 · indexer lag 0");
+  });
+
+  it("builds, reviews, and broadcasts a Flush deposit end-to-end (mocked)", async () => {
+    seedTestWallet();
+    // The flow derives the REAL signing key from the seeded mnemonic and
+    // matches funding UTXOs by scriptPubKey — and flush-v1 index 0 IS the
+    // L1 mainnet receive key, so the funding fixture sits at the same
+    // address the receive path derives.
+    const keyScript = bytesToHex(deriveSigningKey(TEST_MNEMONIC, "mainnet", 0).scriptPubKey);
+    mockGetL1Utxos.mockResolvedValue({
+      chainId: "mainnet",
+      address: "tb1qtest",
+      utxos: [
+        {
+          chainId: "mainnet",
+          address: "tb1qtest",
+          txid: "7d10f8714839cf6f840792348ba0b3dbbaabdf9ae28b8c58df0ec306496b6fcc",
+          vout: 1,
+          valueSats: 900000n,
+          scriptPubKey: keyScript,
+          isCoinbase: false,
+          confirmations: 10,
+          blockHeight: 1000,
+        },
+      ],
+      truncated: false,
+    });
+    mockBroadcastTransaction.mockResolvedValue({
+      chainId: "signet",
+      txid: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      accepted: true,
+      broadcastAt: 1,
+    });
+
+    const wrapper = await mountPlatform("/platforms/flush");
+    const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
+    await parentChain!.trigger("click");
+    await flushPromises();
+
+    const amountInput = wrapper.findAll("input").find(
+      (i) => (i.element as HTMLInputElement).placeholder === "0.00000000" && !i.attributes().disabled,
+    );
+    expect(amountInput).toBeDefined();
+    await amountInput!.setValue("0.001");
+
+    const reviewBtn = wrapper.findAll("button").find((b) => b.text() === "Review deposit");
+    expect(reviewBtn).toBeDefined();
+    await reviewBtn!.trigger("click");
+    await flushPromises();
+
+    // The CTIP came from the CORS-open drivechain index proxy (twice: the
+    // escrow card load + the fresh read immediately before build) — never
+    // from the enforcer.
+    expect(mockGetDrivechainSlot).toHaveBeenCalledWith(46);
+    expect(mockGetDrivechainSlot).toHaveBeenCalledTimes(2);
+    expect(mockGetCtip).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("Deposit ready — review before broadcast");
+    expect(wrapper.text()).toContain("Deposit0.001");
+    expect(wrapper.text()).toContain("szats");
+
+    const broadcastBtn = wrapper.findAll("button").find((b) => b.text() === "Broadcast deposit");
+    await broadcastBtn!.trigger("click");
+    await flushPromises();
+
+    expect(mockBroadcastTransaction).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain(
+      "Deposit broadcast: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    );
+    // The review panel clears after broadcast.
+    expect(wrapper.text()).not.toContain("Deposit ready — review before broadcast");
+  });
+
+  it("surfaces a drivechain-index failure as a flow error, not a crash", async () => {
+    seedTestWallet();
+    mockGetDrivechainSlot.mockRejectedValue(new Error("index unreachable"));
+
+    const wrapper = await mountPlatform("/platforms/flush");
+    const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
+    await parentChain!.trigger("click");
+    await flushPromises();
+
+    const amountInput = wrapper.findAll("input").find(
+      (i) => (i.element as HTMLInputElement).placeholder === "0.00000000" && !i.attributes().disabled,
+    );
+    await amountInput!.setValue("0.001");
+    const reviewBtn = wrapper.findAll("button").find((b) => b.text() === "Review deposit");
+    await reviewBtn!.trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("index unreachable");
+    // The escrow card still renders from the flush.markets status read
+    // (a different source than the failed CTIP read) — no fake number.
+    expect(wrapper.text()).toContain("11.16");
+  });
+
+  it("keeps the honest fallback and error banner when Flush chain data fails", async () => {
+    seedTestWallet();
+    mockFetchFlushStatus.mockRejectedValue(new Error("flush proxy down"));
+    mockFetchFlushAssets.mockRejectedValue(new Error("flush proxy down"));
+
+    const wrapper = await mountPlatform("/platforms/flush");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Error loading Flush chain data");
+    expect(wrapper.text()).toContain("flush proxy down");
+    // The cards fall back to the em-dash placeholders, not fake data —
+    // the escrow still renders from the drivechain-index treasury read.
+    expect(wrapper.text()).toContain("Live chain data unavailable");
+    expect(wrapper.text()).toContain("Live asset data unavailable");
+    expect(wrapper.text()).toContain("11.160095");
+  });
+
+  it("advances the flush-v1 receive index on New address", async () => {
+    seedTestWallet();
+
+    const wrapper = await mountPlatform("/platforms/flush");
+    const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
+    await parentChain!.trigger("click");
+    await flushPromises();
+
+    expect(localStorage.getItem("sidecoin.flush.addressIndex.v1")).toBeNull();
+
+    const newAddressBtn = wrapper.findAll("button").find((b) => b.text() === "New address");
+    expect(newAddressBtn).toBeDefined();
+    await newAddressBtn!.trigger("click");
+    await flushPromises();
+
+    // The index persists and the derived address advances to the shared
+    // module's own index-1 vector.
+    expect(localStorage.getItem("sidecoin.flush.addressIndex.v1")).toBe("1");
+    const expected = deriveFlushReceiveAddress(TEST_MNEMONIC, "mainnet", 1);
+    const depositInput = wrapper
+      .findAll("input")
+      .find((i) => (i.element as HTMLInputElement).value === flushDepositString(expected));
+    expect(depositInput).toBeDefined();
+  });
+
+  it("makes no Flush calls without a wallet key", async () => {
+    const wrapper = await mountPlatform("/platforms/flush");
+    await flushPromises();
+
+    expect(mockGetDrivechainSlot).not.toHaveBeenCalled();
+    expect(mockFetchFlushStatus).not.toHaveBeenCalled();
+    expect(mockFetchFlushAssets).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("Live chain data unavailable");
+  });
+
+  it("does not fetch Flush data for other platforms", async () => {
+    seedTestWallet();
+
+    await mountPlatform("/platforms/zside");
+    await flushPromises();
+
+    expect(mockGetDrivechainSlot).not.toHaveBeenCalled();
+    expect(mockFetchFlushStatus).not.toHaveBeenCalled();
+    expect(mockFetchFlushAssets).not.toHaveBeenCalled();
   });
 });
