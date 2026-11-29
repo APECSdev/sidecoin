@@ -1,7 +1,8 @@
 <!-- apps/wallet/src/views/SendView.vue -->
 
 <script setup lang="ts">
-import { computed, ref, defineAsyncComponent } from "vue";
+import { computed, onMounted, ref, defineAsyncComponent } from "vue";
+import { useRoute } from "vue-router";
 import { parsePaymentUri } from "../components/paymenturi";
 import { toSpendableUtxo, parseCoinsToSats } from "../send";
 import { loadWallet } from "../keystore";
@@ -91,6 +92,23 @@ const coinControlPreviewRows: CoinControlPreviewRow[] = [
 const selectedTab = ref<SendTab>("simple");
 const address = ref("");
 const amount = ref("");
+
+// Pre-fill from the Swap flow ("Send from wallet"): a shift's deposit
+// address (+ the intended amount) arrive as /send?address=…&amount=… so
+// the user lands on a ready-to-sign form. Query params are user-visible
+// state, never a trust decision — the user still reviews and confirms.
+const route = useRoute();
+
+onMounted(() => {
+  const prefillAddress = route?.query.address;
+  const prefillAmount = route?.query.amount;
+  if (typeof prefillAddress === "string" && prefillAddress !== "") {
+    address.value = prefillAddress;
+  }
+  if (typeof prefillAmount === "string" && prefillAmount !== "") {
+    amount.value = prefillAmount;
+  }
+});
 const sending = ref(false);
 const broadcasting = ref(false);
 const error = ref<string | null>(null);
