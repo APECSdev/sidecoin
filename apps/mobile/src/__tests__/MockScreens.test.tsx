@@ -3,12 +3,11 @@
 // Tests for the two bottom tabs — Feed and Explore — plus the standalone QR
 // scanner route added for the FAB menu.
 //
-// Feed is now HALF REAL: it mounts the live CoinNewsPreview (the same
-// dashboard component) above a clearly-labelled mock relay stream. Explore is
-// now a real WebView with a minimal chrome. The tests below therefore stub the
-// network layer and the WebView native module, and assert that:
-//   • the mock relay section still discloses "Mock data",
-//   • the live Coin News component is actually mounted on Feed,
+// Feed is now PURELY REAL: it renders live Coin News posts as one timeline
+// (the sample Nostr/DM stream was removed per the 2026-11-29 de-mock order).
+// Explore is a real WebView with a minimal chrome. The tests below therefore
+// stub the network layer and the WebView native module, and assert that:
+//   • the feed contains real Coin News rows and NO mock content,
 //   • Explore starts empty and loads a bookmark when tapped.
 
 import React from "react";
@@ -126,19 +125,13 @@ function treeText(node: unknown): string {
   return [treeText(n.children), treeText(n.props?.children)].join(" ");
 }
 
-describe("FeedScreen (interleaved live Coin News + mock entries)", () => {
+describe("FeedScreen (purely real Coin News)", () => {
   it("renders the feed heading", () => {
     render(<FeedScreen />);
     expect(screen.getAllByText("Feed").length).toBeGreaterThan(0);
   });
 
-  it("discloses the mock items", async () => {
-    const { toJSON } = render(<FeedScreen />);
-    await screen.findByText("Fed holds rates steady");
-    expect(treeText(toJSON())).toContain("Mock");
-  });
-
-  it("interleaves real Coin News posts as individual feed rows", async () => {
+  it("renders real Coin News posts as individual feed rows", async () => {
     render(<FeedScreen />);
     // Both live posts must appear, but as timeline ROWS — never as their own
     // "Coin News" section. The old revision mounted <CoinNewsPreview> which
@@ -149,16 +142,20 @@ describe("FeedScreen (interleaved live Coin News + mock entries)", () => {
     expect(screen.queryByText("Japan Weekly")).toBeNull();
   });
 
-  it("renders both public and encrypted entries in one scroll", () => {
+  it("contains no mock content (de-mock regression pin)", async () => {
     const { toJSON } = render(<FeedScreen />);
+    await screen.findByText("Fed holds rates steady");
     const text = treeText(toJSON());
-    expect(text).toContain("Nostr");
-    expect(text).toContain("Encrypted");
+    expect(text).not.toContain("Mock");
+    expect(text).not.toContain("Nostr");
+    expect(text).not.toContain("Encrypted");
   });
 
-  it("renders at least one feed item", () => {
+  it("renders at least one feed item", async () => {
     render(<FeedScreen />);
-    expect(screen.getByTestId("feed-item-0")).toBeTruthy();
+    // The timeline is purely live data now — the first row only appears
+    // once the Coin News fetch resolves (no mock items render instantly).
+    expect(await screen.findByTestId("feed-item-0")).toBeTruthy();
   });
 });
 
