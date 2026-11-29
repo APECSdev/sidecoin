@@ -1,15 +1,17 @@
 <!-- apps/wallet/src/views/AssetSwapView.vue -->
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { deriveReceiveAddress } from "@sidecoin/shared";
 import {
   createSwapShift,
   fetchSwapCoins,
+  getSwapPairs,
   getSwapShift,
   SwapError,
   type SwapCoin,
+  type SwapPairInfo,
   type SwapShift,
 } from "../api";
 import { loadWallet } from "../keystore";
@@ -55,6 +57,12 @@ const createError = ref<string | null>(null);
 const notConfigured = ref(false);
 const activeShift = ref<SwapShift | null>(null);
 
+// Live pair bounds for the selected settle coin (min/max deposit + the
+// indicative rate; the binding rate is set when the deposit is received).
+const pairInfo = ref<SwapPairInfo | null>(null);
+const pairLoading = ref(false);
+const pairError = ref<string | null>(null);
+
 const storedSwaps = ref<StoredSwap[]>([]);
 const statuses = ref<Record<string, SwapShift | SwapError>>({});
 
@@ -85,6 +93,39 @@ const canCreate = computed(() => {
     !creating.value
   );
 });
+
+/** Amount outside the live pair bounds (checked only when both are known). */
+const amountOutsideBounds = computed(() => {
+  if (!pairInfo.value || amount.value.trim() === "") return false;
+  const n = Number(amount.value);
+  if (!Number.isFinite(n) || n <= 0) return false;
+  const min = pairInfo.value.min ? Number(pairInfo.value.min) : null;
+  const max = pairInfo.value.max ? Number(pairInfo.value.max) : null;
+  if (min != null && n < min) return true;
+  if (max != null && n > max) return true;
+  return false;
+});
+
+async function loadPairInfo() {
+  if (settleCoin.value === "") {
+    pairInfo.value = null;
+    return;
+  }
+  pairLoading.value = true;
+  pairError.value = null;
+  try {
+    const pairs = await getSwapPairs(`ECX,${settleCoin.value}`);
+    pairInfo.value =
+      pairs.find((p) => p.depositCoin === "ECX" && p.settleCoin === settleCoin.value) ??
+      null;
+  } catch (e) {
+    console.error("[AssetSwapView] Failed to load pair bounds:", e);
+    pairInfo.value = null;
+    pairError.value = "Live pair bounds are unavailable right now.";
+  } finally {
+    pairLoading.value = false;
+  }
+}
 
 function persistSwaps() {
   try {
@@ -219,9 +260,11 @@ function sendFromWallet(swap: StoredSwap) {
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 
+watch(settleCoin, () => void loadPairInfo());
+
 onMounted(() => {
   loadSwaps();
-  void loadCoins();
+  void loadCoins().then(() => void loadPairInfo());
   void pollAll();
   pollTimer = setInterval(() => void pollAll(), POLL_MS);
 });
@@ -358,12 +401,39 @@ onBeforeUnmount(() => {
           </label>
         </div>
 
+        <div
+          v-if="pairInfo"
+          class="mt-3 space-y-1 rounded-xl border border-gray-800 bg-gray-950/70 p-3 text-sm"
+        >
+          <div class="flex justify-between gap-4 text-gray-400">
+            <span>Deposit range</span>
+            <span class="text-right font-mono text-gray-200">
+              {{ pairInfo.min ?? "—" }} – {{ pairInfo.max ?? "—" }} ECX
+            </span>
+          </div>
+          <div class="flex justify-between gap-4 text-gray-400">
+            <span>Indicative rate</span>
+            <span class="text-right font-mono text-gray-200">
+              1 ECX ≈ {{ pairInfo.rate ?? "—" }} {{ pairInfo.settleCoin }}
+            </span>
+          </div>
+          <p class="text-xs text-gray-600">
+            Variable shifts settle at the market rate when your deposit is
+            received — the figure above is indicative.
+          </p>
+        </div>
+        <p v-else-if="pairLoading" class="mt-3 text-sm text-gray-500">Loading pair bounds…</p>
+        <p v-else-if="pairError" class="mt-3 text-sm text-gray-500">{{ pairError }}</p>
+
+        <p v-if="amountOutsideBounds" class="mt-3 text-sm text-amber-400">
+          That amount is outside the live deposit range for this pair.
+        </p>
         <p v-if="coinsError" class="mt-3 text-sm text-red-400">{{ coinsError }}</p>
         <p v-if="createError" class="mt-3 text-sm text-red-400">{{ createError }}</p>
 
         <button
           type="button"
-          :disabled="!canCreate"
+          :disabled="!canCreate || amountOutsideBounds"
           class="mt-4 w-full rounded-xl bg-ecash-600 px-4 py-3 text-sm font-black text-white transition-colors hover:bg-ecash-500 disabled:cursor-not-allowed disabled:bg-gray-800 disabled:text-gray-500"
           @click="createShift"
         >

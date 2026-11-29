@@ -853,3 +853,27 @@ export async function getSwapShift(shiftId: string): Promise<SwapShift> {
   if (!res.ok) throw await swapErrorFrom(res);
   return (await res.json()) as SwapShift;
 }
+
+/** Live pair bounds + indicative rate for a coin list (e.g. "ECX,btc"). */
+export interface SwapPairInfo {
+  depositCoin: string;
+  settleCoin: string;
+  depositNetwork?: string;
+  settleNetwork?: string;
+  min?: string;
+  max?: string;
+  rate?: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch the live pair bounds for a comma-separated coin list through the
+ * swap proxy. The rate is INDICATIVE for variable shifts (the binding rate
+ * is set when the deposit is received) — the bounds (min/max deposit) are
+ * enforced by SideShift.
+ */
+export async function getSwapPairs(coins: string): Promise<SwapPairInfo[]> {
+  const res = await swapFetch(`/pairs?pairs=${encodeURIComponent(coins)}`);
+  if (!res.ok) throw await swapErrorFrom(res);
+  return (await res.json()) as SwapPairInfo[];
+}

@@ -10,12 +10,14 @@ import { mount, flushPromises } from "@vue/test-utils";
 const mockFetchSwapCoins = vi.fn();
 const mockCreateSwapShift = vi.fn();
 const mockGetSwapShift = vi.fn();
+const mockGetSwapPairs = vi.fn();
 const push = vi.fn();
 
 vi.mock("../api", () => ({
   fetchSwapCoins: (...args: unknown[]) => mockFetchSwapCoins(...args),
   createSwapShift: (...args: unknown[]) => mockCreateSwapShift(...args),
   getSwapShift: (...args: unknown[]) => mockGetSwapShift(...args),
+  getSwapPairs: (...args: unknown[]) => mockGetSwapPairs(...args),
   SwapError: class SwapError extends Error {
     code: string;
     status: number;
@@ -106,6 +108,18 @@ beforeEach(() => {
   mockFetchSwapCoins.mockReset();
   mockCreateSwapShift.mockReset();
   mockGetSwapShift.mockReset();
+  mockGetSwapPairs.mockReset();
+  mockGetSwapPairs.mockResolvedValue([
+    {
+      depositCoin: "ECX",
+      settleCoin: "BTC",
+      depositNetwork: "ecx",
+      settleNetwork: "bitcoin",
+      min: "0.18",
+      max: "31.39",
+      rate: "0.000511279492",
+    },
+  ]);
   mockFetchSwapCoins.mockResolvedValue(COINS);
   mockGetSwapShift.mockResolvedValue({ ...SHIFT, status: "settled" });
 });
@@ -262,6 +276,45 @@ describe("AssetSwapView.vue — shift status + wallet hand-off", () => {
     expect(mockGetSwapShift).toHaveBeenCalledWith("shift-abc");
     expect(wrapper.text()).toContain("settled");
     expect(wrapper.text()).toContain("bc1qshiftdeposit");
+  });
+
+  it("loads and displays the live pair bounds for the selected coin", async () => {
+    const wrapper = mountSwap();
+    await flushPromises();
+
+    expect(mockGetSwapPairs).toHaveBeenCalledWith("ECX,BTC");
+    expect(wrapper.text()).toContain("Deposit range");
+    expect(wrapper.text()).toContain("0.18 – 31.39 ECX");
+    expect(wrapper.text()).toContain("Indicative rate");
+    expect(wrapper.text()).toContain("0.000511279492 BTC");
+    expect(wrapper.text()).toContain("indicative");
+  });
+
+  it("blocks creation while the amount is outside the live bounds", async () => {
+    const wrapper = mountSwap();
+    await flushPromises();
+
+    await wrapper
+      .find('input[placeholder="Your destination address"]')
+      .setValue("bc1quser");
+    await wrapper
+      .find('input[placeholder="Amount (optional)"]')
+      .setValue("100");
+
+    expect(wrapper.text()).toContain(
+      "outside the live deposit range",
+    );
+    const create = wrapper
+      .findAll("button")
+      .find((b) => b.text().startsWith("Create shift"));
+    expect((create!.element as HTMLButtonElement).disabled).toBe(true);
+
+    await wrapper
+      .find('input[placeholder="Amount (optional)"]')
+      .setValue("1");
+    expect(wrapper.text()).not.toContain(
+      "outside the live deposit range",
+    );
   });
 
   it("hands the deposit address to SendView via /send pre-fill", async () => {
