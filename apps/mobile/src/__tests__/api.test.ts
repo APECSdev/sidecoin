@@ -467,8 +467,7 @@ describe("SupaQt live data helpers", () => {
     jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       jsonBody({
         ok: true,
-        updatedAt: 1787516407,
-        projected: { ecxUsd: 106.47 },
+        spot: { priceUsd: 106.47, updatedAt: 1787516407 },
       }),
     );
     const price = await getMarketPrice("ecash");
@@ -715,7 +714,7 @@ describe("Esplora fallback — getRawTransaction", () => {
 });
 
 // ---------------------------------------------------------------------------
-// eCash Farm market price (ECX/USD projection)
+// eCash Farm market price (live ECX/USD mainnet price)
 // ---------------------------------------------------------------------------
 
 const ECASHFARM_MARKETS = "https://ecashfarm.com/v1/markets";
@@ -723,12 +722,11 @@ const ECASHFARM_MARKETS = "https://ecashfarm.com/v1/markets";
 describe("getMarketPrice — eCash Farm /v1/markets", () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it("sources the ECX/USD projection from eCash Farm", async () => {
+  it("sources the live ECX/USD mainnet price from eCash Farm", async () => {
     const fetchSpy = jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       jsonBody({
         ok: true,
-        updatedAt: 1787516407,
-        projected: { ecxUsd: 106.47006023873226 },
+        spot: { priceUsd: 106.47006023873226, updatedAt: 1787516407 },
       }),
     );
 
@@ -739,7 +737,7 @@ describe("getMarketPrice — eCash Farm /v1/markets", () => {
     expect(price.name).toBe("eCash");
     expect(price.price_usd).toBe("106.47");
     expect(price.source).toBe("eCash Farm");
-    // updatedAt epoch seconds → ISO string.
+    // spot.updatedAt epoch seconds → ISO string.
     expect(price.as_of).toBe(new Date(1787516407 * 1000).toISOString());
   });
 
@@ -747,8 +745,7 @@ describe("getMarketPrice — eCash Farm /v1/markets", () => {
     jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       jsonBody({
         ok: true,
-        updatedAt: 1787516407,
-        projected: { ecxUsd: 30 },
+        spot: { priceUsd: 30, updatedAt: 1787516407 },
       }),
     );
 
@@ -761,8 +758,7 @@ describe("getMarketPrice — eCash Farm /v1/markets", () => {
     jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       jsonBody({
         ok: true,
-        updatedAt: 1787516407,
-        projected: { ecxUsd: 106.47006023873226 },
+        spot: { priceUsd: 106.47006023873226, updatedAt: 1787516407 },
       }),
     );
     const price = await getMarketPrice("ecash");
@@ -776,15 +772,15 @@ describe("getMarketPrice — eCash Farm /v1/markets", () => {
     await expect(getMarketPrice("ecash")).rejects.toThrow(/eCash Farm/);
   });
 
-  it("throws when projected.ecxUsd is missing or non-numeric", async () => {
+  it("throws when spot.priceUsd is missing or non-numeric", async () => {
     jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      jsonBody({ ok: true, updatedAt: 1, projected: {} }),
+      jsonBody({ ok: true, spot: {} }),
     );
-    await expect(getMarketPrice("ecash")).rejects.toThrow(/projected.ecxUsd/);
+    await expect(getMarketPrice("ecash")).rejects.toThrow(/spot.priceUsd/);
 
     jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      jsonBody({ ok: true, updatedAt: 1, projected: { ecxUsd: NaN } }),
+      jsonBody({ ok: true, spot: { priceUsd: NaN } }),
     );
-    await expect(getMarketPrice("ecash")).rejects.toThrow(/projected.ecxUsd/);
+    await expect(getMarketPrice("ecash")).rejects.toThrow(/spot.priceUsd/);
   });
 });

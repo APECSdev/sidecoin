@@ -10,7 +10,7 @@
 //   • The Vue view's own description says data comes "from SupaQt", and its
 //     formatSource() defaults the label to "SupaQt". Per AGENTS.md the ECX
 //     price is sourced from eCash Farm (api/index.ts getMarketPrice reads
-//     `projected.ecxUsd` and sets `source = "eCash Farm"`). The labels are
+//     `spot.priceUsd` and sets `source = "eCash Farm"`). The labels are
 //     therefore corrected to eCash Farm; `formatSource` still falls back to a
 //     provider name when the upstream string is empty or "hardcoded".
 //   • The footer of the "As of" tile repeated the provider name; it now shows
@@ -56,8 +56,8 @@ function formatAsOf(value: string): string {
 // MOCK time-series market data.
 //
 // 30 daily ECX/USD samples. These numbers are FABRICATED for the chart
-// placeholder — they are not fetched and not a projection. They end near the
-// live `projected.ecxUsd` neighbourhood purely so the chart looks plausible
+// placeholder — they are not fetched and not real history. They end near the
+// live `spot.priceUsd` neighbourhood purely so the chart looks plausible
 // against the live tile above; treat them as placeholders only.
 //
 // `day` is a simple 1..N index (the x axis), `price` the mocked USD value.
@@ -70,36 +70,36 @@ export type MockEcxSample = {
 };
 
 export const MOCK_ECX_HISTORY: MockEcxSample[] = [
-  { day: 1, price: 71.4 },
-  { day: 2, price: 69.8 },
-  { day: 3, price: 73.2 },
-  { day: 4, price: 76.9 },
-  { day: 5, price: 75.1 },
-  { day: 6, price: 78.6 },
-  { day: 7, price: 82.3 },
-  { day: 8, price: 80.7 },
-  { day: 9, price: 84.2 },
-  { day: 10, price: 88.5 },
-  { day: 11, price: 86.9 },
-  { day: 12, price: 83.4 },
-  { day: 13, price: 85.8 },
-  { day: 14, price: 90.1 },
-  { day: 15, price: 93.7 },
-  { day: 16, price: 91.2 },
-  { day: 17, price: 95.6 },
-  { day: 18, price: 99.3 },
-  { day: 19, price: 97.4 },
-  { day: 20, price: 101.8 },
-  { day: 21, price: 105.2 },
-  { day: 22, price: 102.6 },
-  { day: 23, price: 98.9 },
-  { day: 24, price: 100.4 },
-  { day: 25, price: 103.1 },
-  { day: 26, price: 106.7 },
-  { day: 27, price: 104.3 },
-  { day: 28, price: 102.2 },
-  { day: 29, price: 104.9 },
-  { day: 30, price: 103.8 },
+  { day: 1, price: 24.6 },
+  { day: 2, price: 23.9 },
+  { day: 3, price: 25.4 },
+  { day: 4, price: 24.8 },
+  { day: 5, price: 26.1 },
+  { day: 6, price: 25.7 },
+  { day: 7, price: 27.3 },
+  { day: 8, price: 26.9 },
+  { day: 9, price: 28.0 },
+  { day: 10, price: 29.2 },
+  { day: 11, price: 28.6 },
+  { day: 12, price: 27.9 },
+  { day: 13, price: 29.5 },
+  { day: 14, price: 30.3 },
+  { day: 15, price: 29.8 },
+  { day: 16, price: 30.9 },
+  { day: 17, price: 31.7 },
+  { day: 18, price: 30.5 },
+  { day: 19, price: 29.6 },
+  { day: 20, price: 30.8 },
+  { day: 21, price: 31.4 },
+  { day: 22, price: 32.6 },
+  { day: 23, price: 31.9 },
+  { day: 24, price: 30.7 },
+  { day: 25, price: 31.5 },
+  { day: 26, price: 32.9 },
+  { day: 27, price: 31.8 },
+  { day: 28, price: 30.9 },
+  { day: 29, price: 31.1 },
+  { day: 30, price: 31.32 },
 ];
 
 // react-native-gifted-charts takes { value, label } points, so map the mock

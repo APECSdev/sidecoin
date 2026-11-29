@@ -87,7 +87,7 @@ export function getClient(): SidecoinClient {
 /** Read-only SupaQt API base for Coin News and market data. */
 export const SUPAQT_BASE_URL = "https://supaqt.com/v1";
 
-/** Read-only eCash Farm API base for the ECX/USD market projection. */
+/** Read-only eCash Farm API base for the live ECX/USD mainnet market price. */
 export const ECASHFARM_BASE_URL = "https://ecashfarm.com/v1";
 
 export interface CoinNewsFeed {
@@ -197,14 +197,17 @@ export async function getCoinNewsPosts(
 
 /** GET /market/price/:asset — live market price for ECX/eCash aliases.
  *
- * Sources the ECX/USD projection from eCash Farm (`/v1/markets`), which
- * publishes a `projected.ecxUsd` figure (a forward-looking fair-value
- * estimate rather than a last-trade print). The `asset` argument is
- * accepted for backward-compatibility but the projection is always for ECX
+ * Sources the REAL mainnet ECX/USD price from eCash Farm (`/v1/markets`),
+ * which publishes the live SideShift ECX→USDC rate (the same feed
+ * dashboard.ecash.com uses for its mainnet price_usd) in `spot.priceUsd`.
+ * This replaced the retired `projected.ecxUsd` fair-value figure on
+ * 2026-11-29 — mainnet is live, so the price shown is the actual traded
+ * rate (10-minute snapshots server-side). The `asset` argument is
+ * accepted for backward-compatibility but the price is always for ECX
  * (eCash) — non-ECX aliases are coerced to "ecash". The returned `MarketPrice`
  * shape is preserved so existing callers (Dashboard) keep working; the
  * `source` field is set to "eCash Farm" and `as_of` carries the upstream
- * `updatedAt` epoch seconds as an ISO string.
+ * `spot.updatedAt` epoch seconds as an ISO string.
  */
 export async function getMarketPrice(asset: string): Promise<MarketPrice> {
   const url = `${ECASHFARM_BASE_URL}/markets`;
@@ -218,14 +221,13 @@ export async function getMarketPrice(asset: string): Promise<MarketPrice> {
   }
   const body = (await res.json()) as {
     ok?: boolean;
-    updatedAt?: number;
-    projected?: { ecxUsd?: number };
+    spot?: { priceUsd?: number; updatedAt?: number };
   };
-  const ecxUsd = body?.projected?.ecxUsd;
+  const ecxUsd = body?.spot?.priceUsd;
   if (typeof ecxUsd !== "number" || !isFinite(ecxUsd)) {
-    throw new Error("eCash Farm response did not include a numeric projected.ecxUsd");
+    throw new Error("eCash Farm response did not include a numeric spot.priceUsd");
   }
-  // Coerce non-ECX aliases to "ecash" — the projection is ECX-only.
+  // Coerce non-ECX aliases to "ecash" — the price is ECX-only.
   const normalizedAsset =
     asset && asset.toLowerCase() !== "ecash" ? "ecash" : "ecash";
   return {
@@ -233,8 +235,8 @@ export async function getMarketPrice(asset: string): Promise<MarketPrice> {
     name: "eCash",
     price_usd: ecxUsd.toFixed(2),
     source: "eCash Farm",
-    as_of: body.updatedAt
-      ? new Date(body.updatedAt * 1000).toISOString()
+    as_of: body.spot?.updatedAt
+      ? new Date(body.spot.updatedAt * 1000).toISOString()
       : new Date().toISOString(),
   };
 }

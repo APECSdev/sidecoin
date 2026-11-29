@@ -492,7 +492,7 @@ describe("DashboardScreen", () => {
   it("should render the live ECX market price", async () => {
     render(<DashboardScreen />);
     await waitFor(() => {
-      expect(screen.getByText("ECX (Projected) Market Price")).toBeTruthy();
+      expect(screen.getByText("ECX Market Price")).toBeTruthy();
     });
     expect(screen.getByText(/USD 30\.00/)).toBeTruthy();
     expect(mockGetMarketPrice).toHaveBeenCalledWith("ecash");

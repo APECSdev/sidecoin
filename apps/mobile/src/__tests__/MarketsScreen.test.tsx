@@ -55,7 +55,7 @@ const mockedGetMarketPrice = getMarketPrice as jest.MockedFunction<typeof getMar
 const LIVE_PRICE = {
   asset: "ECX",
   name: "eCash",
-  price_usd: 103.8,
+  price_usd: 31.32,
   source: "eCash Farm",
   as_of: "2026-09-23T00:00:00.000Z",
 };

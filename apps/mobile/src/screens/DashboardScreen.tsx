@@ -4,7 +4,7 @@
 //
 // Ported 1:1. The live platform inflow fan-out (getSidechains +
 // getDeposits), the L1 wallet balance card (deriveReceiveAddress +
-// getL1Balance), the ECX projected market price (eCash Farm), the Demo Mode
+// getL1Balance), the live ECX market price (eCash Farm), the Demo Mode
 // dashboard banner + sample data, the per-platform portfolio grid with the
 // Basic/PRO treatment, the fork countdown banner, and the Coin News preview
 // are all carried over with their exact copy.
@@ -434,7 +434,7 @@ export function DashboardScreen(): React.JSX.Element {
           <Card style={styles.balanceCard}>
             <View style={styles.balanceHeader}>
               <Text style={styles.smallLabel}>
-                ECX (Projected) Market Price
+                ECX Market Price
               </Text>
               <Pressable
                 accessibilityRole="link"
