@@ -42,8 +42,7 @@ jest.mock("../api", () => {
   const actual = jest.requireActual("../api");
   return {
     ...actual,
-    getSidechains: jest.fn(),
-    getDeposits: jest.fn(),
+    getMainnetSidechains: jest.fn(),
     getL1Balance: jest.fn(),
     getCoinNewsFeeds: jest.fn(),
     getCoinNewsPosts: jest.fn(),
@@ -82,8 +81,7 @@ jest.mock("@react-native-async-storage/async-storage", () => {
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  getSidechains,
-  getDeposits,
+  getMainnetSidechains,
   getL1Balance,
   getCoinNewsFeeds,
   getCoinNewsPosts,
@@ -91,8 +89,7 @@ import {
 } from "../api";
 import { loadWallet } from "../keystore";
 
-const mockGetSidechains = getSidechains as jest.Mock;
-const mockGetDeposits = getDeposits as jest.Mock;
+const mockGetMainnetSidechains = getMainnetSidechains as jest.Mock;
 const mockGetL1Balance = getL1Balance as jest.Mock;
 const mockGetCoinNewsFeeds = getCoinNewsFeeds as jest.Mock;
 const mockGetCoinNewsPosts = getCoinNewsPosts as jest.Mock;
@@ -107,48 +104,48 @@ const VALID_12 =
 // Fixtures
 //
 // Slots match the authoritative registry (sparse, per-proposal):
-// thunder=9, bitnames=2, zside=98. Never sequential, never the array index.
+// Slot rows mirror the REAL mainnet drivechain index (verified live
+// 2026-11-29; slot 2/BitNames holds NO mainnet slot — the old deposit
+// aggregates were stale test-network records).
 // ---------------------------------------------------------------------------
-const SUMMARIES = [
+const MAINNET_ROWS = [
   {
     slot: 9,
-    id: "thunder",
-    displayName: "Thunder Network",
-    description: "Payment channels",
-    status: "active",
+    title: "Thunder",
+    description: "A sidechain with a large & growing blocksize",
+    vote_count: 1816,
+    proposal_height: 976314,
+    activation_height: 978324,
+    treasury: { txid: "d1".repeat(32), vout: 0, value_sats: 1303852020 },
   },
   {
-    slot: 2,
-    id: "bitnames",
-    displayName: "BitNames",
-    description: "Identity records",
-    status: "active",
+    slot: 24,
+    title: "Elements+",
+    description: "Elements-based sidechain",
+    vote_count: 1816,
+    proposal_height: 976400,
+    activation_height: 978708,
+    treasury: { txid: "e2".repeat(32), vout: 0, value_sats: 1000000 },
+  },
+  {
+    slot: 47,
+    title: "Shuttle",
+    description: "A pending proposal",
+    vote_count: 1816,
+    proposal_height: 983000,
+    activation_height: null,
+    treasury: null,
   },
   {
     slot: 98,
-    id: "zside",
-    displayName: "zSide",
-    description: "Shielded txs",
-    status: "active",
+    title: "zSide",
+    description: "Privacy-focused shielded transactions",
+    vote_count: 1816,
+    proposal_height: 976500,
+    activation_height: 978400,
+    treasury: { txid: "z9".repeat(32), vout: 0, value_sats: 11283972184 },
   },
 ];
-
-function deposit(valueSats: bigint, slot: number) {
-  return {
-    slot,
-    chainId: `chain-${slot}`,
-    l1Txid: "a".repeat(64),
-    vout: 0,
-    ctipSeq: 1,
-    address: "tb1qexample",
-    valueSats,
-    status: "credited",
-    confirmations: 6,
-    firstSeenTs: 1787320000,
-    l1ConfirmedTs: 1787320600,
-    l2CreditedTs: 1787321200,
-  };
-}
 
 function chainBalance(totalSats: bigint, seen: boolean) {
   return {
@@ -192,14 +189,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   await AsyncStorage.clear(); // ensure the no-wallet (setup-required) L1 state
   mockLoadWallet.mockResolvedValue(null);
-  mockGetSidechains.mockResolvedValue(SUMMARIES);
-  mockGetDeposits.mockImplementation(async (slot: number) => ({
-    slot,
-    chainId: `chain-${slot}`,
-    provisioned: slot === 9,
-    deposits: [deposit(100000000n, slot)],
-    nextCursor: null,
-  }));
+  mockGetMainnetSidechains.mockResolvedValue(MAINNET_ROWS);
   mockGetCoinNewsFeeds.mockResolvedValue([
     {
       id: "us-weekly",
@@ -247,7 +237,7 @@ describe("DashboardScreen", () => {
     // not), so this test carries an explicit 15 s budget.
     await waitFor(
       () => {
-        expect(mockGetSidechains).toHaveBeenCalled();
+        expect(mockGetMainnetSidechains).toHaveBeenCalled();
       },
       { timeout: 10000 },
     );
@@ -264,21 +254,11 @@ describe("DashboardScreen", () => {
     expect(screen.getByText("Drivechains Financial Hub")).toBeTruthy();
   });
 
-  it("should call getSidechains once on mount", async () => {
+  it("should call getMainnetSidechains once on mount", async () => {
     render(<DashboardScreen />);
     await waitFor(() => {
-      expect(mockGetSidechains).toHaveBeenCalledTimes(1);
+      expect(mockGetMainnetSidechains).toHaveBeenCalledTimes(1);
     });
-  });
-
-  it("should call getDeposits once per platform slot", async () => {
-    render(<DashboardScreen />);
-    await waitFor(() => {
-      expect(mockGetDeposits).toHaveBeenCalledTimes(SUMMARIES.length);
-    });
-    expect(mockGetDeposits).toHaveBeenCalledWith(9);
-    expect(mockGetDeposits).toHaveBeenCalledWith(2);
-    expect(mockGetDeposits).toHaveBeenCalledWith(98);
   });
 
   it("should display the platform activity label", async () => {
@@ -288,48 +268,50 @@ describe("DashboardScreen", () => {
     });
   });
 
-  it("should sum inflow across platforms and format it", async () => {
-    // 100000000 * 3 = 300000000 sats = 3.00000000
+  it("should sum the live mainnet treasuries and format it", async () => {
+    // 1303852020 + 1000000 + 11283972184 = 12588824204 sats = 125.88824204 ECX
     render(<DashboardScreen />);
     await waitFor(() => {
-      expect(screen.getByText(/3\.00000000/)).toBeTruthy();
+      expect(screen.getByText(/125\.88824204/)).toBeTruthy();
     });
   });
 
-  it("should display the aggregate event and platform counts", async () => {
+  it("should count only funded platforms as live on mainnet", async () => {
     render(<DashboardScreen />);
     await waitFor(() => {
       expect(
-        screen.getByText(/3 events across 3 platforms/),
+        screen.getByText(/3 platforms live on mainnet/),
       ).toBeTruthy();
     });
   });
 
-  it("should explain the financial hub activity model", async () => {
+  it("should explain the real-data treasury model", async () => {
     render(<DashboardScreen />);
     await waitFor(() => {
       expect(
         screen.getByText(
-          /Track balances, deposits, and platform activity across the/,
+          /Live drivechain treasuries held on the eCash mainnet/,
         ),
       ).toBeTruthy();
     });
   });
 
-  it("should render each platform displayName", async () => {
+  it("should render each mainnet platform title", async () => {
     render(<DashboardScreen />);
     await waitFor(() => {
-      expect(screen.getByText("Thunder Network")).toBeTruthy();
+      expect(screen.getByText("Thunder")).toBeTruthy();
     });
-    expect(screen.getByText("BitNames")).toBeTruthy();
+    expect(screen.getByText("Elements+")).toBeTruthy();
+    expect(screen.getByText("Shuttle")).toBeTruthy();
     expect(screen.getByText("zSide")).toBeTruthy();
   });
 
-  it("should show active platform status badges", async () => {
+  it("should badge funded rows Live and pending rows Pending", async () => {
     render(<DashboardScreen />);
     await waitFor(() => {
-      expect(screen.getAllByText("Active").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Live").length).toBeGreaterThan(0);
     });
+    expect(screen.getAllByText("Pending").length).toBeGreaterThan(0);
   });
 
   it("should display open Basic platform activity and slot data", async () => {
@@ -337,9 +319,11 @@ describe("DashboardScreen", () => {
     await waitFor(() => {
       // The activity feed AND the portfolio card both render the slot row
       // once Alpha-metered access opens the PRO platform cards.
-      expect(screen.getAllByText(/1 event · slot 9/).length).toBeGreaterThan(0);
+      expect(
+        screen.getAllByText(/slot 9 · activated h978324/).length,
+      ).toBeGreaterThan(0);
     });
-    expect(screen.getAllByText(/1 event · slot 2/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/slot 47/).length).toBeGreaterThan(0);
   });
 
   it("should open premium platform analytics while Alpha remains", async () => {
@@ -347,7 +331,7 @@ describe("DashboardScreen", () => {
     // hard lock, so PRO platform cards show live analytics, not a gate.
     render(<DashboardScreen />);
     await waitFor(() => {
-      expect(mockGetSidechains).toHaveBeenCalled();
+      expect(mockGetMainnetSidechains).toHaveBeenCalled();
     });
     expect(getAlphaBalance()).toBeGreaterThan(0);
     expect(
@@ -362,7 +346,7 @@ describe("DashboardScreen", () => {
     // the useAlpha subscription flips the cards to the locked treatment.
     render(<DashboardScreen />);
     await waitFor(() => {
-      expect(mockGetSidechains).toHaveBeenCalled();
+      expect(mockGetMainnetSidechains).toHaveBeenCalled();
     });
     drainAlphaToZero();
     await waitFor(() => {
@@ -377,7 +361,7 @@ describe("DashboardScreen", () => {
   it("should not render the broad historical analysis upsell on first landing", async () => {
     render(<DashboardScreen />);
     await waitFor(() => {
-      expect(mockGetSidechains).toHaveBeenCalled();
+      expect(mockGetMainnetSidechains).toHaveBeenCalled();
     });
     expect(
       screen.queryByText(/Unlock Historical Analysis with Sidecoin PRO/),
@@ -423,10 +407,10 @@ describe("DashboardScreen", () => {
     expect(screen.getByText(/7 platforms at launch/)).toBeTruthy();
   });
 
-  it("should show a friendly error (not the raw error) when getSidechains fails", async () => {
+  it("should show a friendly error (not the raw error) when the index call fails", async () => {
     // The raw transport string must NOT leak to the user — it goes to the
     // console only. The UI shows a friendly, actionable message instead.
-    mockGetSidechains.mockRejectedValue(new Error("Connection refused"));
+    mockGetMainnetSidechains.mockRejectedValue(new Error("Connection refused"));
     const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
     render(<DashboardScreen />);
     await waitFor(() => {
@@ -440,29 +424,19 @@ describe("DashboardScreen", () => {
     // The raw error string is logged for developers, never rendered.
     expect(screen.queryByText("Connection refused")).toBeNull();
     expect(consoleSpy).toHaveBeenCalledWith(
-      "[DashboardScreen] Failed to load data:",
+      "[DashboardScreen] Failed to load mainnet sidechains:",
       expect.any(Error),
     );
     consoleSpy.mockRestore();
   });
 
-  it("should show error state when a getDeposits call fails", async () => {
-    mockGetDeposits.mockRejectedValue(new Error("Slot unavailable"));
-    const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-    render(<DashboardScreen />);
-    await waitFor(() => {
-      expect(screen.getByText("Error loading dashboard")).toBeTruthy();
-    });
-    consoleSpy.mockRestore();
-  });
-
   it("should log error to console when loading fails", async () => {
     const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-    mockGetSidechains.mockRejectedValue(new Error("Timeout"));
+    mockGetMainnetSidechains.mockRejectedValue(new Error("Timeout"));
     render(<DashboardScreen />);
     await waitFor(() => {
       expect(consoleSpy).toHaveBeenCalledWith(
-        "[DashboardScreen] Failed to load data:",
+        "[DashboardScreen] Failed to load mainnet sidechains:",
         expect.any(Error),
       );
     });
@@ -470,14 +444,15 @@ describe("DashboardScreen", () => {
   });
 
   it("should format large satoshi sums correctly", async () => {
-    mockGetSidechains.mockResolvedValue([SUMMARIES[0]]);
-    mockGetDeposits.mockImplementation(async (slot: number) => ({
-      slot,
-      chainId: `chain-${slot}`,
-      provisioned: true,
-      deposits: [deposit(2100000000000000n, slot)],
-      nextCursor: null,
-    }));
+    mockGetMainnetSidechains.mockResolvedValue([
+      {
+        slot: 9,
+        title: "Whale",
+        description: "Big treasury",
+        activation_height: 978324,
+        treasury: { txid: "ab".repeat(32), vout: 0, value_sats: 2100000000000000 },
+      },
+    ]);
     render(<DashboardScreen />);
     await waitFor(() => {
       // The aggregate card and the single-platform card both format the same

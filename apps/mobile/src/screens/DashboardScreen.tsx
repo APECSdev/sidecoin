@@ -2,8 +2,9 @@
 //
 // Ported from apps/wallet/src/views/DashboardView.vue.
 //
-// Ported 1:1. The live platform inflow fan-out (getSidechains +
-// getDeposits), the L1 wallet balance card (deriveReceiveAddress +
+// Ported 1:1. The live mainnet drivechain index rows (getMainnetSidechains
+// — real treasuries; owner order 2026-11-29), the L1 wallet balance card
+// (deriveReceiveAddress +
 // getL1Balance), the live ECX market price (eCash Farm), the per-platform
 // portfolio grid with the Basic/PRO treatment, the fork countdown banner,
 // and the Coin News preview are all carried over with their exact copy.
@@ -33,12 +34,11 @@ import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import {
-  getSidechains,
-  getDeposits,
   getL1Balance,
   getMarketPrice,
   satsToBtc,
-  type SidechainSummary,
+  getMainnetSidechains,
+  type MainnetSidechain,
   type ChainBalance,
   type MarketPrice,
 } from "../api";
@@ -56,11 +56,28 @@ import { ECASH, GRAY } from "../theme/colors";
 import { Badge, Button, Card, Eyebrow, Muted, Skeleton, Title } from "../components/ui";
 import type { RootStackParamList } from "../navigation/types";
 
+/**
+ * One live mainnet drivechain slot. The treasury is the pooled mainchain
+ * UTXO backing the sidechain — REAL on-chain value from the mainnet index
+ * (slot 2/BitNames holds no mainnet slot; the old SupaQt-era "deposit
+ * events" were stale test-network records).
+ */
 interface ChainRow {
-  summary: SidechainSummary;
-  provisioned: boolean;
-  depositCount: number;
-  totalSats: bigint;
+  slot: number;
+  title: string;
+  description: string;
+  activationHeight: number | null;
+  treasurySats: bigint | null;
+}
+
+/** Registry id for a mainnet slot title, when our registry knows it. */
+function rowPlatformId(row: ChainRow): string {
+  const byTitle: Record<string, string> = {
+    Thunder: "thunder",
+    "zSide": "zside",
+    "Elements+": "elementsplus",
+  };
+  return byTitle[row.title] ?? row.title.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 function formatSats(sats: bigint): string {
@@ -92,7 +109,7 @@ export function DashboardScreen(): React.JSX.Element {
 
   const [rows, setRows] = useState<ChainRow[]>([]);
   const [totalSats, setTotalSats] = useState<bigint>(0n);
-  const [totalDeposits, setTotalDeposits] = useState(0);
+  const [fundedCount, setFundedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,37 +135,37 @@ export function DashboardScreen(): React.JSX.Element {
   const [marketLoading, setMarketLoading] = useState(true);
   const [marketError, setMarketError] = useState<string | null>(null);
 
-  const platformCountLabel = rows.length === 1 ? "platform" : "platforms";
-  const eventCountLabel = totalDeposits === 1 ? "event" : "events";
+  const platformCountLabel = fundedCount === 1 ? "platform" : "platforms";
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const sidechains = await getSidechains();
+      const live: MainnetSidechain[] = await getMainnetSidechains();
 
-      // Fan out across all known slots in parallel.
-      const pages = await Promise.all(
-        sidechains.map((sc) => getDeposits(sc.slot)),
-      );
-
-      const built: ChainRow[] = sidechains.map((summary, i) => {
-        const page = pages[i];
-        const sum = page.deposits.reduce((acc, d) => acc + d.valueSats, 0n);
-        return {
-          summary,
-          provisioned: page.provisioned,
-          depositCount: page.deposits.length,
-          totalSats: sum,
-        };
-      });
+      const built: ChainRow[] = live
+        .map((sc) => ({
+          slot: sc.slot,
+          title: sc.title,
+          description: sc.description ?? "",
+          activationHeight: sc.activation_height ?? null,
+          treasurySats:
+            typeof sc.treasury?.value_sats === "number" &&
+            Number.isFinite(sc.treasury.value_sats)
+              ? BigInt(sc.treasury.value_sats)
+              : null,
+        }))
+        .sort((a, b) => a.slot - b.slot);
 
       setRows(built);
-      setTotalSats(built.reduce((acc, r) => acc + r.totalSats, 0n));
-      setTotalDeposits(built.reduce((acc, r) => acc + r.depositCount, 0));
+      const funded = built.filter((r) => r.treasurySats !== null);
+      setFundedCount(funded.length);
+      setTotalSats(
+        funded.reduce((acc, r) => acc + (r.treasurySats ?? 0n), 0n),
+      );
     } catch (e) {
-      // Keep the real error (ApiError code, message, stack) for developers.
-      console.error("[DashboardScreen] Failed to load data:", e);
+      // Keep the real error for developers; show users a friendly message.
+      console.error("[DashboardScreen] Failed to load mainnet sidechains:", e);
       // Show users a friendly, actionable message instead of a raw stack string.
       setError(
         "We couldn't load your dashboard. Please check your connection and try again.",
@@ -408,12 +425,11 @@ export function DashboardScreen(): React.JSX.Element {
                 <Text style={styles.balanceUnit}>eCash</Text>
               </Text>
               <Muted style={styles.activitySub}>
-                {totalDeposits} {eventCountLabel} across {rows.length}{" "}
-                {platformCountLabel}
+                {fundedCount} {platformCountLabel} live on mainnet
               </Muted>
               <Text style={styles.activityNote}>
-                Track balances, deposits, and platform activity across the
-                Drivechains Financial Hub.
+                Live drivechain treasuries held on the eCash mainnet, indexed
+                on-chain. Slots still in voting show no treasury yet.
               </Text>
             </Card>
           )}
@@ -436,25 +452,24 @@ export function DashboardScreen(): React.JSX.Element {
 
             <View style={styles.grid}>
               {rows.map((row) => {
-                const locked = isDashboardPlatformLocked(row.summary.id);
-                const isActive = row.summary.status === "active";
+                const id = rowPlatformId(row);
+                const locked = isDashboardPlatformLocked(id);
+                const funded = row.treasurySats !== null;
                 return (
-                  <Card key={row.summary.slot} style={styles.platformCard}>
+                  <Card key={row.slot} style={styles.platformCard}>
                     <View style={styles.platformHead}>
                       <View style={styles.growShrink}>
-                        <Text style={styles.platformName}>
-                          {row.summary.displayName}
-                        </Text>
+                        <Text style={styles.platformName}>{row.title}</Text>
                         <Muted style={styles.platformTagline}>
-                          {platformTagline(row.summary.id)}
+                          {row.description || platformTagline(id)}
                         </Muted>
                       </View>
 
                       <View style={styles.platformBadges}>
                         {locked ? <Badge label="PRO" tone="proposed" /> : null}
                         <Badge
-                          label={isActive ? "Active" : "Proposed"}
-                          tone={isActive ? "active" : "neutral"}
+                          label={funded ? "Live" : "Pending"}
+                          tone={funded ? "active" : "neutral"}
                         />
                       </View>
                     </View>
@@ -475,27 +490,32 @@ export function DashboardScreen(): React.JSX.Element {
                     ) : (
                       <>
                         <Text style={styles.platformSats}>
-                          {formatSats(row.totalSats)}
+                          {row.treasurySats !== null
+                            ? formatSats(row.treasurySats)
+                            : "—"}
                         </Text>
                         <View style={styles.platformMeta}>
                           <Muted style={styles.platformMetaText}>
-                            {row.depositCount}{" "}
-                            {row.depositCount === 1 ? "event" : "events"} · slot{" "}
-                            {row.summary.slot}
+                            slot {row.slot}
+                            {row.activationHeight
+                              ? ` · activated h${row.activationHeight}`
+                              : ""}
                           </Muted>
                           <View style={styles.useCasePill}>
                             <Text style={styles.useCasePillText}>
-                              {platformUseCase(row.summary.id)}
+                              {platformUseCase(id)}
                             </Text>
                           </View>
                         </View>
-                        <Button
-                          label="Open platform"
-                          variant="secondary"
-                          size="sm"
-                          style={styles.openButton}
-                          onPress={() => openPlatform(row.summary.id)}
-                        />
+                        {getPlatformById(id) ? (
+                          <Button
+                            label="Open platform"
+                            variant="secondary"
+                            size="sm"
+                            style={styles.openButton}
+                            onPress={() => openPlatform(id)}
+                          />
+                        ) : null}
                       </>
                     )}
                   </Card>
