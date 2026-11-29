@@ -17,6 +17,11 @@ import {
   SIDECHAIN_RISCY,
   SIDECHAIN_FREEBANK,
   SIDECHAIN_ELEMENTS_PLUS,
+  SIDECHAIN_SIDEPOPOT,
+  SIDECHAIN_FLUSH,
+  SIDECHAIN_SOLANA,
+  SIDECHAIN_SHUTTLE,
+  SIDECHAIN_TALLY,
   getSidechainBySlot,
   getSidechainById,
   getSidechainBySlotOrThrow,
@@ -30,8 +35,8 @@ import {
 // ---------------------------------------------------------------------------
 
 describe("Sidechain Registry", () => {
-  it("has 11 known sidechains (10 active drivechains + Elements Plus, coming soon)", () => {
-    expect(LAUNCH_SIDECHAINS).toHaveLength(11);
+  it("has 16 known sidechains (9 mainnet-live + 7 signet-live proposals)", () => {
+    expect(LAUNCH_SIDECHAINS).toHaveLength(16);
   });
 
   it("slots are unique and match the authoritative BIP-300 assignments", () => {
@@ -40,9 +45,10 @@ describe("Sidechain Registry", () => {
       .filter((slot): slot is number => slot != null);
     const uniqueSlots = new Set(slots);
     expect(uniqueSlots.size).toBe(slots.length);
-    // Authoritative assigned slots (dev.txt ports table) + Snowside slot 88
-    // and FreeBank slot 130, sorted ascending.
-    expect([...slots].sort((a, b) => a - b)).toEqual([2, 3, 4, 9, 13, 88, 98, 99, 130, 255]);
+    // Mainnet slots (live index, verified 2026-11-29) + signet slots for
+    // the proposed chains, sorted ascending. Snowside reverts to null
+    // (mainnet slot 88 is Sidepot's).
+    expect([...slots].sort((a, b) => a - b)).toEqual([2, 3, 4, 8, 9, 13, 24, 46, 47, 88, 98, 99, 130, 131, 255]);
   });
 
   it("slots are NOT sequential (sparse BIP-300 assignment)", () => {
@@ -74,8 +80,8 @@ describe("Sidechain Registry", () => {
     });
   });
 
-  it("getSidechainCount returns 11", () => {
-    expect(getSidechainCount()).toBe(11);
+  it("getSidechainCount returns 16", () => {
+    expect(getSidechainCount()).toBe(16);
   });
 });
 
@@ -119,30 +125,57 @@ describe("Individual Sidechains", () => {
     expect(SIDECHAIN_COINSHIFT.id).toBe("coinshift");
   });
 
-  it("Snowside is slot 88 and active", () => {
-    expect(SIDECHAIN_SNOWSIDE.slot).toBe(88);
+  it("Snowside reverts to a null slot (mainnet slot 88 is Sidepot's) and is proposed", () => {
+    expect(SIDECHAIN_SNOWSIDE.slot).toBeNull();
     expect(SIDECHAIN_SNOWSIDE.id).toBe("snowside");
-    expect(SIDECHAIN_SNOWSIDE.status).toBe("active");
+    expect(SIDECHAIN_SNOWSIDE.status).toBe("proposed");
   });
 
-  it("RISCy is slot 3 and active", () => {
+  it("Sidepot holds mainnet slot 88 and is active", () => {
+    expect(SIDECHAIN_SIDEPOPOT.slot).toBe(88);
+    expect(SIDECHAIN_SIDEPOPOT.id).toBe("sidepot");
+    expect(SIDECHAIN_SIDEPOPOT.status).toBe("active");
+    expect(SIDECHAIN_SIDEPOPOT.infoUrl).toBe("https://szats.world/sidepot");
+  });
+
+  it("RISCy keeps signet slot 3 and is proposed (no mainnet slot)", () => {
     expect(SIDECHAIN_RISCY.slot).toBe(3);
     expect(SIDECHAIN_RISCY.id).toBe("riscy");
-    expect(SIDECHAIN_RISCY.status).toBe("active");
+    expect(SIDECHAIN_RISCY.status).toBe("proposed");
   });
 
-  it("FreeBank is slot 130 and active", () => {
+  it("Flush holds mainnet slot 46 and is the next integration after Thunder", () => {
+    expect(SIDECHAIN_FLUSH.slot).toBe(46);
+    expect(SIDECHAIN_FLUSH.id).toBe("flush");
+    expect(SIDECHAIN_FLUSH.status).toBe("active");
+    expect(SIDECHAIN_FLUSH.infoUrl).toBe("https://github.com/block-fabric/backbone-flush");
+  });
+
+  it("Solana holds mainnet slot 8 and is active", () => {
+    expect(SIDECHAIN_SOLANA.slot).toBe(8);
+    expect(SIDECHAIN_SOLANA.id).toBe("solana");
+    expect(SIDECHAIN_SOLANA.status).toBe("active");
+  });
+
+  it("Shuttle holds mainnet slot 47 and Tally holds slot 131", () => {
+    expect(SIDECHAIN_SHUTTLE.slot).toBe(47);
+    expect(SIDECHAIN_SHUTTLE.id).toBe("shuttle");
+    expect(SIDECHAIN_TALLY.slot).toBe(131);
+    expect(SIDECHAIN_TALLY.id).toBe("tally");
+  });
+
+  it("FreeBank is mainnet slot 130 and active", () => {
     expect(SIDECHAIN_FREEBANK.slot).toBe(130);
     expect(SIDECHAIN_FREEBANK.id).toBe("freebank");
     expect(SIDECHAIN_FREEBANK.status).toBe("active");
     expect(SIDECHAIN_FREEBANK.infoUrl).toBe("https://github.com/mbdrivechains/freebank");
   });
 
-  it("Elements Plus has no assigned slot yet and is coming soon", () => {
-    expect(SIDECHAIN_ELEMENTS_PLUS.slot).toBeNull();
+  it("Elements Plus is LIVE at mainnet slot 24", () => {
+    expect(SIDECHAIN_ELEMENTS_PLUS.slot).toBe(24);
     expect(SIDECHAIN_ELEMENTS_PLUS.id).toBe("elementsplus");
     expect(SIDECHAIN_ELEMENTS_PLUS.shortName).toBe("Elements+");
-    expect(SIDECHAIN_ELEMENTS_PLUS.status).toBe("coming soon");
+    expect(SIDECHAIN_ELEMENTS_PLUS.status).toBe("active");
   });
 });
 
@@ -156,7 +189,7 @@ describe("Sidechain Lookups", () => {
     expect(getSidechainBySlot(13)).toBe(SIDECHAIN_TRUTHCOIN);
     expect(getSidechainBySlot(255)).toBe(SIDECHAIN_COINSHIFT);
     expect(getSidechainBySlot(3)).toBe(SIDECHAIN_RISCY);
-    expect(getSidechainBySlot(88)).toBe(SIDECHAIN_SNOWSIDE);
+    expect(getSidechainBySlot(88)).toBe(SIDECHAIN_SIDEPOPOT);
     expect(getSidechainBySlot(130)).toBe(SIDECHAIN_FREEBANK);
   });
 
@@ -186,9 +219,9 @@ describe("Sidechain Lookups", () => {
     expect(() => getSidechainBySlotOrThrow(0)).toThrow("Unknown sidechain slot 0");
   });
 
-  it("getActiveSidechains returns 10 active sidechains (only elementsplus is coming soon)", () => {
+  it("getActiveSidechains returns the 9 mainnet-live sidechains", () => {
     const active = getActiveSidechains();
-    expect(active).toHaveLength(10);
+    expect(active).toHaveLength(9);
     active.forEach((sc) => {
       expect(sc.status).toBe("active");
     });
@@ -196,15 +229,29 @@ describe("Sidechain Lookups", () => {
 
   it("getActiveSidechainCount matches getActiveSidechains().length", () => {
     expect(getActiveSidechainCount()).toBe(getActiveSidechains().length);
-    expect(getActiveSidechainCount()).toBe(10);
+    expect(getActiveSidechainCount()).toBe(9);
   });
 
-  it("getActiveSidechains does not include the coming-soon chain", () => {
+  it("getActiveSidechains excludes the signet-live proposals", () => {
     const active = getActiveSidechains();
     const ids = active.map((sc) => sc.id);
-    expect(ids).toContain("riscy");
-    expect(ids).toContain("snowside");
+    // The 9 mainnet-live chains.
+    expect(ids).toContain("thunder");
+    expect(ids).toContain("flush");
+    expect(ids).toContain("solana");
+    expect(ids).toContain("elementsplus");
+    expect(ids).toContain("zside");
+    expect(ids).toContain("sidepot");
     expect(ids).toContain("freebank");
-    expect(ids).not.toContain("elementsplus");
+    expect(ids).toContain("tally");
+    expect(ids).toContain("shuttle");
+    // The signet-live proposals are NOT active on mainnet.
+    expect(ids).not.toContain("riscy");
+    expect(ids).not.toContain("snowside");
+    expect(ids).not.toContain("bitnames");
+    expect(ids).not.toContain("bitassets");
+    expect(ids).not.toContain("truthcoin");
+    expect(ids).not.toContain("photon");
+    expect(ids).not.toContain("coinshift");
   });
 });

@@ -369,12 +369,14 @@ describe("PlatformDetailView.vue", () => {
     expect(wrapper.text()).not.toContain("SupaQt");
   });
 
-  it("renders Elements Plus as a coming-soon platform with Slot TBD", async () => {
+  it("renders Elements Plus as a mainnet-live platform at slot 24", async () => {
     const wrapper = await mountPlatform("/platforms/elementsplus");
     expect(wrapper.text()).toContain("Elements Plus");
-    expect(wrapper.text()).toContain("Platform · Slot TBD");
-    expect(wrapper.text()).toContain("Coming Soon");
-    expect(wrapper.text()).toContain("Unlock Elements Plus with Sidecoin PRO");
+    expect(wrapper.text()).toContain("Platform · Slot 24");
+    expect(wrapper.text()).toContain("LIVE on mainnet at slot 24 (activated at height 978708)");
+    // The old coming-soon framing is gone with the registry update.
+    expect(wrapper.text()).not.toContain("Slot TBD");
+    expect(wrapper.text()).not.toContain("Coming Soon");
   });
 
   it("shows a not-found state for unknown platforms", async () => {

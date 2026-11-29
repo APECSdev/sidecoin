@@ -2,9 +2,11 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted } from "vue";
-import { getSidechains } from "../api";
-import type { SidechainSummary } from "../api";
-import { deriveDrivechainAddress, deriveEvmAddress } from "@sidecoin/shared";
+import {
+  LAUNCH_SIDECHAINS,
+  deriveDrivechainAddress,
+  deriveEvmAddress,
+} from "@sidecoin/shared";
 import { loadWallet } from "../keystore";
 import { PLATFORMS, getPlatformById } from "../data/platforms";
 import { canAccessPlatform, isProPlatform } from "../entitlements";
@@ -20,18 +22,23 @@ interface WalletSidechainSummary {
 
 // Slots for which we can derive a verified receive address from the
 // stored mnemonic. Each entry names the derivation scheme to use.
-//   9  → Thunder  (SLIP-0010 ed25519 + blake3 + base58)
-//   4  → BitAssets (same drivechain scheme — slot-independent)
-//   88 → Snowside (standard EVM BIP-44, coin type 60)
-const ADDRESS_DERIVATION_SLOTS = new Set<number>([9, 4, 88]);
-const EVM_ADDRESS_SLOTS = new Set<number>([88]);
+//   9 → Thunder (SLIP-0010 ed25519 + blake3 + base58, slot-independent)
+//   4 → BitAssets (same drivechain scheme; signet-pending on mainnet)
+// Slots the wallet derives preview addresses for. Slot 88 was
+// Snowside's reserved EVM slot; on MAINNET slot 88 activated as
+// SIDEPOPOT (registry 2026-11-29), so Snowside reverts to a null slot
+// and no EVM slot remains — the EVM set is empty until an EVM
+// sidechain activates under its own slot. Thunder (9) and
+// BitAssets (4, signet-pending) keep their drivechain derivations.
+const ADDRESS_DERIVATION_SLOTS = new Set<number>([9, 4]);
+const EVM_ADDRESS_SLOTS = new Set<number>([]);
 
 // Featured platforms lead the grid, in this order. Every other registered
 // sidechain is rendered under the collapsible "More platforms" section.
 const PLATFORM_DISPLAY_PRIORITY: Record<string, number> = {
-  bitnames: 0,
-  thunder: 1,
-  snowside: 2,
+  thunder: 0,
+  flush: 1,
+  zside: 2,
 };
 
 const sidechains = ref<WalletSidechainSummary[]>([]);
@@ -95,20 +102,14 @@ onMounted(async () => {
     }
   }
 
-  // The platform grid + locally-derived addresses render from the static
-  // PLATFORMS registry, so they are always visible even when the live API
-  // is unreachable. The API call only enriches cards with live status — a
-  // failure is surfaced as a non-fatal banner, not a full-page error.
-  try {
-    sidechains.value = mergePlatformSidechains(await getSidechains());
-  } catch (e) {
-    error.value = String(e);
-    console.error("[SidechainsView] Failed to load sidechains:", e);
-    // Fall back to the static platform list so addresses still display.
-    sidechains.value = mergePlatformSidechains([]);
-  } finally {
-    loading.value = false;
-  }
+  // The platform grid is driven by the CANONICAL sidechain registry
+  // (@sidecoin/shared LAUNCH_SIDECHAINS — the mainnet slot map, verified
+  // against the live mainnet drivechain index 2026-11-29), merged with the
+  // local PLATFORMS scaffolds for detail copy. The old adapter
+  // getSidechains() call served the stale test-network chain list and is
+  // gone; the registry is static, so there is no network failure path.
+  sidechains.value = mergePlatformSidechains(LAUNCH_SIDECHAINS);
+  loading.value = false;
 });
 
 /**
@@ -135,10 +136,18 @@ function deriveAddresses(mnemonic: string): Record<number, string> {
   return out;
 }
 
-function mergePlatformSidechains(apiSidechains: SidechainSummary[]): WalletSidechainSummary[] {
+function mergePlatformSidechains(
+  registrySidechains: readonly {
+    slot: number | null;
+    id: string;
+    displayName: string;
+    description: string;
+    status: string;
+  }[],
+): WalletSidechainSummary[] {
   const byId = new Map<string, WalletSidechainSummary>();
 
-  for (const sidechain of apiSidechains) {
+  for (const sidechain of registrySidechains) {
     byId.set(sidechain.id, sidechain);
   }
 

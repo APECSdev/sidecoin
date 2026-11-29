@@ -386,14 +386,14 @@ describe("PlatformDetailScreen", () => {
     expect(text).not.toContain("SupaQt");
   });
 
-  it("renders Elements Plus as a coming-soon platform with Slot TBD", () => {
+  it("renders Elements Plus as a mainnet-live platform at slot 24", () => {
     const text = mountPlatform("elementsplus");
     expect(text).toContain("Elements Plus");
-    expect(text).toContain("Platform · Slot TBD");
-    expect(text).toContain("Coming Soon");
-    // Metered free tier (fresh Alpha tank): the coming-soon page renders
-    // without the hard PRO gate.
-    expect(text).not.toContain("Unlock Elements Plus with Sidecoin PRO");
+    expect(text).toContain("Platform · Slot 24");
+    expect(text).toContain("LIVE on mainnet at slot 24");
+    // The old coming-soon framing is gone with the registry update.
+    expect(text).not.toContain("Slot TBD");
+    expect(text).not.toContain("Coming Soon");
   });
 
   it("shows a not-found state for unknown platforms", () => {

@@ -98,7 +98,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     slot: 2,
     displayName: "BitNames",
     shortName: "BitNames",
-    status: "active",
+    status: "proposed",
     tagline: "Names, identity, and human-readable records.",
     primaryUseCase: "Identity",
     description:
@@ -146,7 +146,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     slot: 4,
     displayName: "BitAssets",
     shortName: "BitAssets",
-    status: "active",
+    status: "proposed",
     tagline: "Issued assets and token-style balances.",
     primaryUseCase: "Assets",
     description:
@@ -180,7 +180,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     slot: 99,
     displayName: "Photon",
     shortName: "Photon",
-    status: "active",
+    status: "proposed",
     tagline: "Post-quantum experiment and cryptography platform.",
     primaryUseCase: "Post-quantum",
     description:
@@ -214,7 +214,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     slot: 13,
     displayName: "Truthcoin",
     shortName: "Truthcoin",
-    status: "active",
+    status: "proposed",
     tagline: "Prediction markets and oracle-driven outcomes.",
     primaryUseCase: "Markets",
     description:
@@ -248,7 +248,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     slot: 255,
     displayName: "CoinShift",
     shortName: "CoinShift",
-    status: "active",
+    status: "proposed",
     tagline: "Cross-chain movement and atomic-swap style workflows.",
     primaryUseCase: "Exchange",
     description:
@@ -279,10 +279,10 @@ export const PLATFORMS: PlatformScaffold[] = [
   },
   {
     id: "snowside",
-    slot: 88,
+    slot: null,
     displayName: "Snowside",
     shortName: "Snowside",
-    status: "active",
+    status: "proposed",
     tagline: "Avalanche L1 EVM with native BTC gas via BMM.",
     primaryUseCase: "EVM",
     description:
@@ -313,21 +313,21 @@ export const PLATFORMS: PlatformScaffold[] = [
   },
   {
     id: "elementsplus",
-    slot: null,
+    slot: 24,
     displayName: "Elements Plus",
     shortName: "Elements+",
-    status: "coming soon",
-    tagline: "Elements-based Drivechain coming soon.",
+    status: "active",
+    tagline: "Elements-based Drivechain, live on mainnet at slot 24.",
     primaryUseCase: "Advanced scripting",
     description:
-      "Elements Plus is announced for the L2L signet as an Elements-based BIP-300 L2. Its BIP-300 slot is still TBD, so the wallet shows it as coming soon and does not expose deposit flows yet.",
+      "Elements Plus is LIVE on mainnet at slot 24 (activated at height 978708): confidential transactions and assets with BIP300/BIP301 deposits, withdrawals and merged mining.",
     featureTabs: [
       {
         id: "elements",
         label: "Elements",
         title: "Elements-based workflows",
         body: "Planned UI for Elements-style features adapted to a BIP-300 Drivechain environment.",
-        bullets: ["Elements-based chain model", "Advanced scripting features", "BIP-300 L2 framing", "Slot assignment pending"],
+        bullets: ["Elements-based chain model", "Advanced scripting features", "BIP-300 L2 framing", "Slot 24 on mainnet"],
       },
       {
         id: "scripting",
@@ -339,9 +339,9 @@ export const PLATFORMS: PlatformScaffold[] = [
       {
         id: "status",
         label: "Status",
-        title: "Coming soon status",
-        body: "Elements Plus is tracked in Sidecoin as a known coming-soon Drivechain with no assigned slot yet.",
-        bullets: ["Slot TBD", "No deposits yet", "No withdrawals yet", "No wallet broadcast flow yet"],
+        title: "Live on mainnet",
+        body: "Elements Plus activated at mainnet height 978708 with a funded treasury. Sidecoin wallet flows arrive with this platform's integration.",
+        bullets: ["Slot 24", "Activated h978708", "Funded mainnet treasury", "Wallet integration pending"],
       },
     ],
   },
@@ -350,7 +350,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     slot: 3,
     displayName: "RISCy",
     shortName: "RISCy",
-    status: "active",
+    status: "proposed",
     tagline: "Proposed VM and programmable-contract platform.",
     primaryUseCase: "Contracts",
     description:
@@ -376,6 +376,106 @@ export const PLATFORMS: PlatformScaffold[] = [
         title: "Developer tools",
         body: "Planned UI for contract developers and advanced users.",
         bullets: ["ABI/schema placeholder", "Call data", "Dry-run output", "Debug logs"],
+      },
+    ],
+  },
+  {
+    id: "solana",
+    slot: 8,
+    displayName: "Solana",
+    shortName: "Solana",
+    status: "active",
+    tagline: "A Solana sidechain, live on mainnet at slot 8.",
+    primaryUseCase: "Smart contracts",
+    description:
+      "Solana as a BIP-300 drivechain on eCash mainnet — slot 8, activated at height 985018. Sidecoin wallet flows (addresses, deposits, balances) arrive with this platform's integration.",
+    featureTabs: [
+      {
+        id: "status",
+        label: "Status",
+        title: "Live on mainnet",
+        body: "Slot 8 activated at mainnet height 985018 and holds a funded treasury. Wallet integration is pending.",
+        bullets: ["Slot 8", "Activated h985018", "Funded mainnet treasury", "Wallet integration pending"],
+      },
+    ],
+  },
+  {
+    id: "flush",
+    slot: 46,
+    displayName: "Flush",
+    shortName: "Flush",
+    status: "active",
+    tagline: "Tokens, assets and a DEX on a fast chain over eCash.",
+    primaryUseCase: "DEX",
+    description:
+      "Flush is live on mainnet at slot 46 (activated at height 978331): tokens, assets and a DEX on a fast chain over eCash. Per the owner's integration order (2026-11-29) it is the NEXT Sidecoin platform to be wired after Thunder.",
+    featureTabs: [
+      {
+        id: "status",
+        label: "Status",
+        title: "Live on mainnet",
+        body: "Slot 46 activated at mainnet height 978331 and holds a funded treasury (11.16 ECX at verification). The wallet integration follows Thunder's.",
+        bullets: ["Slot 46", "Activated h978331", "Funded mainnet treasury", "Next wallet integration after Thunder"],
+      },
+    ],
+  },
+  {
+    id: "sidepot",
+    slot: 88,
+    displayName: "Sidepot",
+    shortName: "Sidepot",
+    status: "active",
+    tagline: "Last-block-wins game with L1-posted moves.",
+    primaryUseCase: "Gaming",
+    description:
+      "Sidepot is live on mainnet at slot 88 (activated at height 984540): a last-block-wins game whose moves are posted on L1 and cannot be censored by sidechain block producers. Draft spec at szats.world/sidepot.",
+    featureTabs: [
+      {
+        id: "status",
+        label: "Status",
+        title: "Live on mainnet",
+        body: "Slot 88 activated at mainnet height 984540 and holds a funded treasury. Wallet integration is pending.",
+        bullets: ["Slot 88", "Activated h984540", "Funded mainnet treasury", "Spec: szats.world/sidepot"],
+      },
+    ],
+  },
+  {
+    id: "tally",
+    slot: 131,
+    displayName: "Tally",
+    shortName: "Tally",
+    status: "active",
+    tagline: "Signed records that move money and ownership.",
+    primaryUseCase: "Records",
+    description:
+      "Tally is live on mainnet at slot 131 (activated at height 978342): signed records that move money and ownership. Spec only, per the mainnet drivechain index.",
+    featureTabs: [
+      {
+        id: "status",
+        label: "Status",
+        title: "Live on mainnet",
+        body: "Slot 131 activated at mainnet height 978342 and holds a funded treasury. Wallet integration is pending.",
+        bullets: ["Slot 131", "Activated h978342", "Funded mainnet treasury", "Spec only"],
+      },
+    ],
+  },
+  {
+    id: "shuttle",
+    slot: 47,
+    displayName: "Shuttle",
+    shortName: "Shuttle",
+    status: "active",
+    tagline: "Tokens, assets and a DEX on a fast chain over eCash.",
+    primaryUseCase: "DEX",
+    description:
+      "Shuttle holds mainnet slot 47 (activated at height 984508): tokens, assets and a DEX on a fast chain over eCash. It carries no treasury yet at the time of verification.",
+    featureTabs: [
+      {
+        id: "status",
+        label: "Status",
+        title: "Live on mainnet",
+        body: "Slot 47 activated at mainnet height 984508. No treasury is funded yet — the live index reports treasury: null.",
+        bullets: ["Slot 47", "Activated h984508", "No treasury yet", "Wallet integration pending"],
       },
     ],
   },
