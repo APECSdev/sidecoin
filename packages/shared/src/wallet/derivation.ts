@@ -74,7 +74,7 @@ function hash160(data: Uint8Array): Uint8Array {
  * mainnet UTXO set, so it shares mainnet's addresses), 1 for all test
  * networks (testnet, signet, regtest, l2l-signet).
  */
-function coinTypeFor(network: NetworkId): number {
+export function coinTypeFor(network: NetworkId): number {
   // Betanet is a mainnet fork (shared UTXO set) → coin type 0.
   return network === "mainnet" || network === "betanet"
     ? 0

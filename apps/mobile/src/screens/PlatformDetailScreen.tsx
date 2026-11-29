@@ -49,7 +49,7 @@ import {
 import { ProBadge } from "../components/pro/ProBadge";
 import { ProGate } from "../components/pro/ProGate";
 import { BitMessagesPreview } from "../components/bitnames/BitMessagesPreview";
-import { satsToBtc } from "../api";
+import { getDrivechainSlot, satsToBtc } from "../api";
 import { PRIMARY_WALLET_ID, useThunderAccount } from "../thunder/useThunderAccount";
 import {
   broadcastThunderDeposit,
@@ -59,6 +59,14 @@ import {
   type ThunderDepositBuild,
   type ThunderSendResult,
 } from "../thunder/service";
+import {
+  broadcastFlushDeposit,
+  buildFlushDeposit,
+  flushDepositString,
+  flushReceiveAddress,
+  FLUSH_NETWORK_STATUS_NOTE,
+  type FlushDepositBuild,
+} from "../flush/service";
 import { parseCoinsToSats } from "../send";
 import { loadWallet } from "../keystore";
 import { spendAlpha } from "../alpha";
@@ -205,6 +213,24 @@ export function PlatformDetailScreen(): React.JSX.Element {
   const [depositBuilt, setDepositBuilt] = useState<ThunderDepositBuild | null>(null);
   const [depositReceipt, setDepositReceipt] = useState<string | null>(null);
 
+  // ---- Interactive Flush actions (receive + M5 deposit, slot 46) --------
+  // The pipelines live in ../flush/service; this screen owns only form
+  // state. The deposit is a REAL-VALUE move on eCash mainnet; the L2
+  // balance/send cannot exist until Flush ships public nodes (the honest
+  // bootstrap note below).
+  const [flushReceive, setFlushReceive] = useState<{
+    address: string;
+    depositString: string;
+    index: number;
+  } | null>(null);
+  const [flushReceiveError, setFlushReceiveError] = useState<string | null>(null);
+  const [flushTreasury, setFlushTreasury] = useState<string | null>(null);
+  const [flushDepositAmount, setFlushDepositAmount] = useState("");
+  const [flushDepositBusy, setFlushDepositBusy] = useState(false);
+  const [flushDepositError, setFlushDepositError] = useState<string | null>(null);
+  const [flushDepositBuilt, setFlushDepositBuilt] = useState<FlushDepositBuild | null>(null);
+  const [flushDepositReceipt, setFlushDepositReceipt] = useState<string | null>(null);
+
   /** Thunder -> Thunder send: validate, relay via the service, then
    * re-sync the account so balance/history reflect the new tx. */
   const submitThunderSend = useCallback(async (): Promise<void> => {
@@ -313,6 +339,145 @@ export function PlatformDetailScreen(): React.JSX.Element {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [depositBusy, depositBuilt, meteredProScreen, thunderLive.refresh]);
+
+  // ---- Flush (slot 46): receive derivation + live escrow + M5 deposit --
+
+  /** Derive the flush-v1 receive address (+ wrapper) and read the live
+   * slot-46 escrow from the mainnet drivechain index. */
+  const loadFlushReceive = useCallback(async (): Promise<void> => {
+    if (!platform || platform.id !== "flush") return;
+    try {
+      const wallet = await loadWallet({ authenticate: false });
+      if (!wallet) {
+        setFlushReceiveError("No wallet on this device.");
+        return;
+      }
+      const { address, index } = await flushReceiveAddress(
+        wallet.mnemonic,
+        wallet.network,
+        false,
+      );
+      setFlushReceive({
+        address,
+        depositString: flushDepositString(address),
+        index,
+      });
+      setFlushReceiveError(null);
+    } catch (e) {
+      setFlushReceiveError(e instanceof Error ? e.message : String(e));
+    }
+  }, [platform]);
+
+  /** "New address": advance the flush-v1 index, then re-derive. */
+  const advanceFlushReceive = useCallback(async (): Promise<void> => {
+    try {
+      const wallet = await loadWallet({ authenticate: false });
+      if (!wallet) throw new Error("No wallet on this device.");
+      const { address, index } = await flushReceiveAddress(
+        wallet.mnemonic,
+        wallet.network,
+        true,
+      );
+      setFlushReceive({
+        address,
+        depositString: flushDepositString(address),
+        index,
+      });
+      setFlushReceiveError(null);
+    } catch (e) {
+      setFlushReceiveError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!platform || platform.id !== "flush") return;
+    void loadFlushReceive();
+    // The live escrow (the real slot-46 treasury on eCash) — the one live
+    // L2-adjacent number readable today (the sidechain itself is
+    // bootstrapping; its own balances are NOT readable yet).
+    let cancelled = false;
+    void (async () => {
+      try {
+        const row = await getDrivechainSlot(46);
+        if (cancelled) return;
+        setFlushTreasury(
+          row.treasury && typeof row.treasury.value_sats === "number"
+            ? satsToBtc(BigInt(row.treasury.value_sats))
+            : null,
+        );
+      } catch (e) {
+        console.error("[PlatformDetailScreen] Flush escrow read failed:", e);
+        if (!cancelled) setFlushTreasury(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [platform, loadFlushReceive]);
+
+  /** Flush M5 deposit, step 1: build + sign WITHOUT broadcasting. */
+  const reviewFlushDeposit = useCallback(async (): Promise<void> => {
+    if (flushDepositBusy) return;
+    setFlushDepositBusy(true);
+    setFlushDepositError(null);
+    setFlushDepositReceipt(null);
+    try {
+      const wallet = await loadWallet({ authenticate: false });
+      if (!wallet) throw new Error("No wallet on this device.");
+      const amountSats = parseCoinsToSats(flushDepositAmount);
+      if (amountSats <= 0n) {
+        throw new Error("Enter a deposit amount greater than zero.");
+      }
+      const built = await buildFlushDeposit(wallet.mnemonic, wallet.network, amountSats);
+      setFlushDepositBuilt(built);
+    } catch (e) {
+      setFlushDepositBuilt(null);
+      setFlushDepositError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFlushDepositBusy(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flushDepositAmount, flushDepositBusy]);
+
+  /** Flush M5 deposit, step 2: the explicit broadcast of the reviewed tx. */
+  const confirmFlushDeposit = useCallback(async (): Promise<void> => {
+    if (flushDepositBusy || !flushDepositBuilt) return;
+    setFlushDepositBusy(true);
+    setFlushDepositError(null);
+    try {
+      const { txid } = await broadcastFlushDeposit(flushDepositBuilt);
+      setFlushDepositReceipt(txid);
+      setFlushDepositBuilt(null);
+      // Record the L1 leg locally so the Receive-history panel keeps a
+      // durable record (same discipline as the Thunder deposit).
+      try {
+        recordTransaction({
+          txid,
+          network: flushDepositBuilt.network,
+          direction: "send",
+          amountSats: flushDepositBuilt.depositSats,
+          address: `s46 Flush deposit · ${flushDepositBuilt.l2Address}`,
+          feeSats: flushDepositBuilt.signed.feeSatoshis.toString(),
+          status: "pending",
+          blockHeight: null,
+        });
+      } catch (e) {
+        console.error("[PlatformDetailScreen] Failed to record history entry:", e);
+      }
+      // Alpha ledger (metered users only): same platform workflow cost as
+      // the Thunder deposit.
+      try {
+        if (meteredProScreen) spendAlpha("platform:workflow-run");
+      } catch (e) {
+        console.error("[PlatformDetailScreen] Alpha ledger update failed:", e);
+      }
+    } catch (e) {
+      setFlushDepositError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFlushDepositBusy(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flushDepositBusy, flushDepositBuilt, meteredProScreen]);
 
   const platformSlotLabel = useMemo(() => {
     return platform?.slot == null ? "Slot TBD" : `Slot ${platform.slot}`;
@@ -458,6 +623,37 @@ export function PlatformDetailScreen(): React.JSX.Element {
       ];
     }
 
+    if (id === "flush") {
+      // Live escrow from the mainnet drivechain index (the real slot-46
+      // treasury on eCash); the sidechain's own balances are NOT readable
+      // while it bootstraps (merged-mined, no public nodes) — honest
+      // dashes, never mock data.
+      return [
+        {
+          label: "Escrow (slot 46)",
+          value: flushTreasury ?? "—",
+          caption: flushTreasury
+            ? "Live treasury on eCash"
+            : "Live escrow data unavailable",
+        },
+        {
+          label: "Platform Balance",
+          value: "—",
+          caption: "Sidechain bootstrapping — no public nodes yet",
+        },
+        {
+          label: "Payments",
+          value: "—",
+          caption: "Live payment data not indexed yet",
+        },
+        {
+          label: "Liquidity",
+          value: "—",
+          caption: "Live liquidity data not indexed yet",
+        },
+      ];
+    }
+
     if (id === "bitnames") {
       return [
         {
@@ -549,7 +745,7 @@ export function PlatformDetailScreen(): React.JSX.Element {
     // thunderLive feeds the Thunder branch above — recompute when the sync
     // lands (state/error/syncing transitions), not just when the platform
     // changes.
-  }, [platform, thunderLive.state, thunderLive.error, thunderLive.syncing]);
+  }, [platform, thunderLive.state, thunderLive.error, thunderLive.syncing, flushTreasury]);
 
   // Live Thunder history doubles as the platform activity rows; every other
   // platform keeps its honest empty state.
@@ -1313,7 +1509,9 @@ export function PlatformDetailScreen(): React.JSX.Element {
                     value={
                       platform.id === "thunder" && thunderLive.receive
                         ? thunderLive.receive.depositString
-                        : undefined
+                        : platform.id === "flush" && flushReceive
+                          ? flushReceive.depositString
+                          : undefined
                     }
                     mono
                   />
@@ -1322,6 +1520,14 @@ export function PlatformDetailScreen(): React.JSX.Element {
                       label="Sidechain receive address (bare)"
                       placeholder="—"
                       value={thunderLive.receive.address}
+                      mono
+                    />
+                  ) : null}
+                  {platform.id === "flush" && flushReceive ? (
+                    <DisabledField
+                      label="Sidechain receive address (bare)"
+                      placeholder="—"
+                      value={flushReceive.address}
                       mono
                     />
                   ) : null}
@@ -1417,6 +1623,103 @@ export function PlatformDetailScreen(): React.JSX.Element {
                       ) : null}
                     </>
                   ) : (
+                    platform.id === "flush" ? (
+                    <>
+                      <View style={styles.field}>
+                        <Text style={styles.eyebrow}>Deposit amount (ECX)</Text>
+                        <TextInput
+                          testID="flush-deposit-amount"
+                          value={flushDepositAmount}
+                          onChangeText={setFlushDepositAmount}
+                          placeholder="0.00000000"
+                          placeholderTextColor={GRAY[600]}
+                          keyboardType="decimal-pad"
+                          style={styles.liveInput}
+                        />
+                      </View>
+                      <Text style={styles.feeNote}>
+                        Spends the slot-46 treasury on L1 · flat 2 szats/vB ·
+                        credits {flushReceive?.address ?? "your address"} when the
+                        chain credits it
+                      </Text>
+                      <Text style={styles.soonNote}>
+                        {FLUSH_NETWORK_STATUS_NOTE}
+                      </Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        testID="flush-deposit-review"
+                        disabled={flushDepositBusy}
+                        onPress={() => void reviewFlushDeposit()}
+                        style={styles.solidButton}
+                      >
+                        <Text style={styles.solidButtonText}>
+                          {flushDepositBusy ? "Building…" : "Review deposit"}
+                        </Text>
+                      </Pressable>
+
+                      {flushDepositError ? (
+                        <Alert tone="error" testID="flush-deposit-error">
+                          {flushDepositError}
+                        </Alert>
+                      ) : null}
+
+                      {flushDepositBuilt ? (
+                        <View style={styles.reviewBox} testID="flush-deposit-review-panel">
+                          <Text style={styles.resultTitle}>Review deposit</Text>
+                          <Text style={styles.resultText}>
+                            Deposit {satsToBtc(BigInt(flushDepositBuilt.depositSats))} ECX
+                            into Flush (slot 46), carried to{" "}
+                            {flushDepositBuilt.l2Address}.
+                          </Text>
+                          <Text style={styles.resultText}>
+                            L1 fee {satsToBtc(flushDepositBuilt.signed.feeSatoshis)} ECX ·{" "}
+                            {flushDepositBuilt.signed.vsize} vB · treasury output{" "}
+                            {satsToBtc(flushDepositBuilt.signed.treasuryOutputSatoshis)} ECX
+                          </Text>
+                          <Text style={styles.feeNote}>
+                            The signed L1 transaction spends the CURRENT
+                            slot-46 treasury; a concurrent deposit can void
+                            it — if the broadcast fails, review again.
+                          </Text>
+                          <Pressable
+                            accessibilityRole="button"
+                            testID="flush-deposit-confirm"
+                            disabled={flushDepositBusy}
+                            onPress={() => void confirmFlushDeposit()}
+                            style={styles.solidButton}
+                          >
+                            <Text style={styles.solidButtonText}>
+                              {flushDepositBusy ? "Broadcasting…" : "Confirm & broadcast"}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      ) : null}
+
+                      {flushDepositReceipt ? (
+                        <View style={styles.resultBox} testID="flush-deposit-receipt">
+                          <Text style={styles.resultTitle}>
+                            Deposit broadcast
+                          </Text>
+                          <Text style={styles.resultMono}>{flushDepositReceipt}</Text>
+                          <Text style={styles.feeNote}>
+                            Confirms on L1; the escrow holds it for slot 46
+                            until the Flush chain credits the address.
+                          </Text>
+                        </View>
+                      ) : null}
+
+                      <Pressable
+                        accessibilityRole="button"
+                        testID="flush-new-address"
+                        onPress={() => void advanceFlushReceive()}
+                        style={[styles.outlineButton, styles.soonButton]}
+                      >
+                        <Text style={styles.outlineButtonText}>
+                          New address
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : (
                     <>
                       <DisabledField
                         label="Deposit amount"
@@ -1437,6 +1740,7 @@ export function PlatformDetailScreen(): React.JSX.Element {
                         addresses are not indexed yet.
                       </Text>
                     </>
+                  )
                   )}
                 </View>
 

@@ -170,6 +170,35 @@ jest.mock("../api", () => ({
   satsToBtc: (s: bigint) => String(s),
   L1_CHAIN_ID: "signet",
   ESPLORA_BASES: {},
+  getDrivechainSlot: jest.fn(async (slot: number) => ({
+    slot,
+    title: "Flush",
+    description: "Tokens, assets and a DEX on a fast chain over eCash.",
+    vote_count: 1816,
+    proposal_height: 976322,
+    activation_height: 978331,
+    treasury: {
+      txid: "0d750dffd4b358e546149c70bd6955dd99a9df8d6abd21acd1115083ef0ce42d",
+      vout: 0,
+      value_sats: 1116009500,
+    },
+  })),
+}));
+
+// The Flush service (receive + M5 deposit) — mocked like the Thunder one.
+jest.mock("../flush/service", () => ({
+  __esModule: true,
+  FLUSH_NETWORK_STATUS_NOTE:
+    "Slot 46 is live on the eCash mainchain and deposits are held in its " +
+    "escrow, but the Flush sidechain is still bootstrapping (merged-mined " +
+    "blocks, no public nodes yet).",
+  flushReceiveAddress: jest.fn(async () => ({
+    address: "flx1qcr8te4kr609gcawutmrza0j4xv80jy8ztqexjx",
+    index: 0,
+  })),
+  flushDepositString: (address: string) => `s46_${address}_2349b7`,
+  buildFlushDeposit: jest.fn(),
+  broadcastFlushDeposit: jest.fn(),
 }));
 
 import { PlatformDetailScreen } from "../screens/PlatformDetailScreen";
@@ -512,5 +541,86 @@ describe("PlatformDetailScreen", () => {
     );
     // TextInput values are props, not text nodes — assert via display value.
     expect(getByDisplayValue("NEWADDRXYZ")).toBeTruthy();
+  });
+  // ---------------------------------------------------------------------
+  // Flush (slot 46): receive + M5 deposit + honest bootstrap states
+  // (service mocked; the flows assert wiring only).
+  // ---------------------------------------------------------------------
+
+  it("renders the flush-v1 receive address, the s46 wrapper, and the honest bootstrap note", async () => {
+    mockPlatformId = "flush";
+    const { getByTestId, getByDisplayValue, toJSON } = render(
+      <PlatformDetailScreen />,
+    );
+    // Let the receive + escrow effects settle (both resolve instantly).
+    for (let i = 0; i < 6; i++) await act(async () => {});
+    fireEvent.press(getByTestId("platform-tab-parent-chain"));
+    await act(async () => {});
+
+    // TextInput values are props, not text nodes (thunder receive-test
+    // precedent): assert the flush-v1 address + its s46_ wrapper by value.
+    expect(
+      getByDisplayValue("s46_flx1qcr8te4kr609gcawutmrza0j4xv80jy8ztqexjx_2349b7"),
+    ).toBeTruthy();
+    expect(
+      getByDisplayValue("flx1qcr8te4kr609gcawutmrza0j4xv80jy8ztqexjx"),
+    ).toBeTruthy();
+
+    const tree = toJSON();
+    const flat = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    // The honest bootstrap note + the live escrow metric.
+    expect(flat).toContain("bootstrapping");
+    expect(flat).toContain("no public nodes yet");
+    expect(flat).toContain("Live treasury on eCash");
+    expect(flat).toContain("Sidechain bootstrapping");
+  });
+
+  it("reviews then broadcasts a flush M5 deposit (two explicit steps)", async () => {
+    mockPlatformId = "flush";
+    const flushService = jest.requireMock("../flush/service");
+    (flushService.buildFlushDeposit as jest.Mock).mockResolvedValueOnce({
+      network: "mainnet",
+      l2Address: "flx1qcr8te4kr609gcawutmrza0j4xv80jy8ztqexjx",
+      depositSats: "100000",
+      signed: {
+        hex: "deadbeef",
+        txid: "e".repeat(64),
+        vsize: 202,
+        feeSatoshis: 404n,
+        changeSatoshis: 99596n,
+        treasuryOutputSatoshis: 1116109500n,
+      },
+    });
+    (flushService.broadcastFlushDeposit as jest.Mock).mockResolvedValueOnce({
+      txid: "f".repeat(64),
+    });
+
+    const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
+    fireEvent.press(getByTestId("platform-tab-parent-chain"));
+    fireEvent.changeText(getByTestId("flush-deposit-amount"), "0.001");
+    fireEvent.press(getByTestId("flush-deposit-review"));
+    await act(async () => {});
+
+    expect(flushService.buildFlushDeposit).toHaveBeenCalledWith(
+      MNEMONIC,
+      "mainnet",
+      100_000n,
+    );
+    expect(flushService.broadcastFlushDeposit).not.toHaveBeenCalled();
+
+    let tree = toJSON();
+    let text = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(text).toContain("Review deposit");
+    expect(text).toContain("into Flush (slot 46)");
+
+    fireEvent.press(getByTestId("flush-deposit-confirm"));
+    await act(async () => {});
+    await act(async () => {});
+
+    expect(flushService.broadcastFlushDeposit).toHaveBeenCalledTimes(1);
+    tree = toJSON();
+    text = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(text).toContain("Deposit broadcast");
+    expect(text).toContain("f".repeat(64));
   });
 });

@@ -3,6 +3,7 @@
 // Barrel export for sidechain registry and helpers.
 
 export * from "./registry";
+export * from "./flush";
 
 // The Thunder module is exported as a VALUE namespace (Metro cannot compile
 // `export * as` — it needs @babel/plugin-transform-export-namespace-from —

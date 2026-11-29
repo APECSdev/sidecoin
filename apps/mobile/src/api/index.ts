@@ -844,3 +844,25 @@ export async function getMainnetSidechains(): Promise<MainnetSidechain[]> {
   }
   return rows;
 }
+
+/**
+ * One live mainnet drivechain slot row (adapter route
+ * /drivechain/sidechain/:slot — the live mainnet index proxied CORS-open).
+ * For funded slots the `treasury` IS the current CTIP. Unactivated or
+ * unproposed slots answer the index's "no sidechain holds that slot".
+ */
+export async function getDrivechainSlot(
+  slot: number,
+): Promise<MainnetSidechain> {
+  const base = _apiBaseUrl || DEFAULT_BASE_URL;
+  const res = await globalThis.fetch(
+    `${base}/drivechain/sidechain/${encodeURIComponent(slot)}`,
+    { headers: { accept: "application/json" } },
+  );
+  if (!res.ok) {
+    throw new Error(
+      `Drivechain index returned HTTP ${res.status} for slot ${slot}.`,
+    );
+  }
+  return (await res.json()) as MainnetSidechain;
+}
