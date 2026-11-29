@@ -127,14 +127,17 @@ junkerderprovinz, ianrosswilliams — each cost fix rounds, see findings below).
 `cd2b6e1065`, source commit `ec2a8471b691aeead0cac155c24039bea0fceafb` =
 peeled v26.11.30; GitHub release v26.11.30 asset `app-fdroid-release.apk`
 20,367,932 bytes, sha256 `3b7a816c…f0fa34`, curl-verified HTTP 200 +
-byte-identical to the built APK, signer cert matches `AllowedAPKSigningKeys`)
-— **update MR
-[fdroiddata!59757](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/59757)
-opened 2026-11-30, pipeline running**. The 26.11.30 release ALSO rewrote the
-store listing against the current app (16 sidechains, 9 mainnet-live,
-mainnet-first copy, live deposit claims, the real host list) and added the
-FreeBank scaffold to `apps/mobile/src/data/platforms.ts` (it was listed by
-the registry but tapped into "Platform not found" — the wallet's
+byte-identical to the built APK, signer cert matches `AllowedAPKSigningKeys`).
+**fdroiddata MR !59757 was opened 2026-11-30 WITHOUT the owner's on-device
+review and was CLOSED same day (owner order) — it stays closed until the
+owner reviews 26.11.30 on the Pixel 5 and says go; then `glab mr reopen
+59757`.** Nothing reached end users: the live index still serves 26.10.29
+only (verified via `curl -s https://f-droid.org/api/v1/packages/app.sidecoin`).
+The 26.11.30 release ALSO rewrote the store listing against the current
+app (16 sidechains, 9 mainnet-live, mainnet-first copy, live deposit
+claims, the real host list) and added the FreeBank scaffold to
+`apps/mobile/src/data/platforms.ts` (it was listed by the registry but
+tapped into "Platform not found" — the wallet's
 `apps/wallet/src/data/platforms.ts` has the SAME gap, open follow-up).
 Earlier: 26.10.29 (`versionCode 20261029`, recipe commit `f1a3075ad1`, source
 commit `570f266348d8bf40e4aaf6e35b1a6ed24fbc30ba`; asset 20,287,580 bytes,
@@ -320,15 +323,26 @@ pushing a recipe update.
     Verify with a scripted sweep over `src/screens/` + `src/components/` —
     grep for `<Pressable` opening tags lacking `onPress`, then confirm each
     is `disabled` and carries a `soonNote` explaining the state.
-11. **Release sequencing — push the fdroiddata recipe LAST.** Pushing the
-    recipe branch triggers the MR pipeline immediately, and the `fdroid
+11. **Release sequencing — push the fdroiddata recipe LAST, and ONLY after
+    the OWNER'S on-device review (standing order, 2026-11-30).** Pushing
+    the recipe branch triggers the MR pipeline immediately, and the `fdroid
     build` job downloads `Binaries:` at the END of an otherwise successful
     build. Sequence: bump + tag + push master → build APK → GitHub release
     + asset upload → `curl -sIL` the `v%v` URL for 200 + content-length →
-    ONLY THEN bump + push fdroiddata. Pipeline `3006811594` (2026-10-30)
-    built 26.10.29 successfully, then failed on `Binaries:` 404 because the
-    recipe was pushed before the release asset existed; the retry after
-    upload went green. A 404 here costs a full pipeline round (~25 min).
+    install on the Pixel 5 → **OWNER REVIEWS THE BUILD ON THE DEVICE →
+    owner says go → ONLY THEN open (or reopen) the fdroiddata MR.** Opening
+    the MR before the owner's device review is a process violation — the
+    2026-11-30 release's MR !59757 was opened without it and had to be
+    closed (`glab mr close 59757`); it reopens on the owner's word.
+    Pipeline `3006811594` (2026-10-30) built 26.10.29 successfully, then
+    failed on `Binaries:` 404 because the recipe was pushed before the
+    release asset existed; the retry after upload went green. A 404 here
+    costs a full pipeline round (~25 min).
+12. **An MR is a publication request, not a local artifact.** Never treat
+    "tag + release asset + recipe branch" as private prep — the moment the
+    fdroiddata MR is open, F-Droid maintainers can merge and the buildbot
+    can publish. Everything up to `git push` of the recipe branch is
+    reversible locally; the MR itself must wait for the owner.
 
 ### F-Droid past review findings (each cost a round — do not repeat)
 

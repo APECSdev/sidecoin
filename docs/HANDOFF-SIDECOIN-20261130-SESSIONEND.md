@@ -190,8 +190,16 @@ Buffer-free derivation refactor.
   filename; `curl -sIL` 200 + content-length verified.
 - fdroiddata: recipe bumped on a fresh branch off current master
   (`bump-app.sidecoin-26.11.30`, commit `cd2b6e1065`), pushed to the fork,
-  **MR !59757 opened**, pipeline running at session end. Recipe commit =
-  peeled v26.11.30 = `ec2a8471b691aeead0cac155c24039bea0fceafb`.
+  **MR !59757 opened — then CLOSED the same day (owner order)**: it was
+  opened without the owner's on-device review, a process violation now
+  encoded as F-Droid checklist item 11 (the MR opens ONLY after the owner
+  reviews the build on the Pixel 5 and says go; then `glab mr reopen
+  59757`). NOTHING reached end users — the live index still serves
+  26.10.29 only
+  (`curl -s https://f-droid.org/api/v1/packages/app.sidecoin` →
+  `suggestedVersionCode: 20261029`, verified). Recipe commit =
+  peeled v26.11.30 = `ec2a8471b691aeead0cac155c24039bea0fceafb`; the
+  branch, tag, and verified asset all remain ready for the reopen.
 
 **On-device:** 26.11.30 installed over 26.10.29 on the Pixel 5
 (`0C151FDD400648`, Android 14) via `adb install -r` (monotonic code ✓) and
