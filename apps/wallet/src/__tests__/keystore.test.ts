@@ -27,7 +27,7 @@ describe("keystore", () => {
     const saved = saveWallet(VALID_12);
     expect(saved.mnemonic).toBe(VALID_12);
     expect(saved.version).toBe(1);
-    expect(saved.network).toBe("betanet");
+    expect(saved.network).toBe("mainnet");
     expect(hasWallet()).toBe(true);
     expect(loadWallet()?.mnemonic).toBe(VALID_12);
   });
@@ -59,7 +59,7 @@ describe("keystore", () => {
 
   it("persists a network change to signet and reloads it", () => {
     saveWallet(VALID_12);
-    expect(loadWallet()?.network).toBe("betanet");
+    expect(loadWallet()?.network).toBe("mainnet");
 
     const updated = setWalletNetwork("signet");
     expect(updated.network).toBe("signet");
@@ -67,20 +67,20 @@ describe("keystore", () => {
     expect(loadWallet()?.network).toBe("signet");
   });
 
-  it("persists a network change to betanet and reloads it", () => {
+  it("persists a network change to mainnet and reloads it", () => {
     saveWallet(VALID_12);
-    const updated = setWalletNetwork("betanet");
-    expect(updated.network).toBe("betanet");
-    expect(loadWallet()?.network).toBe("betanet");
+    const updated = setWalletNetwork("mainnet");
+    expect(updated.network).toBe("mainnet");
+    expect(loadWallet()?.network).toBe("mainnet");
   });
 
-  it("round-trips back to betanet from signet", () => {
+  it("round-trips back to mainnet from signet", () => {
     saveWallet(VALID_12);
     setWalletNetwork("signet");
     expect(loadWallet()?.network).toBe("signet");
 
-    setWalletNetwork("betanet");
-    expect(loadWallet()?.network).toBe("betanet");
+    setWalletNetwork("mainnet");
+    expect(loadWallet()?.network).toBe("mainnet");
   });
 
   it("dispatches the WALLET_NETWORK_EVENT on change", () => {
@@ -108,6 +108,21 @@ describe("keystore", () => {
     raw.network = "regtest"; // not a valid WalletNetwork
     localStorage.setItem("sidecoin.wallet.v1", JSON.stringify(raw));
 
-    expect(loadWallet()?.network).toBe("betanet");
+    expect(loadWallet()?.network).toBe("mainnet");
+  });
+
+  it("migrates a stored betanet wallet to mainnet on load (betanet retired 2026-11-27)", () => {
+    // A wallet persisted before the retirement carries network: "betanet".
+    // The allowlist no longer knows it, so the loader's unknown-network
+    // fallback lands it on the DEFAULT (mainnet) — the same coinType-0
+    // addresses, so the wallet simply continues on the production chain.
+    saveWallet(VALID_12);
+    const raw = JSON.parse(localStorage.getItem("sidecoin.wallet.v1")!);
+    raw.network = "betanet";
+    localStorage.setItem("sidecoin.wallet.v1", JSON.stringify(raw));
+
+    const wallet = loadWallet();
+    expect(wallet?.network).toBe("mainnet");
+    expect(wallet?.mnemonic).toBe(VALID_12);
   });
 });

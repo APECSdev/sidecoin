@@ -53,7 +53,7 @@ function seedTestWallet() {
     "sidecoin.wallet.v1",
     JSON.stringify({
       version: 1,
-      network: "betanet",
+      network: "mainnet",
       mnemonic: TEST_MNEMONIC,
       createdAt: 0,
     }),
@@ -468,14 +468,14 @@ describe("PlatformDetailView.vue", () => {
     seedTestWallet();
     // The flow derives the REAL signing key from the seeded mnemonic and
     // matches funding UTXOs by scriptPubKey — use the derived key's script.
-    const keyScript = bytesToHex(deriveSigningKey(TEST_MNEMONIC, "betanet", 0).scriptPubKey);
+    const keyScript = bytesToHex(deriveSigningKey(TEST_MNEMONIC, "mainnet", 0).scriptPubKey);
     // Funding UTXO for the deposit (confirmed, spendable).
     mockGetL1Utxos.mockResolvedValue({
-      chainId: "betanet",
+      chainId: "mainnet",
       address: "tb1qtest",
       utxos: [
         {
-          chainId: "betanet",
+          chainId: "mainnet",
           address: "tb1qtest",
           txid: "7d10f8714839cf6f840792348ba0b3dbbaabdf9ae28b8c58df0ec306496b6fcc",
           vout: 1,
@@ -517,8 +517,8 @@ describe("PlatformDetailView.vue", () => {
     await reviewBtn!.trigger("click");
     await flushPromises();
 
-    // The seeded wallet's network is betanet — the deposit flow follows it.
-    expect(mockGetCtip).toHaveBeenCalledWith("betanet", 9);
+    // The seeded wallet's network is mainnet — the deposit flow follows it.
+    expect(mockGetCtip).toHaveBeenCalledWith("mainnet", 9);
     expect(wrapper.text()).toContain("Deposit ready — review before broadcast");
     expect(wrapper.text()).toContain("Deposit0.001");
     expect(wrapper.text()).toContain("szats");

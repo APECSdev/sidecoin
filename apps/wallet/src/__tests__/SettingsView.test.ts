@@ -420,14 +420,14 @@ describe("SettingsView.vue", () => {
   });
 
   // -----------------------------------------------------------------------
-  // Network selector (Betanet / Signet) — persisted to the keystore
+  // Network selector (Mainnet / Signet) — persisted to the keystore
   // -----------------------------------------------------------------------
 
   it("renders the L1 Network selector card", () => {
     const wrapper = mount(SettingsView);
     expect(wrapper.find('[data-test="network-selector-card"]').exists()).toBe(true);
     expect(wrapper.text()).toContain("L1 Network");
-    expect(wrapper.text()).toContain("Betanet");
+    expect(wrapper.text()).toContain("Mainnet");
     expect(wrapper.text()).toContain("Signet");
   });
 
@@ -445,24 +445,24 @@ describe("SettingsView.vue", () => {
     expect(active.attributes("aria-pressed")).toBe("true");
   });
 
-  it("defaults to betanet when the wallet persists betanet", async () => {
+  it("defaults to mainnet when the wallet persists mainnet", async () => {
     mockLoadWallet.mockReturnValue({
       version: 1,
-      network: "betanet",
+      network: "mainnet",
       mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
       createdAt: 0,
     });
     const wrapper = mount(SettingsView);
     await flushPromises();
 
-    const active = wrapper.find('[data-test="network-option"][data-test-id="betanet"]');
+    const active = wrapper.find('[data-test="network-option"][data-test-id="mainnet"]');
     expect(active.attributes("aria-pressed")).toBe("true");
   });
 
   it("persists a switch to signet via setWalletNetwork", async () => {
     mockLoadWallet.mockReturnValue({
       version: 1,
-      network: "betanet",
+      network: "mainnet",
       mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
       createdAt: 0,
     });
@@ -505,8 +505,8 @@ describe("SettingsView.vue", () => {
     const wrapper = mount(SettingsView);
     await flushPromises();
 
-    const betanet = wrapper.find('[data-test="network-option"][data-test-id="betanet"]');
-    await betanet.trigger("click");
+    const mainnet = wrapper.find('[data-test="network-option"][data-test-id="mainnet"]');
+    await mainnet.trigger("click");
 
     expect(wrapper.text()).toContain("No wallet found.");
   });

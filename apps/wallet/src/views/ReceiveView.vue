@@ -9,13 +9,14 @@ import type { WalletNetwork } from "../keystore";
 
 type ReceiveTab = "address" | "payment-code" | "history";
 
-// The two networks a user can receive to from this page. Betanet is the
-// live ECX practice network ("betanet" on drivechain.dev/config); Signet is
+// The two networks a user can receive to from this page. Mainnet is the
+// eCash production chain (real money — the wallet default; betanet is
+// retired, 2026-11-27); Signet is
 // the L2L signet. The choice IS persisted to the keystore via
 // setWalletNetwork, and a WALLET_NETWORK_EVENT is dispatched so the
 // Dashboard / Sidebar update live.
 const RECEIVE_NETWORKS: { id: WalletNetwork; label: string }[] = [
-  { id: "betanet", label: "Betanet" },
+  { id: "mainnet", label: "Mainnet" },
   { id: "signet", label: "Signet" },
 ];
 
@@ -28,7 +29,7 @@ const RECEIVE_NETWORKS: { id: WalletNetwork; label: string }[] = [
 // re-derives a fresh address without touching the keystore.
 const mnemonic = ref("");
 const hasWallet = ref(false);
-const selectedNetwork = ref<WalletNetwork>("betanet");
+const selectedNetwork = ref<WalletNetwork>("mainnet");
 const addressIndex = ref(0);
 const address = ref("");
 const copied = ref(false);
@@ -47,11 +48,12 @@ const networkLabel = computed(() => {
   return found ? found.label : selectedNetwork.value;
 });
 
-// BIP-44 coin type: 0 for mainnet + mainnet forks (betanet), 1 for test
-// networks. Mirrors the coinTypeFor logic in @sidecoin/shared/wallet/derivation.
-// Here selectedNetwork is signet (coin type 1) or betanet (coin type 0).
+// BIP-44 coin type: 0 for mainnet, 1 for test networks. Mirrors the
+// coinTypeFor logic in @sidecoin/shared/wallet/derivation. Here
+// selectedNetwork is signet (coin type 1) or mainnet (coin type 0 — REAL
+// MONEY addresses; betanet is retired, 2026-11-27).
 const coinType = computed(() =>
-  selectedNetwork.value === "betanet" ? 0 : 1,
+  selectedNetwork.value === "mainnet" ? 0 : 1,
 );
 
 const derivationPath = computed(

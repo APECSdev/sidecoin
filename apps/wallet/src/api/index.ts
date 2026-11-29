@@ -307,7 +307,7 @@ export async function getChainBalance(
 
 /**
  * Convenience: indexed L1 balance for an address on the wallet's current
- * network (signet or betanet). Reads from the public Esplora endpoint
+ * network (signet or mainnet). Reads from the public Esplora endpoint
  * (drivechain.dev/config) so balances work even while the sidecoin.app/v1
  * adapter is offline. `network` defaults to "signet" for back-compat with
  * callers that haven't been updated.
@@ -342,7 +342,7 @@ export async function getUtxos(
 
 /**
  * Convenience: spendable L1 UTXO set for an address on the wallet's current
- * network (signet or betanet). Reads from the public Esplora endpoint so
+ * network (signet or mainnet). Reads from the public Esplora endpoint so
  * Send/CoinNews can fund txs even while the sidecoin.app/v1 adapter is offline.
  * `network` defaults to "signet" for back-compat.
  */
@@ -356,7 +356,7 @@ export async function getL1Utxos(
 
 /**
  * Relay a fully-signed raw tx hex to the L1 node for the wallet's current
- * network (signet or betanet) via the public Esplora `POST /tx` endpoint
+ * network (signet or mainnet) via the public Esplora `POST /tx` endpoint
  * (drivechain.dev/config). This keeps Send/CoinNews working while the
  * sidecoin.app/v1 adapter is offline.
  *
@@ -364,7 +364,7 @@ export async function getL1Utxos(
  * returns the txid as plain text on success, or an RPC error body on
  * failure (mapped to a thrown Error). `network` defaults to "signet" for
  * back-compat; `chainId` is accepted but ignored — Esplora broadcasts to
- * whichever chain its instance serves (signet or betanet).
+ * whichever chain its instance serves (signet or mainnet).
  */
 export async function broadcastTransaction(
   chainId: string,
@@ -391,12 +391,12 @@ export async function broadcastTransaction(
 // BroadcastReceipt shapes the views already consume, so callers are unchanged.
 
 /** The two L1 networks a user can toggle between. Both are non-production. */
-export type L1Network = "signet" | "betanet";
+export type L1Network = "signet" | "mainnet";
 
 /** Public Esplora base URLs per L1 network (from drivechain.dev/config). */
 const ESPLORA_BASES: Record<L1Network, string> = {
   signet: "https://esplora.signet.drivechain.info",
-  betanet: "https://esplora.beta.ecash.ninja",
+  mainnet: "https://esplora.ecash.ninja",
 };
 
 /** Resolve the Esplora base URL for a network (throws on unknown). */
@@ -628,30 +628,36 @@ export async function getRawTransaction(
 // enforcer (drivechain.dev/config services.enforcer) over Connect JSON.
 
 /**
- * Public CUSF-enforcer Connect endpoints per L1 network (drivechain.dev/config).
+ * Public CUSF-enforcer Connect endpoints per L1 network (drivechain.dev/config
+ * services.enforcer). Mainnet entry live-verified 2026-11-28
+ * (seed.ecash.eu.com/enforcer, drivechain.dev/config ecash network).
  */
 const ENFORCER_BASES: Record<L1Network, string> = {
   signet: "https://enforcer.signet.drivechain.info",
-  betanet: "https://enforcer.beta.ecash.ninja",
+  mainnet: "https://seed.ecash.eu.com/enforcer",
 };
-
-/** Reverse a hex string's byte order (the enforcer serves internal-order txids). */
-function reverseHexPairs(hex: string): string {
-  const bytes = hex.match(/.{2}/g) ?? [];
-  return bytes.reverse().join("");
-}
 
 /**
  * Fetch the sidechain's current treasury UTXO (CTIP) via the enforcer's
  * GetCtip Connect JSON route.
  *
- * NOTE (verified against the live chain): the response txid hex is INTERNAL
- * byte order ("ReverseHex") — reversed to display order here (the enforcer's
- * hex is NOT what Esplora indexes; its reverse is). The `vout` field is a
- * proto3 scalar omitted when 0; every observed CTIP sits at vout 0. Call
- * this immediately before building a deposit: the builder's output 0 must
- * match the chain's CURRENT CTIP value at confirmation, so a stale CTIP
- * (another deposit landing in between) makes the transaction invalid.
+ * BYTE ORDER (live-verified 2026-11-28, both live enforcers): the response
+ * txid hex IS display order — served as-is, NO reversal (an earlier note
+ * claimed internal order; today's deployments refute it):
+ *   signet  f05f2378…553c resolves directly on esplora.signet.drivechain.info
+ *           (vout 0, 200,000,000 sats; the reversed hex 400s),
+ *   mainnet 781bbfcf…e087 resolves directly on esplora.ecash.ninja
+ *           (vout 1, 1,303,752,020 sats; the reversed hex 400s),
+ * and the mainnet Thunder index serves the same display-order txid. The
+ * `vout` field is a proto3 scalar omitted when 0. Call this immediately
+ * before building a deposit: the builder's output 0 must match the
+ * chain's CURRENT CTIP value at confirmation, so a stale CTIP (another
+ * deposit landing in between) makes the transaction invalid.
+ *
+ * ⚠️ BROWSER GAP: neither live enforcer sends CORS headers, so in the
+ * deployed wallet this fetch only succeeds where CORS does not apply
+ * (tests/node). A browser deployment needs the CTIP served from a
+ * CORS-open surface (proxy) — tracked separately.
  *
  * @throws Error with the enforcer's message on failure, or when the chain
  *         reports no CTIP yet (empty treasury).
@@ -690,8 +696,8 @@ export async function getCtip(network: L1Network, slot: number): Promise<Ctip> {
       ctip?: { txid?: { hex?: string }; vout?: number; value?: string };
     }
   )?.ctip;
-  const hexInternal = ctip?.txid?.hex;
-  if (typeof hexInternal !== "string" || !/^[0-9a-fA-F]{64}$/.test(hexInternal)) {
+  const hexDisplay = ctip?.txid?.hex;
+  if (typeof hexDisplay !== "string" || !/^[0-9a-fA-F]{64}$/.test(hexDisplay)) {
     throw new Error(
       "The enforcer reports no treasury UTXO for this sidechain (empty CTIP).",
     );
@@ -701,7 +707,7 @@ export async function getCtip(network: L1Network, slot: number): Promise<Ctip> {
     throw new Error("The enforcer returned a non-positive treasury value.");
   }
   return {
-    txid: reverseHexPairs(hexInternal),
+    txid: hexDisplay.toLowerCase(),
     vout: ctip?.vout ?? 0,
     valueSats,
   };

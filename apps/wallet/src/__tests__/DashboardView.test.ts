@@ -390,7 +390,7 @@ describe("DashboardView.vue", () => {
     expect(mockGetL1Balance).toHaveBeenCalledTimes(1);
     // The address queried is the real BIP-84 receive address derived from the
     // stored mnemonic — never a hardcoded string. The default network is
-    // betanet, which is a mainnet fork, so it uses the "bc" HRP.
+    // mainnet, which is a mainnet fork, so it uses the "bc" HRP.
     const queried = mockGetL1Balance.mock.calls[0][0];
     expect(queried.startsWith("bc1q")).toBe(true);
 

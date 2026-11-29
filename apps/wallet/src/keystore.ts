@@ -11,20 +11,23 @@ import { validateMnemonic, normalizeMnemonic } from "@sidecoin/shared";
 const STORAGE_KEY = "sidecoin.wallet.v1";
 
 /** The L1 networks a user can toggle between in Settings. Both are
- *  non-production: betanet = the ECX beta practice network (the default);
- *  signet = the live L2L signet. Betanet is a mainnet fork, from
+ *  mainnet (the eCash production chain — REAL MONEY — the default) and
+ *  signet (the live L2L signet, non-production). Betanet is RETIRED
+ *  (2026-11-27: its L1 infrastructure went dark); stored wallets carrying
+ *  the old value load as MAINNET via the unknown-network fallback —
+ *  identical coinType-0 addresses, so the same seed keeps its coins.
  *  drivechain.dev/config. */
-export type WalletNetwork = "signet" | "betanet";
+export type WalletNetwork = "signet" | "mainnet";
 
 /** Runtime allowlist for WalletNetwork. Persisted values are validated
  *  against this set; anything else falls back to DEFAULT_WALLET_NETWORK. */
 const WALLET_NETWORKS: readonly WalletNetwork[] = [
   "signet",
-  "betanet",
+  "mainnet",
 ];
 
 /** Network used when a stored wallet has no (or an unknown) network field. */
-const DEFAULT_WALLET_NETWORK: WalletNetwork = "betanet";
+const DEFAULT_WALLET_NETWORK: WalletNetwork = "mainnet";
 
 export interface StoredWallet {
   version: 1;
@@ -86,7 +89,7 @@ export function saveWallet(mnemonic: string): StoredWallet {
 }
 
 /**
- * Persist a new network choice (signet or betanet) onto the stored
+ * Persist a new network choice (signet or mainnet) onto the stored
  * wallet.
  * The mnemonic is preserved; only `network` changes. Emits the
  * WALLET_NETWORK_EVENT so live views (Dashboard, Sidebar, …) re-derive and
