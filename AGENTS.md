@@ -502,7 +502,7 @@ adb -s <serial> install -r app/build/outputs/apk/fdroid/release/app-fdroid-relea
     header showed 98 while the engine had already drained to 92. Regression-
     pinned by `AlphaMeter.test.tsx`'s fake-timer countdown test.
 
-## NEXT SESSION MISSION (handoff 2026-11-30, session end)
+## NEXT SESSION MISSION (handoff 2026-11-30, session end — owner: ANDROID on the Pixel 5 next)
 
 Flush (slot 46) is now SHIPPED ON ALL SURFACES: shared flush-v1 module +
 the s46_ wrapper, the mobile service + platform screen, the adapter
@@ -511,26 +511,35 @@ PlatformDetailView flush branch (receive + two-step M5 deposit + asset
 registry — the whole deposit flow IS browser-capable, CTIP from the
 CORS-open drivechain proxy), Basic-tier entitlements — plus a LIVE mainnet
 slot-46 M5 deposit receipt (tx `776c7ad4…`, 100k sats; confirm-on-chain
-pending at session end, see the handoff doc). The 2026-11-29 session's two
-missed explorer gates were also repaired (`e18dece`: derivation.ts
-Buffer-free after f6f64c5 pulled it into the browser type graph; explorer
-chain tests re-pinned to the real registry after dc33b18) — master CI is
-green again except the long-known desktop-client ubuntu job. The queue:
+was still pending at session end — when it lands, the slot-46 treasury on
+`curl -s https://sidecoin.app/v1/drivechain/sidechain/46` BECOMES that
+txid: the definitive receipt). The 2026-11-29 session's two missed
+explorer gates were also repaired (`e18dece`: derivation.ts Buffer-free
+after f6f64c5 pulled it into the browser type graph; explorer chain tests
+re-pinned to the real registry after dc33b18) — master CI is green again
+except the long-known desktop-client ubuntu job. The queue (owner order,
+2026-11-30):
 
-1. **BitNames integration** — owner-ordered INSTEAD of Elements+; the
+1. **THE ANDROID APP ON THE PIXEL 5 — the mobile APK release** (owner:
+   next session moves to the Android app on the Pixel 5). It carries the
+   real Coin News feed, the real SideShift swap, the real mainnet
+   dashboards, the registry update, Flush, the demo-mode removal. Build
+   `assembleFdroidRelease` + `assembleAppstoreDebug` for on-device work,
+   install on the Pixel 5, walk EVERY newly-reachable screen, then run
+   the FULL F-Droid checklist above (the LAUNCH_SIDECHAINS count changed
+   11→16 — listing counts MUST be re-checked, checklist item 5) + the
+   version-bump trio + the one-Builds-block rule + the release sequencing
+   (GitHub asset BEFORE the fdroiddata recipe push). Pixel 5 state: it
+   was ROOTED + 100%-wiped in 2026-11 (see the fdroid-tester skill
+   learnings) — no VPN/PCAPdroid assumptions; verify wlan0's subnet live.
+2. **BitNames integration** — owner-ordered INSTEAD of Elements+; the
    owner is reaching out to L2L about signet. STILL blocked on the signet
    CTIP: the signet enforcer answers GetCtip slot 2 with `{}` (no
    treasury; slot 9/Thunder answers live), no public RPC (:6002), no
-   public repo/API. FIRST ACTION: `ssh orch-1`, check
+   public repo/API. FIRST ACTION when unblocked: `ssh orch-1`, check
    `/root/watchtower/events.log` for `BITNAMES_SIGNET_UNBLOCKED`, then
    wire the Thunder-pattern flows (the s2_ wrapper is the same shared
    code; both apps already carry the BitNames tabs).
-2. **Mobile APK release** — carries the real Coin News feed, the real
-   SideShift swap, the real mainnet dashboards, the registry update,
-   Flush. Run the FULL F-Droid checklist (the LAUNCH_SIDECHAINS count
-   changed 11→16 — listing counts MUST be re-checked, checklist item 5) +
-   the version-bump trio + the one-Builds-block rule + the release
-   sequencing (asset BEFORE the fdroiddata recipe push).
 3. **Toolbox split tool completion** (owner: keep + complete) + the
    SendView/SendScreen coin-control sample-coin rows → REAL UTXOs (the
    remaining de-mock items).

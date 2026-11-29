@@ -79,23 +79,28 @@ passing in isolation/serial runs. Run suites SERIALLY (and mobile with
 `--maxWorkers=2` under load); never diagnose a "failure" seen only under
 parallel load. CI runners are isolated and unaffected.
 
-## The queue (updated order for the next session)
+## The queue (owner order, set 2026-11-30: ANDROID on the Pixel 5 next)
 
-1. **BitNames integration** — owner-ordered INSTEAD of Elements+; the owner
+1. **THE ANDROID APP ON THE PIXEL 5 — the mobile APK release** (owner:
+   the next session moves to the Android app on the Pixel 5). Carries the
+   real Coin News feed, the real SideShift swap, the real mainnet
+   dashboards, the registry update, Flush, the demo-mode removal. Build +
+   install on the Pixel 5, walk every newly-reachable screen, then the
+   FULL F-Droid checklist (LAUNCH_SIDECHAINS count changed 11→16 — listing
+   counts MUST be re-checked, checklist item 5) + the version-bump trio +
+   the one-Builds-block rule + release sequencing (asset BEFORE the
+   fdroiddata recipe push). Pixel 5 state: ROOTED + 100%-wiped 2026-11 —
+   no VPN/PCAPdroid assumptions; verify wlan0's subnet live.
+2. **BitNames integration** — owner-ordered INSTEAD of Elements+; the owner
    is reaching out to L2L about signet. STILL blocked on the signet CTIP:
    the signet enforcer answers slot 2 GetCtip with `{}` (no treasury; slot
    9/Thunder answers live), no public RPC (:6002), no public repo/API.
-   FIRST ACTION: `ssh orch-1` and check `/root/watchtower/events.log` for
-   `BITNAMES_SIGNET_UNBLOCKED` (the cron records it the moment slot 2 gains
-   a CTIP). Then wire the Thunder-pattern flows (the s2_ wrapper is the
-   same shared code; the wallet's PlatformDetailView + mobile's
-   PlatformDetailScreen already carry the BitNames tabs).
-2. **Mobile APK release** — carries the real Coin News feed, the real
-   SideShift swap, the real mainnet dashboards, the registry update, Flush.
-   Run the FULL F-Droid checklist (LAUNCH_SIDECHAINS count changed 11→16 —
-   listing counts MUST be re-checked, checklist item 5) + the version-bump
-   trio + the one-Builds-block rule + release sequencing (asset BEFORE the
-   fdroiddata recipe push).
+   FIRST ACTION when unblocked: `ssh orch-1` and check
+   `/root/watchtower/events.log` for `BITNAMES_SIGNET_UNBLOCKED` (the cron
+   records it the moment slot 2 gains a CTIP). Then wire the
+   Thunder-pattern flows (the s2_ wrapper is the same shared code; the
+   wallet's PlatformDetailView + mobile's PlatformDetailScreen already
+   carry the BitNames tabs).
 3. **Toolbox split tool completion** (owner: keep + complete) + the
    SendView/SendScreen coin-control sample rows → REAL UTXOs.
 4. RISCy → Basic entitlements when the owner proposes slot 3 (comment
