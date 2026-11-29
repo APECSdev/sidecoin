@@ -34,7 +34,9 @@ export interface EntitlementState {
   checkedAt: string | null;
 }
 
-export const BASIC_PLATFORM_IDS = ["thunder", "bitnames", "snowside"];
+// Owner order 2026-11-29: Thunder, Flush and BitNames are NOT PRO-gated.
+// RISCy moves here EVENTUALLY — the owner will propose it for slot 3.
+export const BASIC_PLATFORM_IDS = ["thunder", "bitnames", "snowside", "flush"];
 
 export const PRO_PLATFORM_IDS = [
   "zside",
@@ -65,6 +67,7 @@ export const BASIC_FEATURES = [
   "platform:thunder",
   "platform:bitnames",
   "platform:snowside",
+  "platform:flush",
 ];
 
 export const PRO_FEATURES = [
