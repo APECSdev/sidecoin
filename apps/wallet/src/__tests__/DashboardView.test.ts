@@ -347,7 +347,7 @@ describe("DashboardView.vue", () => {
   it("should render the live ECX market price", async () => {
     const wrapper = await mountDashboard();
 
-    expect(wrapper.text()).toContain("ECX (Projected) Market Price");
+    expect(wrapper.text()).toContain("ECX Market Price");
     expect(wrapper.text()).toContain("USD 30.00");
     expect(mockGetMarketPrice).toHaveBeenCalledWith("ecash");
     // Source is now eCash Farm (linked), not SupaQt.

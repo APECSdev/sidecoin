@@ -370,7 +370,7 @@ function platformHref(platformId: string): string {
 
         <div class="rounded-2xl border border-gray-800 bg-gray-900 p-6">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <p class="text-sm text-gray-400">ECX (Projected) Market Price</p>
+            <p class="text-sm text-gray-400">ECX Market Price</p>
             <a
               href="https://ecashfarm.com"
               target="_blank"

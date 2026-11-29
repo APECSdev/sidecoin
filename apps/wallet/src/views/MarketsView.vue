@@ -34,7 +34,7 @@ function formatAsOf(value: string): string {
 }
 
 function formatSource(value: string): string {
-  return value && value.toLowerCase() !== "hardcoded" ? value : "SupaQt";
+  return value && value.toLowerCase() !== "hardcoded" ? value : "eCash Farm";
 }
 
 onMounted(() => {
@@ -50,7 +50,7 @@ onMounted(() => {
       </p>
       <h2 class="mt-1 text-3xl font-black">Markets</h2>
       <p class="mt-2 max-w-3xl text-sm leading-6 text-gray-400">
-        ECX/eCash market data from SupaQt.
+        ECX/eCash market data from eCash Farm.
       </p>
     </div>
 
@@ -105,7 +105,7 @@ onMounted(() => {
           <p class="mt-2 font-mono text-sm font-semibold text-white">
             {{ formatAsOf(price.as_of) }}
           </p>
-          <p class="mt-1 text-sm text-gray-500">SupaQt</p>
+          <p class="mt-1 text-sm text-gray-500">eCash Farm</p>
         </div>
       </div>
 
