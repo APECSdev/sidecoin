@@ -3,8 +3,8 @@
 // Tests for the Dashboard screen — ported from
 // apps/wallet/src/__tests__/DashboardView.test.ts and adapted to the React
 // Native port. Covers loading/error states, platform activity fan-out,
-// aggregate inflow, Basic/PRO dashboard card treatment, the fork banner, Demo
-// Mode, the bigint formatSats helper, and the L1 wallet balance card.
+// aggregate inflow, Basic/PRO dashboard card treatment, the fork banner, the
+// bigint formatSats helper, and the L1 wallet balance card.
 
 import React from "react";
 import { act, render, screen, waitFor } from "@testing-library/react-native";
@@ -90,7 +90,6 @@ import {
   getMarketPrice,
 } from "../api";
 import { loadWallet } from "../keystore";
-import { DEMO_MODE_STORAGE_KEY } from "../demo";
 
 const mockGetSidechains = getSidechains as jest.Mock;
 const mockGetDeposits = getDeposits as jest.Mock;
@@ -501,24 +500,6 @@ describe("DashboardScreen", () => {
     expect(screen.getByText(/eCash Farm/)).toBeTruthy();
   });
 
-  it("should use Demo Mode display data when enabled", async () => {
-    await AsyncStorage.setItem(DEMO_MODE_STORAGE_KEY, "1");
-
-    render(<DashboardScreen />);
-
-    await waitFor(() => {
-      expect(screen.getAllByText("Demo Mode").length).toBeGreaterThan(0);
-    });
-    expect(mockGetSidechains).not.toHaveBeenCalled();
-    expect(mockGetDeposits).not.toHaveBeenCalled();
-    expect(mockGetL1Balance).not.toHaveBeenCalled();
-    expect(
-      screen.getByText("Sample financial hub activity is enabled"),
-    ).toBeTruthy();
-    expect(screen.getByText(/1\.32257244/)).toBeTruthy();
-    expect(screen.getByText(/28 events across 8 platforms/)).toBeTruthy();
-    expect(screen.getByText("RISCy")).toBeTruthy();
-  });
 
   // --- L1 wallet balance card ----------------------------------------------
 

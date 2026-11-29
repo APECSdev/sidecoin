@@ -39,9 +39,9 @@ jest.mock("../keystore", () => ({
 
 import { hasWallet } from "../keystore";
 
-// Demo Mode / theme persistence use AsyncStorage. The native module is absent
-// in Jest, so provide an in-memory store (the real ../demo + ../theme helpers
-// then stay under test).
+// Theme persistence uses AsyncStorage. The native module is absent in Jest,
+// so provide an in-memory store (the real ../theme helpers then stay under
+// test).
 jest.mock("@react-native-async-storage/async-storage", () => {
   const store = new Map<string, string>();
   return {

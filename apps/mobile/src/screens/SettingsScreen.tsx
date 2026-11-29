@@ -3,21 +3,18 @@
 // Ported from apps/wallet/src/views/SettingsView.vue.
 //
 // Ported 1:1. The L1 network selector (persisted to the keystore), the adapter
-// base URL form, the appearance/theme selector, the Demo Mode toggle with its
-// explainer modal, the Founder identity key (NIP-06), and the collapsed debug
-// info are all carried over. All five sections keep their exact copy and
-// behaviour.
+// base URL form, the appearance/theme selector, the Founder identity key
+// (NIP-06), and the collapsed debug info are all carried over. All sections
+// keep their exact copy and behaviour.
 //
 // Platform substitutions, no logic loss:
-//   • loadWallet / setWalletNetwork / getWalletTheme / setWalletTheme /
-//     isDemoModeEnabled / setDemoMode are ASYNC in the RN port (keychain +
-//     AsyncStorage), so onMount and the handlers await them.
+//   • loadWallet / setWalletNetwork / getWalletTheme / setWalletTheme are
+//     ASYNC in the RN port (keychain + AsyncStorage), so onMount and the
+//     handlers await them.
 //   • `navigator.clipboard.writeText` -> Clipboard.setString.
-//   • `window`-dispatched theme/demo/network events -> this screen writes
-//     through the shared helpers which emit to their in-memory listener sets.
+//   • `window`-dispatched theme/network events -> this screen writes through
+//     the shared helpers which emit to their in-memory listener sets.
 //   • `<details>` debug block -> a pressable disclosure (RN has no <details>).
-//   • The Demo Mode explainer modal is an RN Modal (the Vue one was a fixed
-//     overlay div).
 //   • The Vue `fixed inset-0 … backdrop-blur` overlay has no RN analogue; a
 //     transparent Modal with a dimmed backdrop container is the idiomatic
 //     equivalent.
@@ -48,7 +45,6 @@ import {
   setWalletNetwork,
   type WalletNetwork,
 } from "../keystore";
-import { isDemoModeEnabled, setDemoMode } from "../demo";
 import {
   getEntitlementKey,
   isProPlan,
@@ -95,9 +91,7 @@ export function SettingsScreen(): React.JSX.Element {
   const [electrumUrl, setElectrumUrl] = useState("tcp://127.0.0.1:50001");
   const [saved, setSaved] = useState(false);
   const [usingDefault, setUsingDefault] = useState(true);
-  const [demoMode, setDemoModeState] = useState(false);
   const [selectedTheme, setSelectedTheme] = useState<WalletTheme>("default");
-  const [showDemoModeExplainer, setShowDemoModeExplainer] = useState(false);
 
   const [selectedNetwork, setSelectedNetwork] = useState<WalletNetwork>("mainnet");
   const [networkSaved, setNetworkSaved] = useState(false);
@@ -230,7 +224,6 @@ export function SettingsScreen(): React.JSX.Element {
       }
       setUsingDefault(getApiBaseUrl() === "");
       setProKeyStored((await getEntitlementKey()) !== null);
-      setDemoModeState(await isDemoModeEnabled());
       if (cancelled) return;
       setSelectedTheme(await getWalletTheme());
       if (cancelled) return;
@@ -342,22 +335,9 @@ export function SettingsScreen(): React.JSX.Element {
     saveTimer.current = setTimeout(() => setSaved(false), 2000);
   }, [nodeUrl, electrumUrl]);
 
-  const handleDemoModeChange = useCallback((next: boolean) => {
-    setDemoModeState(next);
-    void setDemoMode(next);
-
-    if (next) {
-      setShowDemoModeExplainer(true);
-    }
-  }, []);
-
   const handleThemeChange = useCallback((theme: WalletTheme) => {
     setSelectedTheme(theme);
     void setWalletTheme(theme);
-  }, []);
-
-  const closeDemoModeExplainer = useCallback(() => {
-    setShowDemoModeExplainer(false);
   }, []);
 
   const handleNetworkChange = useCallback(
@@ -519,9 +499,9 @@ export function SettingsScreen(): React.JSX.Element {
       {/* Security — biometric unlock. Opt-in, reversible, and only offered
           when the device actually has an enrolled credential. */}
       <Card style={styles.section} testID="biometric-settings-card">
-        <View style={styles.demoRow}>
+        <View style={styles.rowBetween}>
           <View style={styles.growShrink}>
-            <View style={styles.demoTitleRow}>
+            <View style={styles.titleRow}>
               <Text style={styles.sectionTitle}>Biometric Unlock</Text>
               {biometricSaved ? <Badge label="Saved ✓" tone="active" /> : null}
             </View>
@@ -531,12 +511,12 @@ export function SettingsScreen(): React.JSX.Element {
                 : `Require your ${biometricLabel ?? "biometric"} to unlock the wallet. Your recovery phrase stays encrypted on this device; the passcode works as a fallback.`}
             </Muted>
             {biometricsEnabled ? (
-              <Text style={styles.demoActiveNote}>
+              <Text style={styles.activeNote}>
                 Your wallet is protected by biometric unlock.
               </Text>
             ) : null}
             {biometricBusy ? (
-              <Text style={styles.demoActiveNote}>Waiting for authentication…</Text>
+              <Text style={styles.activeNote}>Waiting for authentication…</Text>
             ) : null}
             {biometricError ? (
               <Text style={styles.errorText}>{biometricError}</Text>
@@ -554,58 +534,6 @@ export function SettingsScreen(): React.JSX.Element {
         </View>
       </Card>
 
-      {/* Demo Mode is display-only. It must never affect signing, sending,
-          swapping, splitting, settlement, or broadcast. */}
-      <Card
-        style={[styles.section, demoMode ? styles.demoCardActive : null]}
-        testID="demo-mode-settings-card"
-      >
-        <View style={styles.demoRow}>
-          <View style={styles.growShrink}>
-            <Text
-              style={[
-                styles.labelStrong,
-                demoMode ? styles.ecashStrong : null,
-              ]}
-            >
-              Experience
-            </Text>
-            <View style={styles.demoTitleRow}>
-              <Text style={styles.sectionTitle}>Demo Mode</Text>
-              {demoMode ? <Badge label="Active" tone="active" /> : null}
-            </View>
-            <Muted style={styles.hint}>
-              {IS_FDROID_BUILD
-                ? "Explore Sidecoin with sample balances and platform activity. Demo Mode changes display data only."
-                : "Explore Sidecoin with sample balances, platform activity, and PRO previews. Demo Mode changes display data only."}
-            </Muted>
-            {demoMode ? (
-              <Text style={styles.demoActiveNote}>
-                Sample balances and platform activity are enabled.
-              </Text>
-            ) : null}
-            {demoMode ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setShowDemoModeExplainer(true)}
-                style={styles.demoExplainerButton}
-              >
-                <Text style={styles.demoExplainerButtonText}>
-                  What changes in Demo Mode?
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
-
-          <Switch
-            accessibilityLabel="Demo Mode"
-            value={demoMode}
-            onValueChange={handleDemoModeChange}
-            trackColor={{ false: GRAY[700], true: ECASH[600] }}
-            thumbColor="#ffffff"
-          />
-        </View>
-      </Card>
 
       {/* ─── Founder Identity Key ────────────────────────────
           Appstore/dev builds only: the claim flow lives at sidecoin.app/pro
@@ -716,95 +644,6 @@ export function SettingsScreen(): React.JSX.Element {
       {/* Debug info hidden by default for a cleaner user-facing settings page. */}
       <DebugInfo usingDefault={usingDefault} />
 
-      {/* Demo Mode explainer. Display-only: this modal explains UI scope only.
-          It must never trigger signing, sending, swaps, splitting, settlement,
-          entitlement changes, hardware calls, or broadcast. */}
-      <Modal
-        visible={showDemoModeExplainer}
-        transparent
-        animationType="fade"
-        onRequestClose={closeDemoModeExplainer}
-        testID="demo-mode-explainer-modal"
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <View style={styles.growShrink}>
-                <Badge label="Demo Mode" tone="active" />
-                <Text style={styles.modalTitle}>Demo Mode is now active</Text>
-                <Body style={styles.modalIntro}>
-                  You can explore Sidecoin with sample balances, platform
-                  activity, and feature previews across the Drivechains Financial
-                  Hub.
-                </Body>
-              </View>
-              <Button
-                label="Close"
-                variant="secondary"
-                size="sm"
-                onPress={closeDemoModeExplainer}
-              />
-            </View>
-
-            <ScrollView style={styles.modalBody}>
-              <Card tone="inset" style={styles.modalSection}>
-                <Text style={styles.modalSectionTitle}>
-                  What Demo Mode changes
-                </Text>
-                {[
-                  "Dashboard balances and platform activity use sample data.",
-                  "Platform portfolio cards show screenshot-ready activity.",
-                  "Feature previews stay visible so you can explore the full hub.",
-                  "The sidebar and Dashboard clearly show Demo Mode is enabled.",
-                ].map((item) => (
-                  <View key={item} style={styles.checkRow}>
-                    <Text style={styles.checkGreen}>✓</Text>
-                    <Text style={styles.checkText}>{item}</Text>
-                  </View>
-                ))}
-              </Card>
-
-              <Card tone="inset" style={styles.modalSection}>
-                <Text style={styles.modalSectionTitleAmber}>
-                  What Demo Mode never changes
-                </Text>
-                {[
-                  "Your wallet keys, seed phrase, and identity key are unchanged.",
-                  "Send, receive, swap, split, signing, and broadcast logic are unchanged.",
-                  "Hardware wallet operations are not simulated or bypassed.",
-                  "Entitlements and wallet security rules stay intact.",
-                ].map((item) => (
-                  <View key={item} style={styles.checkRow}>
-                    <Text style={styles.checkAmber}>✓</Text>
-                    <Text style={styles.checkText}>{item}</Text>
-                  </View>
-                ))}
-              </Card>
-
-              <Muted style={styles.modalFootnote}>
-                Demo Mode is a display-only experience for exploring Sidecoin
-                before connecting live activity.
-              </Muted>
-
-              <View style={styles.modalActions}>
-                <Button
-                  label="Explore Dashboard"
-                  variant="pro"
-                  onPress={() => {
-                    closeDemoModeExplainer();
-                    navigation.navigate("main", { screen: "dashboard" });
-                  }}
-                />
-                <Button
-                  label="Keep browsing"
-                  variant="secondary"
-                  onPress={closeDemoModeExplainer}
-                />
-              </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
     </ScrollView>
   );
 }
@@ -963,47 +802,23 @@ const styles = StyleSheet.create({
     marginTop: 16,
     gap: 12,
   },
-  demoCardActive: {
-    borderColor: ECASH[700],
-    backgroundColor: GRAY[950],
-  },
-  demoRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 16,
-  },
-  demoTitleRow: {
+  titleRow: {
     marginTop: 8,
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
     gap: 8,
   },
-  ecashStrong: {
-    color: ECASH[400],
-  },
-  ecashText: {
-    color: ECASH[400],
-  },
-  demoActiveNote: {
+  activeNote: {
     marginTop: 12,
     fontSize: 12,
     fontWeight: "600",
     color: ECASH[400],
   },
-  demoExplainerButton: {
-    marginTop: 12,
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: ECASH[700],
-    borderRadius: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  ecashStrong: {
+    color: ECASH[400],
   },
-  demoExplainerButtonText: {
-    fontSize: 12,
-    fontWeight: "700",
+  ecashText: {
     color: ECASH[400],
   },
   identityRow: {

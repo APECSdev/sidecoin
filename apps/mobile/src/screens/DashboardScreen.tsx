@@ -4,18 +4,15 @@
 //
 // Ported 1:1. The live platform inflow fan-out (getSidechains +
 // getDeposits), the L1 wallet balance card (deriveReceiveAddress +
-// getL1Balance), the live ECX market price (eCash Farm), the Demo Mode
-// dashboard banner + sample data, the per-platform portfolio grid with the
-// Basic/PRO treatment, the fork countdown banner, and the Coin News preview
-// are all carried over with their exact copy.
+// getL1Balance), the live ECX market price (eCash Farm), the per-platform
+// portfolio grid with the Basic/PRO treatment, the fork countdown banner,
+// and the Coin News preview are all carried over with their exact copy.
 //
 // Platform substitutions, no logic loss:
 //   • loadWallet()/the API are always async in the RN port, so onMount awaits.
 //   • `window.addEventListener(WALLET_NETWORK_EVENT, ...)` -> the equivalent
 //     is a useFocusEffect that re-reads the wallet + re-fetches the L1 balance
 //     whenever the Dashboard tab regains focus (e.g. after a Settings toggle).
-//   • `window.addEventListener(DEMO_MODE_EVENT, ...)` -> subscribeDemoMode()
-//     from ../demo (the in-memory listener set that replaces the CustomEvent).
 //   • `<a href>` router links -> navigation.navigate to the matching route;
 //     the eCash Farm external link -> Linking.openURL.
 //   • The `<table>`-style Coin News preview is its own component
@@ -47,13 +44,6 @@ import {
 } from "../api";
 import { deriveReceiveAddress } from "@sidecoin/shared";
 import { loadWallet } from "../keystore";
-import {
-  DEMO_DASHBOARD_ROWS,
-  DEMO_L1_ADDRESS,
-  DEMO_L1_BALANCE_SATS,
-  isDemoModeEnabled,
-  subscribeDemoMode,
-} from "../demo";
 import {
   isProPlatform,
   useEntitlements,
@@ -105,7 +95,6 @@ export function DashboardScreen(): React.JSX.Element {
   const [totalDeposits, setTotalDeposits] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [demoMode, setDemoMode] = useState(false);
 
   // L1 wallet balance — independent of the platform inflow fan-out below.
   // Derived from the same BIP-84 receive address ReceiveView shows
@@ -132,51 +121,7 @@ export function DashboardScreen(): React.JSX.Element {
   const platformCountLabel = rows.length === 1 ? "platform" : "platforms";
   const eventCountLabel = totalDeposits === 1 ? "event" : "events";
 
-  const applyDemoDashboard = useCallback(() => {
-    const built: ChainRow[] = DEMO_DASHBOARD_ROWS.map((row) => ({
-      summary: {
-        slot: row.slot,
-        id: row.id,
-        displayName: row.displayName,
-        description: row.description,
-        status: row.status,
-      },
-      provisioned: row.provisioned,
-      depositCount: row.depositCount,
-      totalSats: row.totalSats,
-    }));
-
-    setRows(built);
-    setTotalSats(built.reduce((acc, row) => acc + row.totalSats, 0n));
-    setTotalDeposits(built.reduce((acc, row) => acc + row.depositCount, 0));
-    setLoading(false);
-    setError(null);
-  }, []);
-
-  const applyDemoL1Balance = useCallback(() => {
-    setL1Address(DEMO_L1_ADDRESS);
-    setL1Balance({
-      chainId: "signet",
-      address: DEMO_L1_ADDRESS,
-      source: "indexed",
-      totalSats: DEMO_L1_BALANCE_SATS,
-      seen: true,
-      updatedAtHeight: 210123,
-      note: "Demo Mode sample balance",
-    });
-    setL1Loading(false);
-    setL1Error(null);
-  }, []);
-
   const load = useCallback(async () => {
-    const enabled = await isDemoModeEnabled();
-    setDemoMode(enabled);
-
-    if (enabled) {
-      applyDemoDashboard();
-      return;
-    }
-
     setLoading(true);
     setError(null);
     try {
@@ -211,17 +156,9 @@ export function DashboardScreen(): React.JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [applyDemoDashboard]);
+  }, []);
 
   const loadL1Balance = useCallback(async () => {
-    const enabled = await isDemoModeEnabled();
-    setDemoMode(enabled);
-
-    if (enabled) {
-      applyDemoL1Balance();
-      return;
-    }
-
     setL1Loading(true);
     setL1Error(null);
 
@@ -258,7 +195,7 @@ export function DashboardScreen(): React.JSX.Element {
     } finally {
       setL1Loading(false);
     }
-  }, [applyDemoL1Balance]);
+  }, []);
 
   const loadMarketPrice = useCallback(async () => {
     setMarketLoading(true);
@@ -277,24 +214,14 @@ export function DashboardScreen(): React.JSX.Element {
     }
   }, []);
 
-  // Mount: kick off the platform + market fetches. Demo Mode changes are
-  // delivered by the shared subscribeDemoMode listener set (the replacement
-  // for the Vue `window` CustomEvent). The L1 balance is handled by the focus
-  // effect below, which fires on first mount too — so it matches the Vue
-  // onMounted fetch exactly once, and refetches when the tab regains focus
-  // (e.g. after a Settings network toggle) instead of a window event.
+  // Mount: kick off the platform + market fetches. The L1 balance is handled
+  // by the focus effect below, which fires on first mount too — so it matches
+  // the Vue onMounted fetch exactly once, and refetches when the tab regains
+  // focus (e.g. after a Settings network toggle) instead of a window event.
   React.useEffect(() => {
     void load();
     void loadMarketPrice();
-
-    const unsubscribeDemo = subscribeDemoMode((enabled) => {
-      setDemoMode(enabled);
-      void load();
-      void loadL1Balance();
-    });
-
-    return unsubscribeDemo;
-  }, [load, loadL1Balance, loadMarketPrice]);
+  }, [load, loadMarketPrice]);
 
   // React to a persisted network change from Settings, and to first landing:
   // re-derive the L1 address + re-fetch the balance for the current network.
@@ -354,30 +281,6 @@ export function DashboardScreen(): React.JSX.Element {
         <Title style={styles.title}>Dashboard</Title>
       </View>
 
-      {demoMode ? (
-        <Card tone="accent" style={styles.demoBanner} testID="demo-mode-dashboard-banner">
-          <View style={styles.demoBannerInner}>
-            <View style={styles.growShrink}>
-              <Badge label="Demo Mode" tone="active" />
-              <Text style={styles.demoBannerTitle}>
-                Sample financial hub activity is enabled
-              </Text>
-              <Text style={styles.demoBannerBody}>
-                You are viewing sample balances and platform activity across the
-                Drivechains Financial Hub.
-              </Text>
-            </View>
-
-            <Button
-              label="Manage demo"
-              variant="secondary"
-              onPress={openSettings}
-            />
-          </View>
-        </Card>
-      ) : null}
-
-      {/* Dashboard summary and Coin News preview */}
       <View style={styles.summaryGrid} testID="dashboard-summary-grid">
         <View style={styles.summaryValues} testID="dashboard-summary-values">
           {/* L1 wallet balance — always shown, independent of the platform
@@ -646,26 +549,8 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: "900",
   },
-  demoBanner: {
-    padding: 20,
-  },
-  demoBannerInner: {
-    gap: 16,
-  },
   growShrink: {
     flexShrink: 1,
-  },
-  demoBannerTitle: {
-    marginTop: 12,
-    fontSize: 20,
-    fontWeight: "900",
-    color: "#ffffff",
-  },
-  demoBannerBody: {
-    marginTop: 8,
-    fontSize: 13,
-    lineHeight: 22,
-    color: GRAY[300],
   },
   summaryGrid: {
     gap: 24,
