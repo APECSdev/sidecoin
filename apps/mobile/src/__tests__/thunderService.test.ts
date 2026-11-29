@@ -8,11 +8,19 @@
 // Borsh bytes, proving what the device would submit to the node.
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { mnemonicToSeed, thunder } from "@sidecoin/shared";
+import {
+  deriveSigningKey,
+  estimateDepositVsize,
+  mnemonicToSeed,
+  thunder,
+} from "@sidecoin/shared";
 
 import {
+  broadcastThunderDeposit,
+  buildThunderDeposit,
   sendThunder,
   syncThunderAccount,
+  thunderCtip,
   thunderDepositString,
   thunderReceiveAddress,
   type ThunderAccount,
@@ -21,6 +29,7 @@ import {
 const MNEMONIC = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 const ACCOUNT: ThunderAccount = { walletId: "test-wallet", l1Network: "mainnet" };
 const BASE = thunder.THUNDER_NETWORKS.mainnet.thunderEsploraBaseUrl;
+const CTIP_TXID = "781bbfcff7c83a06c5082481a74fdbe22695442bd6aeef4870f79decd993e087"; // live mainnet CTIP (display order)
 
 // Index fixtures — this wallet's index-0 address (v19 scheme, the
 // mainnet deployment's) holds two UTXOs. No public golden vector exists
@@ -40,6 +49,17 @@ const UTXO_ROWS = [
 ];
 
 const esplora = jest.requireMock("../api/thunderEsplora");
+const l1api = jest.requireMock("../api");
+
+// The L1 esplora layer (getL1Utxos/broadcastTransaction) is stubbed like
+// the index: the deposit pipeline's job is orchestration — the shared
+// builder behind it has its own suite.
+jest.mock("../api", () => ({
+  __esModule: true,
+  getL1Utxos: jest.fn(),
+  broadcastTransaction: jest.fn(),
+  L1_CHAIN_ID: "ecash",
+}));
 
 jest.mock("../api/thunderEsplora", () => ({
   __esModule: true,
@@ -73,7 +93,7 @@ function stubIndex() {
   (esplora.getThunderSidechainInfo as jest.Mock).mockResolvedValue({
     slot: 9, title: "Thunder", description: "", vote_count: 1009,
     proposal_height: 967989, activation_height: 968998,
-    treasury: { txid: "10355f72", vout: 0, value_sats: 101206685589 },
+    treasury: { txid: CTIP_TXID, vout: 1, value_sats: 1303752020 },
   });
 }
 
@@ -115,7 +135,7 @@ describe("thunder sync", () => {
     expect(state.utxos).toHaveLength(2);
     expect(state.tipHeight).toBe(2422);
     expect(state.indexEmpty).toBe(false);
-    expect(state.sidechain?.treasuryValueSats).toBe("101206685589");
+    expect(state.sidechain?.treasuryValueSats).toBe("1303752020");
     expect(state.sidechain?.activationHeight).toBe(968998);
   });
 
@@ -193,5 +213,123 @@ describe("thunder send (full pipeline)", () => {
       /insufficient/,
     );
     expect(esplora.broadcastThunderTransaction).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// M5 deposit (build → review → broadcast)
+// ---------------------------------------------------------------------------
+
+describe("thunder deposit (M5)", () => {
+  // The index-0 L1 key the service derives; the funding fixture must sit at
+  // its real address + scriptPubKey (the builder matches keys by script).
+  const L1_KEY = deriveSigningKey(MNEMONIC, "mainnet", 0);
+  // The read layer serves scriptPubKey as a HEX STRING; the key's own
+  // scriptPubKey is bytes — hex-encode it for the fixture (shared helper).
+  const L1_SPK_HEX = thunder.toHex(L1_KEY.scriptPubKey);
+  const L1_UTXO = {
+    chainId: "ecash",
+    address: L1_KEY.address,
+    txid: "a".repeat(64),
+    vout: 0,
+    valueSats: 200_000n,
+    scriptPubKey: L1_SPK_HEX,
+    confirmations: 3,
+    blockHeight: 985_000,
+    isCoinbase: false,
+  };
+
+  function stubL1(utxos: unknown[], truncated = false) {
+    (l1api.getL1Utxos as jest.Mock).mockResolvedValue({
+      chainId: "ecash",
+      address: L1_KEY.address,
+      utxos,
+      truncated,
+    });
+  }
+
+  it("reads the CTIP from the index in display order (no reversal)", async () => {
+    const ctip = await thunderCtip(BASE);
+    expect(ctip.txid).toBe(CTIP_TXID);
+    expect(ctip.vout).toBe(1);
+    expect(ctip.valueSats).toBe(1_303_752_020n);
+  });
+
+  it("builds and signs a deposit, then broadcasts on the explicit second step", async () => {
+    stubL1([L1_UTXO]);
+    (l1api.broadcastTransaction as jest.Mock).mockResolvedValue({
+      chainId: "ecash",
+      txid: "c".repeat(64),
+      accepted: true,
+      broadcastAt: 0,
+    });
+
+    const build = await buildThunderDeposit(MNEMONIC, ACCOUNT, 100_000n);
+    expect(build.network).toBe("mainnet");
+    expect(build.l2Address).toBe(ADDRESS_0);
+    expect(build.depositSats).toBe("100000");
+    // Treasury output = CTIP value + deposit.
+    expect(build.signed.treasuryOutputSatoshis).toBe(1_303_752_020n + 100_000n);
+    // Fee = ceil(vsize × 2) at the app's flat rate.
+    const expectedFee = BigInt(
+      Math.ceil(
+        estimateDepositVsize({
+          numUserInputs: 1,
+          l2Address: ADDRESS_0,
+          hasChange: true,
+        }) * 2,
+      ),
+    );
+    expect(build.signed.feeSatoshis).toBe(expectedFee);
+    expect(build.signed.hex.length).toBeGreaterThan(100);
+    expect(build.signed.txid).toMatch(/^[0-9a-f]{64}$/);
+    // Nothing relayed until the caller broadcasts.
+    expect(l1api.broadcastTransaction).not.toHaveBeenCalled();
+
+    const receipt = await broadcastThunderDeposit(build);
+    expect(receipt.txid).toBe("c".repeat(64));
+    expect(l1api.broadcastTransaction).toHaveBeenCalledWith(
+      "ecash",
+      build.signed.hex,
+      "mainnet",
+    );
+  });
+
+  it("skips unconfirmed and coinbase funding (maturity guard)", async () => {
+    const unconfirmed = { ...L1_UTXO, txid: "b".repeat(64), confirmations: 0 };
+    const coinbase = { ...L1_UTXO, txid: "d".repeat(64), isCoinbase: true };
+    stubL1([unconfirmed, coinbase]);
+
+    await expect(buildThunderDeposit(MNEMONIC, ACCOUNT, 50_000n)).rejects.toThrow(
+      /Not enough confirmed L1 balance/,
+    );
+    // The L1 read still happened once — the filter, not the fetch, refused.
+    expect(l1api.getL1Utxos).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a truncated L1 UTXO set", async () => {
+    stubL1([L1_UTXO], true);
+    await expect(buildThunderDeposit(MNEMONIC, ACCOUNT, 50_000n)).rejects.toThrow(
+      /truncated/,
+    );
+  });
+
+  it("refuses an empty treasury (no CTIP)", async () => {
+    (esplora.getThunderSidechainInfo as jest.Mock).mockResolvedValue({
+      slot: 9, title: "Thunder", description: "", vote_count: 1009,
+      proposal_height: 967989, activation_height: 968998,
+      treasury: null,
+    });
+    stubL1([L1_UTXO]);
+    await expect(buildThunderDeposit(MNEMONIC, ACCOUNT, 50_000n)).rejects.toThrow(
+      /no treasury UTXO/,
+    );
+  });
+
+  it("refuses a non-positive deposit before any network call", async () => {
+    await expect(buildThunderDeposit(MNEMONIC, ACCOUNT, 0n)).rejects.toThrow(
+      /must be positive/,
+    );
+    expect(esplora.getThunderSidechainInfo).not.toHaveBeenCalled();
   });
 });

@@ -17,7 +17,15 @@
 // further only while the trailing stretch keeps finding used addresses,
 // capped so a hostile backend cannot make us derive forever.
 
-import { mnemonicToSeed, thunder } from "@sidecoin/shared";
+import {
+  buildAndSignDepositTransaction,
+  estimateDepositVsize,
+  deriveSigningKey,
+  mnemonicToSeed,
+  thunder,
+  type Ctip,
+  type SignedDepositTransaction,
+} from "@sidecoin/shared";
 import type {
   ThunderKeySchemeId,
   ThunderNetworkId,
@@ -36,6 +44,8 @@ import {
   THUNDER_INDEX_EMPTY_STATUS,
   type ThunderEsploraTx,
 } from "../api/thunderEsplora";
+import { broadcastTransaction, getL1Utxos, L1_CHAIN_ID, type L1Network } from "../api";
+import { toSpendableUtxo } from "../send";
 import {
   loadAccountPublicKey,
   loadRevealedIndex,
@@ -337,6 +347,151 @@ function range(start: number, end: number): number[] {
   const out: number[] = [];
   for (let i = start; i < end; i++) out.push(i);
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Parent-chain deposit (M5)
+// ---------------------------------------------------------------------------
+
+/** The parent-chain fee rate every L1 action in this app uses (szats/vB). */
+export const THUNDER_DEPOSIT_FEE_RATE_SAT_PER_VB = 2n;
+
+/** A built-but-not-broadcast M5 deposit: the signed L1 transaction plus
+ * the facts the review step shows. Broadcasting is the caller's explicit
+ * second action (mirrors the web wallet's review-then-broadcast flow). */
+export interface ThunderDepositBuild {
+  network: L1Network;
+  /** Bare sidechain receive address carried in the OP_RETURN. */
+  l2Address: string;
+  /** Deposit amount, sats (added on top of the treasury value). */
+  depositSats: string;
+  /** The signed deposit tx — `.hex` is broadcast-ready. */
+  signed: SignedDepositTransaction;
+}
+
+/** Fetch the sidechain's CURRENT treasury UTXO (CTIP) from the index's
+ * drivechain route. Live-verified on mainnet 2026-11-28: the served txid
+ * is DISPLAY byte order (781bbfcf…e087 resolves on esplora.ecash.ninja,
+ * vout 1, 1,303,752,020 sats; the reversed hex 400s) — the same order the
+ * shared builder wants, so NO reversal happens here (unlike the enforcer
+ * Connect route the web wallet reads, which serves internal order). */
+export async function thunderCtip(baseUrl: string): Promise<Ctip> {
+  const info = await getThunderSidechainInfo(baseUrl);
+  const treasury = info.treasury;
+  if (!treasury || treasury.value_sats <= 0) {
+    throw new Error("The index reports no treasury UTXO for slot 9 (empty CTIP).");
+  }
+  return {
+    txid: treasury.txid,
+    vout: treasury.vout,
+    valueSats: BigInt(treasury.value_sats),
+  };
+}
+
+/** Build + sign an M5 deposit into Thunder (slot 9) WITHOUT broadcasting:
+ * fresh CTIP + index-0 L1 UTXOs + greedy largest-first funding with the fee
+ * re-estimated as inputs are added (the web wallet's orchestration, ported
+ * 1:1). Change returns to the same index-0 address. Broadcasting is the
+ * caller's second, explicit step — `broadcastThunderDeposit`. */
+export async function buildThunderDeposit(
+  mnemonic: string,
+  account: ThunderAccount,
+  depositSats: bigint,
+  feeRateSatPerVb: bigint = THUNDER_DEPOSIT_FEE_RATE_SAT_PER_VB,
+): Promise<ThunderDepositBuild> {
+  if (depositSats <= 0n) {
+    throw new Error(`Deposit amount must be positive, got ${depositSats}.`);
+  }
+  const network = deploymentFor(account.l1Network);
+  const baseUrl = thunder.THUNDER_NETWORKS[network].thunderEsploraBaseUrl;
+  // The deposit rides the parent chain, so the L1 index must know it.
+  // deploymentFor already rejected unavailable deployments (retired
+  // betanet, blocked signet); this narrows the type to the two L1 networks
+  // the esplora layer serves.
+  if (network !== "mainnet" && network !== "signet") {
+    throw new Error(
+      `Thunder deposits need an L1 index; none is wired for network "${network}".`,
+    );
+  }
+  const l1Network: L1Network = network;
+
+  // The bare sidechain address is the OP_RETURN payload; the wrapper form
+  // (s9_…) is only for display. No advance: the revealed index stays put.
+  const { address: l2Address } = await thunderReceiveAddress(mnemonic, account, false);
+
+  // CTIP read immediately before build: the deposit spends it, so a stale
+  // CTIP (another deposit landing in between) makes the tx invalid.
+  const ctip = await thunderCtip(baseUrl);
+
+  const key = deriveSigningKey(mnemonic, l1Network, 0);
+  const utxoSet = await getL1Utxos(key.address, {}, l1Network);
+  if (utxoSet.truncated) {
+    throw new Error(
+      "The L1 UTXO set was truncated upstream; refusing to build from an incomplete set. Please try again shortly.",
+    );
+  }
+  // Funding inputs must be confirmed and non-coinbase (maturity guard).
+  const spendable = utxoSet.utxos.filter(
+    (u) => u.confirmations >= 1 && !u.isCoinbase,
+  );
+
+  // Greedy largest-first selection; the fee is re-estimated as inputs are
+  // added so the final selection actually covers deposit + fee(count).
+  const vsizeFor = (n: number) =>
+    estimateDepositVsize({
+      numUserInputs: n,
+      l2Address,
+      hasChange: true,
+    });
+  const sorted = [...spendable].sort((a, b) =>
+    b.valueSats > a.valueSats ? 1 : b.valueSats < a.valueSats ? -1 : 0,
+  );
+  const chosen: typeof spendable = [];
+  let userTotal = 0n;
+  let fee = 0n;
+  for (const utxo of sorted) {
+    chosen.push(utxo);
+    userTotal += utxo.valueSats;
+    fee = BigInt(Math.ceil(vsizeFor(chosen.length) * Number(feeRateSatPerVb)));
+    if (userTotal >= depositSats + fee) break;
+  }
+  if (chosen.length === 0 || userTotal < depositSats + fee) {
+    throw new Error(
+      `Not enough confirmed L1 balance: ${userTotal} sats available, need ` +
+        `${depositSats + fee} sats (deposit + fee).`,
+    );
+  }
+
+  const signed = buildAndSignDepositTransaction({
+    network: l1Network,
+    sidechainSlot: thunder.THUNDER_SLOT,
+    ctip,
+    l2Address,
+    depositSatoshis: depositSats,
+    feeSatoshis: fee,
+    selectedUtxos: chosen.map(toSpendableUtxo),
+    changeScriptPubKey: key.scriptPubKey,
+    signingKeys: [key],
+  });
+  return {
+    network: l1Network,
+    l2Address,
+    depositSats: depositSats.toString(),
+    signed,
+  };
+}
+
+/** Relay an already-reviewed, already-signed deposit to the L1 node.
+ * Returns the parent-chain broadcast receipt. */
+export async function broadcastThunderDeposit(
+  build: ThunderDepositBuild,
+): Promise<{ txid: string }> {
+  const receipt = await broadcastTransaction(
+    L1_CHAIN_ID,
+    build.signed.hex,
+    build.network,
+  );
+  return { txid: receipt.txid };
 }
 
 // ---------------------------------------------------------------------------

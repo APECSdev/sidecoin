@@ -32,6 +32,9 @@ export interface ThunderAccountHook {
   error: string | null;
   syncing: boolean;
   refresh: () => Promise<void>;
+  /** Move to a fresh receive index and return it ("New address" in the
+ * UI). Persists the advanced index; the old address stays valid. */
+  advanceReceive: () => Promise<void>;
 }
 
 export function useThunderAccount(enabled: boolean): ThunderAccountHook {
@@ -69,9 +72,33 @@ export function useThunderAccount(enabled: boolean): ThunderAccountHook {
     }
   }, [enabled]);
 
+  const advanceReceive = useCallback(async () => {
+    if (!enabled) return;
+    try {
+      const wallet = await loadWallet({ authenticate: false });
+      if (!wallet) {
+        setError("No wallet on this device.");
+        return;
+      }
+      const r = await thunderReceiveAddress(
+        wallet.mnemonic,
+        { walletId: PRIMARY_WALLET_ID, l1Network: wallet.network },
+        true,
+      );
+      setReceive({
+        address: r.address,
+        index: r.index,
+        depositString: thunderDepositString(r.address),
+      });
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [enabled]);
+
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
-  return { state, receive, error, syncing, refresh };
+  return { state, receive, error, syncing, refresh, advanceReceive };
 }

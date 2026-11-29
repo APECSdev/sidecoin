@@ -94,6 +94,33 @@ jest.mock("../thunder/service", () => ({
     index: 0,
   })),
   thunderDepositString: (address: string) => `s9_${address}_abc123`,
+  // Interactive send + M5 deposit pipeline (presentation granularity —
+  // the service has its own suite covering the real crypto).
+  THUNDER_DEPOSIT_FEE_RATE_SAT_PER_VB: 2n,
+  sendThunder: jest.fn(async () => ({
+    txid: "d".repeat(64),
+    feeSats: "374",
+    amountSats: "100000",
+    changeSats: "0",
+  })),
+  buildThunderDeposit: jest.fn(async () => ({
+    network: "mainnet",
+    l2Address: THUNDER_ADDRESS_0,
+    depositSats: "100000",
+    signed: {
+      hex: "deadbeef",
+      txid: "e".repeat(64),
+      vsize: 187,
+      feeSatoshis: 374n,
+      changeSatoshis: 0n,
+      totalInputSatoshis: 101_303_752_394n,
+      treasuryOutputSatoshis: 1_303_752_020n + 100_000n,
+      createdChangeOutput: false,
+    },
+  })),
+  broadcastThunderDeposit: jest.fn(async () => ({
+    txid: "f".repeat(64),
+  })),
 }));
 
 // The BitMessages tab renders CoinNewsPreview, which fetches the feeds.
@@ -277,7 +304,9 @@ describe("PlatformDetailScreen", () => {
     const text = pressTab("thunder", "payments");
     expect(text).toContain("Thunder Payments");
     expect(text).toContain("Send Payment");
-    expect(text).toContain("Create Invoice");
+    expect(text).toContain("Send to a Thunder address");
+    expect(text).toContain("Flat fee · 2 szats/vB");
+    expect(text).toContain("Your Thunder address");
     expect(text).toContain("Route estimate");
     expect(text).toContain("No live Thunder payments are indexed yet.");
     expect(text).not.toContain("thunder-pay-7f4a");
@@ -370,5 +399,118 @@ describe("PlatformDetailScreen", () => {
   it("shows a not-found state for unknown platforms", () => {
     const text = mountPlatform("unknown");
     expect(text).toContain("Platform not found");
+  });
+
+  // ---------------------------------------------------------------------
+  // Interactive Thunder send + M5 deposit (service mocked; the flows assert
+  // wiring: inputs → service calls → result panels → account re-sync).
+  // ---------------------------------------------------------------------
+
+  const MNEMONIC =
+    "abandon abandon abandon abandon abandon abandon abandon abandon " +
+    "abandon abandon abandon about";
+  const service = jest.requireMock("../thunder/service");
+
+  it("relays a Thunder send and shows the result", async () => {
+    mockPlatformId = "thunder";
+    const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
+    fireEvent.press(getByTestId("platform-tab-payments"));
+    fireEvent.changeText(
+      getByTestId("thunder-send-address"),
+      "8twUkpctzwgbjqi5o14qWjrD9uk",
+    );
+    fireEvent.changeText(getByTestId("thunder-send-amount"), "0.001");
+    fireEvent.press(getByTestId("thunder-send-button"));
+    await act(async () => {});
+    await act(async () => {});
+
+    expect(service.sendThunder).toHaveBeenCalledWith(
+      MNEMONIC,
+      { walletId: "primary", l1Network: "mainnet" },
+      "8twUkpctzwgbjqi5o14qWjrD9uk",
+      100_000n,
+      2n,
+    );
+    const tree = toJSON();
+    const text = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(text).toContain("Payment relayed");
+    expect(text).toContain("d".repeat(64));
+  });
+
+  it("surfaces a relay failure without breaking the form", async () => {
+    (service.sendThunder as jest.Mock).mockRejectedValueOnce(
+      new Error("Thunder: no spendable UTXOs."),
+    );
+    mockPlatformId = "thunder";
+    const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
+    fireEvent.press(getByTestId("platform-tab-payments"));
+    fireEvent.changeText(
+      getByTestId("thunder-send-address"),
+      "8twUkpctzwgbjqi5o14qWjrD9uk",
+    );
+    fireEvent.changeText(getByTestId("thunder-send-amount"), "0.001");
+    fireEvent.press(getByTestId("thunder-send-button"));
+    await act(async () => {});
+    await act(async () => {});
+
+    const tree = toJSON();
+    const text = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(text).toContain("Thunder: no spendable UTXOs.");
+    // The form stays — a retry only needs the button again.
+    expect(text).toContain("Send payment");
+  });
+
+  it("reviews then broadcasts an M5 deposit (two explicit steps)", async () => {
+    mockPlatformId = "thunder";
+    const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
+    fireEvent.press(getByTestId("platform-tab-parent-chain"));
+    fireEvent.changeText(getByTestId("thunder-deposit-amount"), "0.001");
+    fireEvent.press(getByTestId("thunder-deposit-review"));
+    await act(async () => {});
+
+    expect(service.buildThunderDeposit).toHaveBeenCalledWith(
+      MNEMONIC,
+      { walletId: "primary", l1Network: "mainnet" },
+      100_000n,
+    );
+    // Nothing broadcast at review time.
+    expect(service.broadcastThunderDeposit).not.toHaveBeenCalled();
+
+    let tree = toJSON();
+    let text = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(text).toContain("Review deposit");
+    expect(text).toContain("Confirm & broadcast");
+
+    fireEvent.press(getByTestId("thunder-deposit-confirm"));
+    await act(async () => {});
+    await act(async () => {});
+
+    expect(service.broadcastThunderDeposit).toHaveBeenCalledTimes(1);
+    tree = toJSON();
+    text = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(text).toContain("Deposit broadcast");
+    expect(text).toContain("f".repeat(64));
+  });
+
+  it("advances the receive address on demand", async () => {
+    mockPlatformId = "thunder";
+    const { getByTestId, getByDisplayValue } = render(<PlatformDetailScreen />);
+    fireEvent.press(getByTestId("platform-tab-payments"));
+    await act(async () => {});
+
+    (service.thunderReceiveAddress as jest.Mock).mockResolvedValueOnce({
+      address: "NEWADDRXYZ",
+      index: 1,
+    });
+    fireEvent.press(getByTestId("thunder-new-address"));
+    await act(async () => {});
+
+    expect(service.thunderReceiveAddress).toHaveBeenLastCalledWith(
+      MNEMONIC,
+      { walletId: "primary", l1Network: "mainnet" },
+      true,
+    );
+    // TextInput values are props, not text nodes — assert via display value.
+    expect(getByDisplayValue("NEWADDRXYZ")).toBeTruthy();
   });
 });

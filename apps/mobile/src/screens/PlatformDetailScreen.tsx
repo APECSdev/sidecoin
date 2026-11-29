@@ -50,7 +50,19 @@ import { ProBadge } from "../components/pro/ProBadge";
 import { ProGate } from "../components/pro/ProGate";
 import { BitMessagesPreview } from "../components/bitnames/BitMessagesPreview";
 import { satsToBtc } from "../api";
-import { useThunderAccount } from "../thunder/useThunderAccount";
+import { PRIMARY_WALLET_ID, useThunderAccount } from "../thunder/useThunderAccount";
+import {
+  broadcastThunderDeposit,
+  buildThunderDeposit,
+  sendThunder,
+  THUNDER_DEPOSIT_FEE_RATE_SAT_PER_VB,
+  type ThunderDepositBuild,
+  type ThunderSendResult,
+} from "../thunder/service";
+import { parseCoinsToSats } from "../send";
+import { loadWallet } from "../keystore";
+import { spendAlpha } from "../alpha";
+import { recordTransaction } from "../history";
 import type { RootStackParamList } from "../navigation/types";
 import { ECASH, GRAY } from "../theme/colors";
 import { Alert, Screen } from "../components/ui";
@@ -178,6 +190,129 @@ export function PlatformDetailScreen(): React.JSX.Element {
       return () => endProSession();
     }, [meteredProScreen, platform]),
   );
+
+  // ---- Interactive Thunder actions (send + M5 deposit) ------------------
+  // The pipelines live in the service; this screen owns only form state.
+  // Both actions are REAL-VALUE moves on the live deployment (mainnet).
+  const [sendAddress, setSendAddress] = useState("");
+  const [sendAmount, setSendAmount] = useState("");
+  const [sendBusy, setSendBusy] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [sendResult, setSendResult] = useState<ThunderSendResult | null>(null);
+  const [depositAmount, setDepositAmount] = useState("");
+  const [depositBusy, setDepositBusy] = useState(false);
+  const [depositError, setDepositError] = useState<string | null>(null);
+  const [depositBuilt, setDepositBuilt] = useState<ThunderDepositBuild | null>(null);
+  const [depositReceipt, setDepositReceipt] = useState<string | null>(null);
+
+  /** Thunder -> Thunder send: validate, relay via the service, then
+   * re-sync the account so balance/history reflect the new tx. */
+  const submitThunderSend = useCallback(async (): Promise<void> => {
+    if (sendBusy) return;
+    setSendBusy(true);
+    setSendError(null);
+    setSendResult(null);
+    try {
+      const wallet = await loadWallet({ authenticate: false });
+      if (!wallet) throw new Error("No wallet on this device.");
+      const amountSats = parseCoinsToSats(sendAmount);
+      if (amountSats <= 0n) {
+        throw new Error("Enter an amount greater than zero.");
+      }
+      const result = await sendThunder(
+        wallet.mnemonic,
+        { walletId: PRIMARY_WALLET_ID, l1Network: wallet.network },
+        sendAddress.trim(),
+        amountSats,
+        THUNDER_DEPOSIT_FEE_RATE_SAT_PER_VB,
+      );
+      setSendResult(result);
+      // Alpha ledger (metered users only): a relayed payment is a platform
+      // workflow run. Bookkeeping must never mask a successful send.
+      try {
+        if (meteredProScreen) spendAlpha("platform:workflow-run");
+      } catch (e) {
+        console.error("[PlatformDetailScreen] Alpha ledger update failed:", e);
+      }
+      await thunderLive.refresh();
+    } catch (e) {
+      setSendError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSendBusy(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendAddress, sendAmount, sendBusy, meteredProScreen, thunderLive.refresh]);
+
+  /** M5 deposit, step 1: build + sign WITHOUT broadcasting, so the review
+   * panel can show exactly what will move before the explicit confirm. */
+  const reviewThunderDeposit = useCallback(async (): Promise<void> => {
+    if (depositBusy) return;
+    setDepositBusy(true);
+    setDepositError(null);
+    setDepositReceipt(null);
+    try {
+      const wallet = await loadWallet({ authenticate: false });
+      if (!wallet) throw new Error("No wallet on this device.");
+      const amountSats = parseCoinsToSats(depositAmount);
+      if (amountSats <= 0n) {
+        throw new Error("Enter a deposit amount greater than zero.");
+      }
+      const built = await buildThunderDeposit(
+        wallet.mnemonic,
+        { walletId: PRIMARY_WALLET_ID, l1Network: wallet.network },
+        amountSats,
+      );
+      setDepositBuilt(built);
+    } catch (e) {
+      setDepositBuilt(null);
+      setDepositError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDepositBusy(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [depositAmount, depositBusy]);
+
+  /** M5 deposit, step 2: the explicit broadcast of the reviewed tx. */
+  const confirmThunderDeposit = useCallback(async (): Promise<void> => {
+    if (depositBusy || !depositBuilt) return;
+    setDepositBusy(true);
+    setDepositError(null);
+    try {
+      const { txid } = await broadcastThunderDeposit(depositBuilt);
+      setDepositReceipt(txid);
+      setDepositBuilt(null);
+      // Record the L1 leg locally so the Receive-history panel keeps a
+      // durable record (the OP_RETURN carries the sidechain address; the
+      // wrapper string is the human-readable destination shown here).
+      try {
+        recordTransaction({
+          txid,
+          network: depositBuilt.network,
+          direction: "send",
+          amountSats: depositBuilt.depositSats,
+          address: `s9 Thunder deposit · ${depositBuilt.l2Address}`,
+          feeSats: depositBuilt.signed.feeSatoshis.toString(),
+          status: "pending",
+          blockHeight: null,
+        });
+      } catch (e) {
+        console.error("[PlatformDetailScreen] Failed to record history entry:", e);
+      }
+      // Alpha ledger (metered users only): same platform workflow cost as
+      // the send. Bookkeeping must never mask a successful broadcast.
+      try {
+        if (meteredProScreen) spendAlpha("platform:workflow-run");
+      } catch (e) {
+        console.error("[PlatformDetailScreen] Alpha ledger update failed:", e);
+      }
+      await thunderLive.refresh();
+    } catch (e) {
+      setDepositError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDepositBusy(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [depositBusy, depositBuilt, meteredProScreen, thunderLive.refresh]);
 
   const platformSlotLabel = useMemo(() => {
     return platform?.slot == null ? "Slot TBD" : `Slot ${platform.slot}`;
@@ -794,53 +929,116 @@ export function PlatformDetailScreen(): React.JSX.Element {
                     <View style={styles.formCard}>
                       <Text style={styles.eyebrow}>Send Payment</Text>
                       <Text style={styles.formTitle}>
-                        Review outgoing payment
+                        Send to a Thunder address
+                      </Text>
+                      {thunderLive.state ? (
+                        <Text style={styles.feeNote}>
+                          Available: {satsToBtc(BigInt(thunderLive.state.balanceSats))} ECX
+                        </Text>
+                      ) : null}
+
+                      <View style={styles.field}>
+                        <Text style={styles.eyebrow}>Recipient</Text>
+                        <TextInput
+                          testID="thunder-send-address"
+                          value={sendAddress}
+                          onChangeText={setSendAddress}
+                          placeholder="Thunder address of the recipient"
+                          placeholderTextColor={GRAY[600]}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          style={styles.liveInput}
+                        />
+                      </View>
+                      <View style={styles.field}>
+                        <Text style={styles.eyebrow}>Amount (ECX)</Text>
+                        <TextInput
+                          testID="thunder-send-amount"
+                          value={sendAmount}
+                          onChangeText={setSendAmount}
+                          placeholder="0.00000000"
+                          placeholderTextColor={GRAY[600]}
+                          keyboardType="decimal-pad"
+                          style={styles.liveInput}
+                        />
+                      </View>
+                      <Text style={styles.feeNote}>
+                        Flat fee · 2 szats/vB · paid in Thunder sats
                       </Text>
 
-                      <DisabledField
-                        label="Recipient or invoice"
-                        placeholder="invoice, contact, or Thunder address"
-                      />
-                      <DisabledField
-                        label="Amount"
-                        placeholder="0.00000000"
-                      />
-                      <DisabledField
-                        label="Memo"
-                        placeholder="Coffee, invoice #1024, or payment note"
-                      />
-
-                      <View style={styles.disabledButton}>
-                        <Text style={styles.disabledButtonText}>
-                          Review payment
+                      <Pressable
+                        accessibilityRole="button"
+                        testID="thunder-send-button"
+                        disabled={sendBusy}
+                        onPress={() => void submitThunderSend()}
+                        style={styles.solidButton}
+                      >
+                        <Text style={styles.solidButtonText}>
+                          {sendBusy ? "Relaying…" : "Send payment"}
                         </Text>
-                      </View>
+                      </Pressable>
+
+                      {sendError ? (
+                        <Alert tone="error" testID="thunder-send-error">
+                          {sendError}
+                        </Alert>
+                      ) : null}
+                      {sendResult ? (
+                        <View style={styles.resultBox} testID="thunder-send-result">
+                          <Text style={styles.resultTitle}>
+                            Payment relayed
+                          </Text>
+                          <Text style={styles.resultText}>
+                            Sent {satsToBtc(BigInt(sendResult.amountSats))} ECX ·
+                            fee {satsToBtc(BigInt(sendResult.feeSats))} ECX
+                          </Text>
+                          <Text style={styles.resultMono}>{sendResult.txid}</Text>
+                        </View>
+                      ) : null}
                     </View>
 
                     <View style={styles.formCard}>
-                      <Text style={styles.eyebrow}>Create Invoice</Text>
+                      <Text style={styles.eyebrow}>Receive</Text>
                       <Text style={styles.formTitle}>
-                        Request a payment
+                        Your Thunder address
                       </Text>
 
-                      <DisabledField
-                        label="Invoice amount"
-                        placeholder="0.00000000"
-                      />
-                      <DisabledField
-                        label="Label"
-                        placeholder="Payment request label"
-                      />
-                      <DisabledField
-                        label="Expiry"
-                        placeholder="30 minutes"
-                      />
-
-                      <View style={styles.disabledButton}>
-                        <Text style={styles.disabledButtonText}>
-                          Create invoice
+                      {thunderLive.receive ? (
+                        <>
+                          <DisabledField
+                            label="Address"
+                            placeholder="—"
+                            value={thunderLive.receive.address}
+                            mono
+                          />
+                          <DisabledField
+                            label="Deposit wrapper (M5)"
+                            placeholder="—"
+                            value={thunderLive.receive.depositString}
+                            mono
+                          />
+                          <Text style={styles.feeNote}>
+                            Address index {thunderLive.receive.index} — earlier
+                            addresses stay valid and watchable.
+                          </Text>
+                          <Pressable
+                            accessibilityRole="button"
+                            testID="thunder-new-address"
+                            onPress={() => void thunderLive.advanceReceive()}
+                            style={styles.outlineButton}
+                          >
+                            <Text style={styles.outlineButtonText}>
+                              New address
+                            </Text>
+                          </Pressable>
+                        </>
+                      ) : (
+                        <Text style={styles.soonNote}>
+                          {thunderLive.error
+                            ? thunderLive.error
+                            : "Deriving the receive address…"}
                         </Text>
-                      </View>
+                      )}
                     </View>
                   </View>
 
@@ -901,9 +1099,9 @@ export function PlatformDetailScreen(): React.JSX.Element {
                       Review before sending
                     </Text>
                     <View style={styles.bulletList}>
-                      <SafetyBullet text="Payment submission stays disabled until live route data is connected." />
-                      <SafetyBullet text="No Thunder payment is broadcast from this screen." />
-                      <SafetyBullet text="Live settlement will require explicit review." />
+                      <SafetyBullet text="Sends relay to the live Thunder node — verify the recipient address first." />
+                      <SafetyBullet text="Signing happens on this device; the seed never leaves it." />
+                      <SafetyBullet text="A relayed Thunder payment is immediate — there is no recall." />
                     </View>
                   </View>
                 </View>
@@ -1106,8 +1304,9 @@ export function PlatformDetailScreen(): React.JSX.Element {
 
                   {/* Thunder: the live deposit wrapper (s9_…) and the bare
                       sidechain address it wraps, derived on-device from the
-                      wallet seed. The M5 builder ships next; the address is
-                      what a manual deposit needs today. */}
+                      wallet seed. The M5 flow builds + signs on-device and
+                      broadcasts after an explicit review; other platforms
+                      keep the honest not-wired placeholders. */}
                   <DisabledField
                     label="Platform deposit address"
                     placeholder="Live deposit address not indexed"
@@ -1126,24 +1325,119 @@ export function PlatformDetailScreen(): React.JSX.Element {
                       mono
                     />
                   ) : null}
-                  <DisabledField
-                    label="Deposit amount"
-                    placeholder="0.00000000"
-                  />
+                  {platform.id === "thunder" ? (
+                    <>
+                      <View style={styles.field}>
+                        <Text style={styles.eyebrow}>Deposit amount (ECX)</Text>
+                        <TextInput
+                          testID="thunder-deposit-amount"
+                          value={depositAmount}
+                          onChangeText={setDepositAmount}
+                          placeholder="0.00000000"
+                          placeholderTextColor={GRAY[600]}
+                          keyboardType="decimal-pad"
+                          style={styles.liveInput}
+                        />
+                      </View>
+                      <Text style={styles.feeNote}>
+                        Spends the slot-9 treasury on L1 · flat 2 szats/vB ·
+                        credits {thunderLive.receive?.address ?? "your address"} after confirmation
+                      </Text>
 
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled
-                    style={[styles.solidButton, styles.soonButton]}
-                  >
-                    <Text style={styles.solidButtonText}>
-                      Review deposit
-                    </Text>
-                  </Pressable>
-                  <Text style={styles.soonNote}>
-                    Deposit flow is under development — live deposit addresses
-                    are not indexed yet.
-                  </Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        testID="thunder-deposit-review"
+                        disabled={depositBusy}
+                        onPress={() => void reviewThunderDeposit()}
+                        style={styles.solidButton}
+                      >
+                        <Text style={styles.solidButtonText}>
+                          {depositBusy ? "Building…" : "Review deposit"}
+                        </Text>
+                      </Pressable>
+
+                      {depositError ? (
+                        <Alert tone="error" testID="thunder-deposit-error">
+                          {depositError}
+                        </Alert>
+                      ) : null}
+
+                      {depositBuilt ? (
+                        <View style={styles.reviewBox} testID="thunder-deposit-review-panel">
+                          <Text style={styles.resultTitle}>Review deposit</Text>
+                          <Text style={styles.resultText}>
+                            Deposit {satsToBtc(BigInt(depositBuilt.depositSats))} ECX
+                            into Thunder (slot 9), carried to{" "}
+                            {depositBuilt.l2Address}.
+                          </Text>
+                          <Text style={styles.resultText}>
+                            L1 fee {satsToBtc(depositBuilt.signed.feeSatoshis)} ECX ·{" "}
+                            {depositBuilt.signed.vsize} vB · treasury output{" "}
+                            {satsToBtc(depositBuilt.signed.treasuryOutputSatoshis)} ECX
+                          </Text>
+                          <Text style={styles.feeNote}>
+                            The signed L1 transaction spends the CURRENT
+                            slot-9 treasury; a concurrent deposit can void
+                            it — if the broadcast fails, review again.
+                          </Text>
+                          <Pressable
+                            accessibilityRole="button"
+                            testID="thunder-deposit-confirm"
+                            disabled={depositBusy}
+                            onPress={() => void confirmThunderDeposit()}
+                            style={styles.solidButton}
+                          >
+                            <Text style={styles.solidButtonText}>
+                              {depositBusy ? "Broadcasting…" : "Confirm & broadcast"}
+                            </Text>
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={depositBusy}
+                            onPress={() => setDepositBuilt(null)}
+                            style={styles.outlineButton}
+                          >
+                            <Text style={styles.outlineButtonText}>Cancel</Text>
+                          </Pressable>
+                        </View>
+                      ) : null}
+
+                      {depositReceipt ? (
+                        <View style={styles.resultBox} testID="thunder-deposit-receipt">
+                          <Text style={styles.resultTitle}>
+                            Deposit broadcast
+                          </Text>
+                          <Text style={styles.resultMono}>{depositReceipt}</Text>
+                          <Text style={styles.feeNote}>
+                            Confirms on L1; the sidechain credits the address
+                            once the deposit is claimed into a Thunder
+                            block.
+                          </Text>
+                        </View>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <DisabledField
+                        label="Deposit amount"
+                        placeholder="0.00000000"
+                      />
+
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled
+                        style={[styles.solidButton, styles.soonButton]}
+                      >
+                        <Text style={styles.solidButtonText}>
+                          Review deposit
+                        </Text>
+                      </Pressable>
+                      <Text style={styles.soonNote}>
+                        Deposit flow is under development — live deposit
+                        addresses are not indexed yet.
+                      </Text>
+                    </>
+                  )}
                 </View>
 
                 <View style={styles.formCard}>
@@ -1847,6 +2141,56 @@ const styles = StyleSheet.create({
   disabledInputMono: {
     fontFamily: "monospace",
     fontSize: 12,
+  },
+  liveInput: {
+    marginTop: 8,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: GRAY[700],
+    backgroundColor: GRAY[950],
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: "#ffffff",
+  },
+  feeNote: {
+    marginTop: 8,
+    fontSize: 12,
+    lineHeight: 18,
+    color: GRAY[500],
+  },
+  resultBox: {
+    marginTop: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: ECASH[400],
+    backgroundColor: GRAY[950],
+    padding: 12,
+    gap: 4,
+  },
+  resultTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: ECASH[400],
+  },
+  resultText: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: GRAY[300],
+  },
+  resultMono: {
+    fontFamily: "monospace",
+    fontSize: 11,
+    color: GRAY[400],
+  },
+  reviewBox: {
+    marginTop: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: GRAY[700],
+    backgroundColor: GRAY[900],
+    padding: 12,
+    gap: 4,
   },
   searchInput: {
     backgroundColor: GRAY[950],
