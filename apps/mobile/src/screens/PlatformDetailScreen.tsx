@@ -62,10 +62,14 @@ import {
 import {
   broadcastFlushDeposit,
   buildFlushDeposit,
+  fetchFlushAssets,
+  fetchFlushStatus,
   flushDepositString,
   flushReceiveAddress,
   FLUSH_NETWORK_STATUS_NOTE,
+  type FlushAsset,
   type FlushDepositBuild,
+  type FlushStatus,
 } from "../flush/service";
 import { parseCoinsToSats } from "../send";
 import { loadWallet } from "../keystore";
@@ -225,6 +229,8 @@ export function PlatformDetailScreen(): React.JSX.Element {
   } | null>(null);
   const [flushReceiveError, setFlushReceiveError] = useState<string | null>(null);
   const [flushTreasury, setFlushTreasury] = useState<string | null>(null);
+  const [flushStatus, setFlushStatus] = useState<FlushStatus | null>(null);
+  const [flushAssets, setFlushAssets] = useState<FlushAsset[] | null>(null);
   const [flushDepositAmount, setFlushDepositAmount] = useState("");
   const [flushDepositBusy, setFlushDepositBusy] = useState(false);
   const [flushDepositError, setFlushDepositError] = useState<string | null>(null);
@@ -408,6 +414,25 @@ export function PlatformDetailScreen(): React.JSX.Element {
       } catch (e) {
         console.error("[PlatformDetailScreen] Flush escrow read failed:", e);
         if (!cancelled) setFlushTreasury(null);
+      }
+    })();
+    // Live chain data from flush.markets's public API (the chain runs
+    // FastBlocks — height, escrow, and the full asset registry are live).
+    void (async () => {
+      try {
+        const [status, assets] = await Promise.all([
+          fetchFlushStatus(),
+          fetchFlushAssets(),
+        ]);
+        if (cancelled) return;
+        setFlushStatus(status);
+        setFlushAssets(assets);
+      } catch (e) {
+        console.error("[PlatformDetailScreen] Flush chain data failed:", e);
+        if (!cancelled) {
+          setFlushStatus(null);
+          setFlushAssets(null);
+        }
       }
     })();
     return () => {
@@ -624,32 +649,39 @@ export function PlatformDetailScreen(): React.JSX.Element {
     }
 
     if (id === "flush") {
-      // Live escrow from the mainnet drivechain index (the real slot-46
-      // treasury on eCash); the sidechain's own balances are NOT readable
-      // while it bootstraps (merged-mined, no public nodes) — honest
-      // dashes, never mock data.
+      // LIVE chain data from flush.markets's public API (FastBlocks, the
+      // asset registry) + the slot-46 escrow. Per-address Flush balances
+      // are NOT readable yet (no account reads without a signed Connect
+      // session; mainnet wallet signing is not available to anyone yet) —
+      // honest dashes, never mock data.
       return [
         {
+          label: "Chain",
+          value: flushStatus ? String(flushStatus.flushHeight) : "—",
+          caption: flushStatus
+            ? `FastBlocks · every ${flushStatus.blockTarget}s`
+            : "Live chain data unavailable",
+        },
+        {
           label: "Escrow (slot 46)",
-          value: flushTreasury ?? "—",
-          caption: flushTreasury
+          value: flushStatus
+            ? String(flushStatus.escrowEcx)
+            : flushTreasury ?? "—",
+          caption: flushStatus || flushTreasury
             ? "Live treasury on eCash"
             : "Live escrow data unavailable",
         },
         {
+          label: "Assets",
+          value: flushAssets ? String(flushAssets.length) : "—",
+          caption: flushAssets
+            ? "Live registry — on curve, pools, launches"
+            : "Live asset data unavailable",
+        },
+        {
           label: "Platform Balance",
           value: "—",
-          caption: "Sidechain bootstrapping — no public nodes yet",
-        },
-        {
-          label: "Payments",
-          value: "—",
-          caption: "Live payment data not indexed yet",
-        },
-        {
-          label: "Liquidity",
-          value: "—",
-          caption: "Live liquidity data not indexed yet",
+          caption: "Wallet balances need Flush signing (not out yet)",
         },
       ];
     }
@@ -1960,6 +1992,65 @@ export function PlatformDetailScreen(): React.JSX.Element {
                 onSelectContact={setSelectedBitNamesContact}
               />
             ) : null}
+
+            {platform.id === "flush" &&
+            selectedTab?.kind === "workflow" ? (
+              <View style={styles.sectionColumn}>
+                <View>
+                  <Text style={styles.sectionHeading}>
+                    Assets of the chain
+                  </Text>
+                  <Text style={styles.sectionBody}>
+                    Every asset of the Flush chain, whatever its market —
+                    none yet, a bonding curve, or pools. Live from the
+                    chain's public registry; open a market on
+                    flush.markets to trade.
+                  </Text>
+
+                  {flushAssets === null ? (
+                    <Text style={styles.soonNote}>
+                      Live asset data unavailable right now.
+                    </Text>
+                  ) : flushAssets.length === 0 ? (
+                    <Text style={styles.soonNote}>
+                      No assets registered on the chain yet.
+                    </Text>
+                  ) : (
+                    <View style={styles.formCard} testID="flush-assets-list">
+                      {flushAssets.map((asset) => (
+                        <View key={asset.id} style={styles.tableRow}>
+                          <View style={styles.tableCellGrow}>
+                            <Text style={styles.tableHeader}>
+                              {asset.ticker} — {asset.displayName}
+                            </Text>
+                            <Text style={styles.tableCell}>
+                              {asset.market.status} · {asset.holders}{" "}
+                              {asset.holders === 1 ? "holder" : "holders"} ·{" "}
+                              {asset.market.priceEcx != null
+                                ? `${asset.market.priceEcx} ECX`
+                                : "no market price"}
+                            </Text>
+                            <Text style={styles.tableCell}>
+                              supply {asset.supply.toLocaleString("en-US")} ·{" "}
+                              {asset.fixedSupply ? "fixed" : "mutable"} supply
+                            </Text>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                  {flushStatus ? (
+                    <Text style={styles.soonNote}>
+                      Chain height {flushStatus.flushHeight} · eCash{" "}
+                      {flushStatus.ecashHeight} · indexer lag{" "}
+                      {flushStatus.indexerLag}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
+
 
             {selectedTab &&
             selectedTab?.kind !== "overview" &&

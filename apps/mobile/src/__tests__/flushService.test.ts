@@ -23,6 +23,11 @@ import {
   getL1Utxos,
 } from "../api";
 import {
+  fetchFlushStatus,
+  fetchFlushAssets,
+  type FlushAsset,
+} from "../flush/service";
+import {
   flushReceiveAddress,
   flushDepositString,
   flushCtip,
@@ -223,5 +228,107 @@ describe("flush-v1 shared parity (service ↔ module)", () => {
     const fromService = await flushReceiveAddress(TEST_MNEMONIC, "mainnet", false);
     const fromShared = deriveFlushReceiveAddress(TEST_MNEMONIC, "mainnet", 0);
     expect(fromService.address).toBe(fromShared);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// flush.markets public API v1 (read-only chain data)
+// ---------------------------------------------------------------------------
+
+describe("flush.markets read API", () => {
+  const REAL_STATUS = {
+    network: "ecash",
+    flush: { height: 164613, time: 1795986681, hash: "f".repeat(64), block_target: 15 },
+    ecash: { height: 986011, time: 0, hash: "0".repeat(64) },
+    slot: 46,
+    slot_active: true,
+    escrow_ecx: 11.160095,
+    launches_today: 0,
+    indexer_lag: 0,
+    updated: 1795986681,
+    market_index: true,
+  };
+
+  const REAL_ASSETS = {
+    items: [
+      {
+        id: "b179c28a791f08111b41f6e513655ddaca0e7f32a2382de17cbfd3d83e78571c",
+        ticker: "ECXI",
+        display_name: "ECXI",
+        info: "ECXI is the first inscription token on Flush (ECX)",
+        decimals: 6,
+        supply: 21000000,
+        supply_units: "21000000000000",
+        holders: 1,
+        fixed_supply: true,
+        registered_height: 100717,
+        registration_txid: "e".repeat(64),
+        launched: true,
+        market: {
+          status: "curve",
+          kinds: ["curve"],
+          progress: 0.0009885,
+          pools: 0,
+          books: 0,
+          auctions: 0,
+          price_ecx: 2.124778642389384e-06,
+          volume_24h_ecx: 0,
+        },
+        controller: null,
+        seq: 4,
+      },
+    ],
+    next_cursor: null,
+    total: 1,
+  };
+
+  afterEach(() => {
+    (globalThis.fetch as unknown as jest.Mock)?.mockRestore?.();
+  });
+
+  it("maps /api/v1/status to the typed shape", async () => {
+    const fetchMock = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(JSON.stringify(REAL_STATUS), { status: 200 }),
+      );
+    const status = await fetchFlushStatus();
+    expect(status.flushHeight).toBe(164613);
+    expect(status.ecashHeight).toBe(986011);
+    expect(status.escrowEcx).toBe(11.160095);
+    expect(status.indexerLag).toBe(0);
+    expect(status.blockTarget).toBe(15);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://flush.markets/api/v1/status",
+      { headers: { accept: "application/json" } },
+    );
+  });
+
+  it("maps /api/v1/assets items to the typed shape", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(REAL_ASSETS), { status: 200 }),
+    );
+    const assets: FlushAsset[] = await fetchFlushAssets();
+    expect(assets).toHaveLength(1);
+    expect(assets[0].ticker).toBe("ECXI");
+    expect(assets[0].supply).toBe(21000000);
+    expect(assets[0].holders).toBe(1);
+    expect(assets[0].fixedSupply).toBe(true);
+    expect(assets[0].market.status).toBe("curve");
+    expect(assets[0].market.priceEcx).toBeCloseTo(2.124778642389384e-06, 12);
+  });
+
+  it("refuses a status response with no chain height", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ network: "ecash" }), { status: 200 }),
+    );
+    await expect(fetchFlushStatus()).rejects.toThrow(/no chain height/);
+  });
+
+  it("refuses an HTTP error from the API", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("{}", { status: 503 }),
+    );
+    await expect(fetchFlushAssets()).rejects.toThrow(/HTTP 503/);
   });
 });

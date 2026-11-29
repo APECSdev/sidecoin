@@ -189,9 +189,11 @@ jest.mock("../api", () => ({
 jest.mock("../flush/service", () => ({
   __esModule: true,
   FLUSH_NETWORK_STATUS_NOTE:
-    "Slot 46 is live on the eCash mainchain and deposits are held in its " +
-    "escrow, but the Flush sidechain is still bootstrapping (merged-mined " +
-    "blocks, no public nodes yet).",
+    "The Flush chain is live on mainnet (blocks every 15 seconds, public " +
+    "chain data below). The wallet cannot read Flush balances or sign " +
+    "Flush trades yet — the public API serves chain data, not accounts, and " +
+    "mainnet signing is not available to wallets (even the official " +
+    "browser extension) until it ships.",
   flushReceiveAddress: jest.fn(async () => ({
     address: "flx1qcr8te4kr609gcawutmrza0j4xv80jy8ztqexjx",
     index: 0,
@@ -199,6 +201,44 @@ jest.mock("../flush/service", () => ({
   flushDepositString: (address: string) => `s46_${address}_2349b7`,
   buildFlushDeposit: jest.fn(),
   broadcastFlushDeposit: jest.fn(),
+  fetchFlushStatus: jest.fn(async () => ({
+    flushHeight: 164613,
+    flushBlockTime: 1795986681,
+    ecashHeight: 986011,
+    slot: 46,
+    slotActive: true,
+    escrowEcx: 11.160095,
+    indexerLag: 0,
+    blockTarget: 15,
+  })),
+  fetchFlushAssets: jest.fn(async () => [
+    {
+      id: "b179c28a791f08111b41f6e513655ddaca0e7f32a2382de17cbfd3d83e78571c",
+      ticker: "ECXI",
+      displayName: "ECXI",
+      info: "ECXI is the first inscription token on Flush (ECX)",
+      decimals: 6,
+      supply: 21000000,
+      holders: 1,
+      launched: true,
+      fixedSupply: true,
+      registeredHeight: 100717,
+      market: { status: "curve", priceEcx: 2.124778642389384e-06, volume24hEcx: 0, pools: 0 },
+    },
+    {
+      id: "dff21066".padEnd(64, "0"),
+      ticker: "COPILOT",
+      displayName: "Copilot Boomer",
+      info: "",
+      decimals: 4,
+      supply: 250,
+      holders: 9,
+      launched: true,
+      fixedSupply: false,
+      registeredHeight: 101000,
+      market: { status: "curve", priceEcx: 0.1934, volume24hEcx: 0, pools: 0 },
+    },
+  ]),
 }));
 
 import { PlatformDetailScreen } from "../screens/PlatformDetailScreen";
@@ -568,11 +608,36 @@ describe("PlatformDetailScreen", () => {
 
     const tree = toJSON();
     const flat = tree && !Array.isArray(tree) ? treeText(tree) : "";
-    // The honest bootstrap note + the live escrow metric.
-    expect(flat).toContain("bootstrapping");
-    expect(flat).toContain("no public nodes yet");
-    expect(flat).toContain("Live treasury on eCash");
-    expect(flat).toContain("Sidechain bootstrapping");
+    // The honest status note (updated: the chain IS live; what is missing
+    // is account reads + mainnet wallet signing).
+    expect(flat).toContain("The Flush chain is live on mainnet");
+    expect(flat).toContain("even the official");
+    // The live metric cards: chain height, escrow, assets, honest balance.
+    expect(flat).toContain("164613");
+    expect(flat).toContain("FastBlocks");
+    expect(flat).toContain("11.160095");
+    expect(flat).toContain("Live registry");
+    expect(flat).toContain("Wallet balances need Flush signing");
+  });
+
+  it("renders the live asset registry on the flush status tab", async () => {
+    mockPlatformId = "flush";
+    const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
+    for (let i = 0; i < 6; i++) await act(async () => {});
+    // The flush platform's single feature tab ("status") carries the
+    // live asset registry.
+    fireEvent.press(getByTestId("platform-tab-status"));
+    await act(async () => {});
+
+    const tree = toJSON();
+    const flat = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(flat).toContain("Assets of the chain");
+    expect(flat).toContain("ECXI");
+    expect(flat).toContain("Copilot Boomer");
+    expect(flat).toContain("curve");
+    expect(flat).toContain("holders");
+    expect(flat).toContain("Chain height 164613");
+    expect(flat).toContain("indexer lag 0");
   });
 
   it("reviews then broadcasts a flush M5 deposit (two explicit steps)", async () => {

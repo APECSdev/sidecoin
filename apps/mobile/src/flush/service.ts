@@ -15,11 +15,14 @@
 //
 //   receive  → flush-v1 flx1 address (deterministic from the mnemonic)
 //   deposit  → FULLY live: a BIP-300 L1 deposit into the slot-46 escrow
-//              (the mainchain mechanics work regardless of the sidechain's
-//              bootstrap state; the ECX credits when the chain's public
-//              infrastructure follows)
-//   balance/send → NOT AVAILABLE until a public Flush node/API exists —
-//              the UI shows the honest bootstrap note, never mock data.
+//   assets   → LIVE read-only chain data from flush.markets's public API
+//              v1 (verified 2026-11-29: the chain runs FastBlocks —
+//              height ~164k, 15s targets, indexer lag 0 — with the full
+//              asset registry, status and stats served as JSON)
+//   balance/send → NOT AVAILABLE in the wallet yet: the public API serves
+//              chain data, not per-address balances (Portfolio on
+//              flush.markets needs a signed Connect session), and even
+//              the official browser extension cannot sign on mainnet yet.
 //
 // CTIP source: the adapter's /v1/drivechain/sidechain/46 route (the live
 // mainnet drivechain index, proxied CORS-open by sidecoin-api).
@@ -43,13 +46,16 @@ import { toSpendableUtxo } from "../send";
 /** Flat 2 szats/vB default, matching the wallet's L1 fee policy. */
 export const FLUSH_DEPOSIT_FEE_RATE_SAT_PER_VB = 2n;
 
-/** The honest bootstrap note the platform screen renders (sourced from
- * backbone-flush's mainnet-readiness doc — no public nodes yet). */
+/** The honest status note the platform screen renders (updated 2026-11-29:
+ * the chain IS live — FastBlocks, public read API — what the wallet cannot
+ * do yet is read per-address balances or sign Flush transactions). */
 export const FLUSH_NETWORK_STATUS_NOTE =
-  "Slot 46 is live on the eCash mainchain and deposits are held in its " +
-  "escrow, but the Flush sidechain is still bootstrapping (merged-mined " +
-  "blocks, no public nodes yet). Deposits credit on Flush when its public " +
-  "infrastructure ships; until then there is no sidechain balance to read.";
+  "The Flush chain is live on mainnet (blocks every 15 seconds, public " +
+  "chain data below). The wallet cannot read Flush balances or sign " +
+  "Flush trades yet — the public API serves chain data, not accounts, and " +
+  "mainnet signing is not available to wallets (even the official " +
+  "browser extension) until it ships. Deposits are held in the slot-46 " +
+  "escrow and credit on Flush with the deposit.";
 
 const INDEX_KEY = "sidecoin.flush.addressIndex.v1";
 
@@ -229,4 +235,117 @@ export async function broadcastFlushDeposit(
     build.network,
   );
   return { txid: receipt.txid };
+}
+
+// ---------------------------------------------------------------------------
+// flush.markets public API v1 (read-only chain data; verified live
+// 2026-11-29). CORS-locked for browsers (403 with Origin) — React Native
+// reads it directly; the web wallet goes through the adapter proxy.
+// ---------------------------------------------------------------------------
+
+/** Base of the public Flush chain-data API (flush.markets). */
+export const FLUSH_API_BASE_URL = "https://flush.markets/api/v1";
+
+/** Live chain status from /api/v1/status. */
+export interface FlushStatus {
+  flushHeight: number;
+  flushBlockTime: number;
+  ecashHeight: number;
+  slot: number;
+  slotActive: boolean;
+  escrowEcx: number;
+  indexerLag: number;
+  blockTarget: number;
+}
+
+/** One asset of the chain, from /api/v1/assets. */
+export interface FlushAsset {
+  id: string;
+  ticker: string;
+  displayName: string;
+  info: string;
+  decimals: number;
+  supply: number;
+  holders: number;
+  launched: boolean;
+  fixedSupply: boolean;
+  registeredHeight: number;
+  market: {
+    status: string;
+    priceEcx: number | null;
+    volume24hEcx: number | null;
+    pools: number;
+  };
+}
+
+/** Read the live chain status (heights, escrow, indexer lag). */
+export async function fetchFlushStatus(): Promise<FlushStatus> {
+  const res = await globalThis.fetch(`${FLUSH_API_BASE_URL}/status`, {
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) {
+    throw new Error(`Flush status returned HTTP ${res.status}.`);
+  }
+  const body = (await res.json()) as {
+    flush?: { height?: number; time?: number };
+    ecash?: { height?: number };
+    slot?: number;
+    slot_active?: boolean;
+    escrow_ecx?: number;
+    indexer_lag?: number;
+    block_target?: number;
+  };
+  if (typeof body.flush?.height !== "number") {
+    throw new Error("Flush status returned no chain height.");
+  }
+  return {
+    flushHeight: body.flush.height,
+    flushBlockTime: body.flush.time ?? 0,
+    ecashHeight: body.ecash?.height ?? 0,
+    slot: body.slot ?? 46,
+    slotActive: body.slot_active ?? true,
+    escrowEcx: body.escrow_ecx ?? 0,
+    indexerLag: body.indexer_lag ?? 0,
+    blockTarget: body.block_target ?? 15,
+  };
+}
+
+/** Read the chain's asset registry (every asset, whatever its market). */
+export async function fetchFlushAssets(): Promise<FlushAsset[]> {
+  const res = await globalThis.fetch(`${FLUSH_API_BASE_URL}/assets`, {
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) {
+    throw new Error(`Flush assets returned HTTP ${res.status}.`);
+  }
+  const body = (await res.json()) as {
+    items?: Array<Record<string, unknown>>;
+  };
+  const items = Array.isArray(body.items) ? body.items : [];
+  return items.map((raw) => {
+    const market = (raw.market ?? {}) as Record<string, unknown>;
+    return {
+      id: String(raw.id ?? ""),
+      ticker: String(raw.ticker ?? ""),
+      displayName: String(raw.display_name ?? raw.ticker ?? ""),
+      info: typeof raw.info === "string" ? raw.info : "",
+      decimals: typeof raw.decimals === "number" ? raw.decimals : 0,
+      supply: typeof raw.supply === "number" ? raw.supply : 0,
+      holders: typeof raw.holders === "number" ? raw.holders : 0,
+      launched: raw.launched === true,
+      fixedSupply: raw.fixed_supply === true,
+      registeredHeight:
+        typeof raw.registered_height === "number" ? raw.registered_height : 0,
+      market: {
+        status: String(market.status ?? ""),
+        priceEcx:
+          typeof market.price_ecx === "number" ? market.price_ecx : null,
+        volume24hEcx:
+          typeof market.volume_24h_ecx === "number"
+            ? market.volume_24h_ecx
+            : null,
+        pools: typeof market.pools === "number" ? market.pools : 0,
+      },
+    };
+  });
 }
