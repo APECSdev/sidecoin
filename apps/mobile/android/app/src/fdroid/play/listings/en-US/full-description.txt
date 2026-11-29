@@ -3,30 +3,35 @@
 Sidecoin puts a whole ecosystem of sidechains in your pocket. One wallet, one seed, and a growing community of networks built on Bitcoin's security.
 
 ⚡ WHAT YOU CAN DO
-• 🛡️ Track and manage 10 live sidechains, with more on the way
+• 🛡️ Track 16 registered sidechains — 9 live on eCash mainnet
 • 💸 Send and receive with on-device signing and a clear review step
+• 📥 Deposit to Thunder and Flush with a live two-step BIP-300 flow
+• 🔄 Swap ECX and other coins at live rates via SideShift
+• 📰 Follow the Coin News feed
 • 📷 Scan any QR code to pay in seconds
 • 🌍 Explore the Drivechain web with the built-in browser
 • 🔐 Unlock with biometrics — just one prompt per session
 
-🚧 DEPOSIT & WITHDRAW — IN DEVELOPMENT
-Moving value between L1 and a sidechain is shown in the app for review, but the deposit and withdrawal flows are not live yet — the buttons are clearly marked as under development. Per-platform action workflows are also not wired yet and carry the same under-development marking.
+🚧 ALSO ON THE WAY
+Withdrawals, per-platform action workflows and live channel operations are marked in-app as under development; their buttons are disabled and clearly labelled.
 
-🌐 THE SIDECHAINS
-• ⚡ Thunder Network — fast, low-fee everyday payments
-• 🌨️ Snowside — full EVM smart contracts, secured by Bitcoin
-• 🕵️ zSide — private, shielded transactions
-• 🏷️ BitNames — human-readable names and identity
-• 💎 BitAssets — tokens, NFTs, and digital assets
-• ⚛️ Photon — quantum-resistant cryptography
-• 🎯 Truthcoin — decentralized prediction markets
-• 🔄 CoinShift — trustless cross-chain swaps
-• 🧬 RISCy — RISC-V innovation
-• 🏦 FreeBank — Bitcoin-native banking
-• ➕ Elements Plus — announced, coming soon (no BIP-300 slot assigned yet)
+⛓️ THE SIDECHAINS
+Live on eCash mainnet:
+• ⚡ Thunder Network — high-throughput scaling, large blocks, fraud proofs
+• 🌊 Flush — tokens, assets and a DEX on a fast chain over eCash
+• 🚀 Shuttle — tokens, assets and a DEX on a fast chain over eCash
+• 🏦 FreeBank — credit-creation drivechain, Scottish free-banking lineage
+• 🎰 Sidepot — last-block-wins game with moves posted on L1
+• ➕ Elements Plus — confidential transactions and assets
+• 🧾 Tally — signed records that move money and ownership
+• 🕵️ zSide — private, shielded transactions (Zcash-style proofs)
+• 🌿 Solana — a Solana sidechain
 
-🧪 TEST NETWORKS
-Before the eCash fork activates, Sidecoin runs against the public signet and betanet test networks — the same app, the same wallet, free test coins. L1 reads and broadcasts go to community Esplora endpoints (esplora.signet.drivechain.info, esplora.beta.ecash.ninja); the market price card reads eCash Farm.
+Proposed (live on signet, awaiting a mainnet slot):
+• 🏷️ BitNames • 💎 BitAssets • 🎯 Truthcoin • ⚛️ Photon • 🔄 CoinShift • 🧬 RISCy • 🌨️ Snowside
+
+🌐 MAINNET + SIGNET
+The eCash fork is live and Sidecoin runs against eCash mainnet by default; signet remains available for testing. L1 reads and broadcasts go to community Esplora endpoints (esplora.ecash.ninja, esplora.signet.drivechain.info). Platform status and escrow read the drivechain index through sidecoin.app; Flush chain data comes from flush.markets; swap quotes from sideshift.ai; the market price from eCash Farm; news from supaqt.com.
 
 🪶 LIGHTWEIGHT BY DESIGN
 • No full chain download — talks to public Esplora nodes

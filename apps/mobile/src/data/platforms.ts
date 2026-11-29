@@ -479,6 +479,26 @@ export const PLATFORMS: PlatformScaffold[] = [
       },
     ],
   },
+  {
+    id: "freebank",
+    slot: 130,
+    displayName: "FreeBank",
+    shortName: "FreeBank",
+    status: "active",
+    tagline: "Credit-creation drivechain, Scottish free-banking lineage.",
+    primaryUseCase: "Banking",
+    description:
+      "Credit-creation drivechain (Scottish free-banking lineage). Peg-only MVP with blind-merge-mining; the FreeBank credit layer lands as later activation-gated upgrades on the same chain.",
+    featureTabs: [
+      {
+        id: "status",
+        label: "Status",
+        title: "Live on mainnet",
+        body: "Slot 130 activated at mainnet height 978341 and holds a funded treasury. The chain is a peg-only MVP today; the credit layer lands as activation-gated upgrades. Wallet integration is pending.",
+        bullets: ["Slot 130", "Activated h978341", "Funded mainnet treasury", "Peg-only MVP"],
+      },
+    ],
+  },
 ];
 
 export function getPlatformById(id: string): PlatformScaffold | undefined {

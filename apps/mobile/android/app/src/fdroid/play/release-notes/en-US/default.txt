@@ -1,10 +1,14 @@
-• F-Droid review follow-up: the Demo Mode hint and the Founder Identity
-  card no longer mention the paid tier, and the PRO screen shows an
-  "everything unlocked, free of charge" notice on the F-Droid build
-• Screen toolbars no longer underlap the status bar on Android 15+ —
-  the top inset now applies to Explore, Swap, Markets, Receive,
-  Toolbox, and PRO screens too
-• zSide "Transparent Balance" no longer shows a sample figure — it
-  shows an honest placeholder until wallet data is connected
-• Platform action/workflow buttons are disabled and clearly marked as
-  under development
+• The eCash fork is live and the wallet now runs against eCash mainnet by
+  default — signet remains available for testing
+• Thunder: live platform account — sync, receive address, transaction
+  history, and real two-step BIP-300 deposits
+• Flush: live chain status, escrow and the on-chain asset registry, plus
+  real two-step deposits
+• Swap: live SideShift rates replace the preview
+• The Feed tab is now the real Coin News feed — the mock stream is gone
+• Dashboard reads real mainnet balances and the real eCash Farm spot price
+• The platform list matches the real mainnet slot map — 16 sidechains,
+  9 live on mainnet
+• Demo Mode removed entirely
+• The F-Droid build keeps every platform and feature unlocked free of
+  charge
