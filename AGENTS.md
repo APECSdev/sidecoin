@@ -116,6 +116,13 @@ publish rather than re-signing.
 not the filename — use `gh release upload vX.Y.Z /path/to/app-fdroid-release.apk`.
 A wrong asset name makes `%v` 404 and breaks the next update check.
 
+**ACCEPTED — MR 50457 MERGED into fdroiddata master (2026-11-15 17:13 UTC by
+linsui, master commit `8d4e004d1b8d` "New app: app.sidecoin", fast-forward of
+recipe head `f1a3075ad1`).** Publication to the live index now depends only on
+the F-Droid buildbot queue — verify with
+`curl -s https://f-droid.org/api/v1/packages/app.sidecoin` (JSON when live,
+404 before). Three tester reviews carried it through (mezinster,
+junkerderprovinz, ianrosswilliams — each cost fix rounds, see findings below).
 **Current state:** 26.10.29 (`versionCode 20261029`, fdroiddata recipe commit
 `f1a3075ad1`, source commit `570f266348d8bf40e4aaf6e35b1a6ed24fbc30ba`; GitHub
 release v26.10.29 asset `app-fdroid-release.apk` 20,287,580 bytes, sha256
@@ -495,6 +502,50 @@ adb -s <serial> install -r app/build/outputs/apk/fdroid/release/app-fdroid-relea
     header showed 98 while the engine had already drained to 92. Regression-
     pinned by `AlphaMeter.test.tsx`'s fake-timer countdown test.
 
+## NEXT SESSION MISSION (handoff 2026-11-29, session end)
+
+Flush (slot 46) is SHIPPED end-to-end: shared flush-v1 module + the s46_
+wrapper, mobile service (receive + live M5 deposit + the flush.markets
+read API), platform screen (live chain status, escrow, the ASSET REGISTRY
+view), Basic-tier entitlements. Elements+ integration is SKIPPED per
+owner order. The queue, in order:
+
+1. **Web wallet Flush view** — owner-queued, NOT started: adapter proxy
+   route `/v1/flush/*` → flush.markets/api/v1/* (CORS-open; the API 403s
+   browser Origins — same pattern as `/v1/drivechain/*`), wallet api
+   helpers, the Vue PlatformDetailView flush branch (receive + two-step
+   deposit + assets list; the L1 deposit pipeline is already proven in
+   the browser by the live tests — esplora + the drivechain proxy are
+   both CORS-open, so UNLIKE Thunder the whole Flush deposit flow works
+   in the web wallet).
+2. **BitNames integration** — owner-ordered INSTEAD of Elements+, but
+   UNCONFIRMED on signet as of 2026-11-29: the signet enforcer answers
+   GetCtip slot 2 with `{}` (no treasury/CTIP; slot 9/Thunder answers
+   live), no public RPC (:6002 unreachable), no public repo/API. The
+   orchestrator box (ssh `orch-1`) runs a watchtower cron every 10 min
+   that records `BITNAMES_SIGNET_UNBLOCKED` in
+   `/root/watchtower/events.log` the moment slot 2 gains a CTIP — check
+   it first thing next session, then wire the Thunder-pattern flows
+   (the s2_ wrapper is the same shared code).
+3. **Mobile APK release** — carries: demo-mode removal, the real Coin
+   News feed, the real SideShift swap, the real mainnet dashboards, the
+   registry update, Flush. Run the FULL F-Droid checklist (the
+   LAUNCH_SIDECHAINS count changed 11→16 — listing counts MUST be
+   re-checked, checklist item 5) + the version-bump trio + the
+   one-Builds-block rule + the release sequencing (asset BEFORE the
+   fdroiddata recipe push).
+4. **Toolbox split tool completion** (owner: keep + complete) + the
+   SendView/SendScreen coin-control sample-coin rows → REAL UTXOs (the
+   remaining de-mock items).
+5. RISCy → Basic entitlements when the owner proposes it for slot 3
+   (comment already in all three entitlement sources).
+6. SupaQt→apecs.dev sweep — still blocked on apecs.dev's Worker
+   upstream secrets (NOT_CONFIGURED).
+- Full handoff delivered in session chat 2026-11-15; work plan: audit what
+  each app does per-chain (wallet SidechainsView, mobile platforms screens,
+  explorer chains.ts, web sidechains.ts), wire Thunder first (slot exists),
+  Elements+ pending slot.
+
 ## Commands
 
 Run from the repo root unless noted.
@@ -513,9 +564,10 @@ pnpm --filter @sidecoin/<pkg> test|type-check
 Always re-run the affected package's `test` + `type-check` after edits; both
 must be green before commit.
 
-**Test baselines** (`pnpm --filter <pkg> test`; verify before citing in a PR):
-shared 254 (+1 skip) · wallet 422 · web 126 · explorer 43 · desktop 76 ·
-smarthub 5 · mobile 289 (23 suites) · api-client 12 · observability 17.
+**Test baselines** (`pnpm --filter <pkg> test`; session-end 2026-11-29):
+shared 351 (+1 skip) · wallet 422 (29 files) · web 126 · explorer 43 ·
+desktop 76 · smarthub 5 · mobile 343 (27 suites) · api-client 12 ·
+observability 17. sidecoin-api (separate repo): 65.
 
 ## CI (`.github/workflows/`)
 
@@ -546,14 +598,28 @@ smarthub 5 · mobile 289 (23 suites) · api-client 12 · observability 17.
      slot-independent, index from 1 (index 0 is never issued on-chain).
    - `deriveEvmAddress(mnemonic, index=0)` — EVM BIP-44, secp256k1 +
      keccak-256 + EIP-55, `m/44'/60'/0'/0/{index}`, index from 0.
-   Per-slot dispatch: `ADDRESS_DERIVATION_SLOTS = {9, 4, 88}`,
-   `EVM_ADDRESS_SLOTS = {88}` → `deriveEvmAddress`; rest →
-   `deriveDrivechainAddress`. Each platform card shows its own address.
+   Per-slot dispatch (apps' sidechain views): `ADDRESS_DERIVATION_SLOTS =
+   {9, 4}` (thunder drivechain + bitassets signet-pending);
+   `EVM_ADDRESS_SLOTS = {}` — EMPTY since the mainnet registry update
+   (mainnet slot 88 activated as SIDEPOPOT; Snowside reverts to a null
+   slot). Flush uses its own versioned scheme: **flush-v1** = BIP-84
+   `m/84'/0'/0'/0/i` bech32 P2WPKH under the `flx` HRP — the SAME key as
+   the mainnet L1 receive path (one mnemonic covers both chains);
+   `packages/shared/src/sidechains/flush/`. The `s<slot>_<addr>_<checksum>`
+   deposit wrapper is a SHARED BIP-300 convention (byte-identical in
+   Thunder's s9_, Flush's s46_ and both C++ codebases).
 3. **Sidechain slots are authoritative** in
-   `packages/shared/src/sidechains/registry.ts` — active 2, 3, 4, 9, 13, 88,
-   98, 99, 130, 255; coming soon elementsplus (no slot). `LAUNCH_SIDECHAINS`
-   has 11 entries; `getActiveSidechains()` returns 10. Slots are sparse —
-   never assume `slot === array index`.
+   `packages/shared/src/sidechains/registry.ts` — updated 2026-11-29 to the
+   REAL MAINNET slot map (verified against the live mainnet drivechain index,
+   served through the adapter at `/v1/drivechain/sidechains`):
+   mainnet-live 8 solana, 9 thunder, 24 elementsplus, 46 flush, 47 shuttle,
+   88 sidepot, 98 zside, 130 freebank, 131 tally; PROPOSED (signet-live,
+   no mainnet slot) 2 bitnames, 3 riscy, 4 bitassets, 13 truthcoin,
+   99 photon, 255 coinshift, and snowside (null slot — mainnet 88 activated
+   as Sidepot). `LAUNCH_SIDECHAINS` has 16 entries;
+   `getActiveSidechains()` returns 9. Slots are sparse — never assume
+   `slot === array index`. No EVM derivation slot remains (EVM_ADDRESS_SLOTS
+   is empty until an EVM sidechain activates under its own slot).
 4. **Browser keystore is plaintext; mobile keystore is encrypted.**
    `apps/wallet/src/keystore.ts` stores the mnemonic in `localStorage` under
    `sidecoin.wallet.v1` — only acceptable for throwaway test funds;
@@ -619,14 +685,38 @@ smarthub 5 · mobile 289 (23 suites) · api-client 12 · observability 17.
    `scriptPubKeyFromAddress` (Esplora `/utxo` omits it). `getSidechains` /
    `getDeposits` / `getWalletBalance` still hit the adapter client (L2, not
    L1) and fail until it returns.
-10. **ECX market price comes from eCash Farm.** `getMarketPrice`
-    (`apps/wallet/src/api/index.ts`) fetches
-    `https://ecashfarm.com/v1/markets` and reads `projected.ecxUsd` (a
-    forward-looking projection, not a last-trade print). Returns the SAME
-    `MarketPrice` shape (`asset`, `name`, `price_usd`, `source`, `as_of`);
-    `source` is `"eCash Farm"`, `as_of` the upstream `updatedAt` epoch
-    seconds as ISO. Rendered as "ECX (Projected) Market Price" with a linked
-    "eCash Farm ↗" badge.
+10. **ECX market price comes from eCash Farm — the REAL traded spot.**
+    `getMarketPrice` (both wallets: `apps/wallet/src/api/index.ts`,
+    `apps/mobile/src/api/index.ts`) fetches `https://ecashfarm.com/v1/markets`
+    and reads `spot.priceUsd` — the SideShift ECX→USDC rate, the same feed
+    `dashboard.ecash.com` publishes as its mainnet `price_usd` (commits
+    `e0aca9a` wallet / `77aee6e` mobile, 2026-11-29; previously it read the
+    legacy `projected.ecxUsd` fair-value estimate — never a traded price).
+    Returns the SAME `MarketPrice` shape (`asset`, `name`, `price_usd`,
+    `source`, `as_of`); `source` is `"eCash Farm"`, `as_of` the spot
+    `updatedAt` epoch seconds as ISO. Rendered as "ECX Market Price" with a
+    linked "eCash Farm ↗" badge. `spot` is `null` only for ~10 min after a
+    Farm redeploy — treat as "no data yet", never 0. The marketing site
+    (`apps/web`) reads the same `spot.priceUsd` in its Header pill and
+    `/markets` page (inline fetch, CORS `*`, no API key; poll at most
+    once per 60 s). The legacy `projected` block and
+    `/v1/history/projected` remain served by the Farm for other consumers
+    — do not display them as market price. Contract:
+    `docs/MARKETS_API_HANDOFF.md` in the eCash-farm repo.
+
+    **DEPRECATION (owner order, 2026-11-29): `supaqt.com` is DEPRECATED and is
+    being replaced by `apecs.dev`.** Every remaining SupaQt reference is to be
+    removed: the Coin News backend in BOTH wallets
+    (`SUPAQT_BASE_URL`/`supaqtGet` in `apps/wallet/src/api/index.ts` +
+    `apps/mobile/src/api/index.ts`), the visible copy in the CoinNews
+    Preview/Composer components (both apps), the mobile Explore bookmark, the
+    explorer placeholder copy (ComingSoonCta/Transaction/Block/Address views),
+    the web roadmap copy, and `scripts/compare-explorer.mjs`. Status at the
+    order time: `https://apecs.dev/v1/*` answers with a 503
+    `NOT_CONFIGURED` envelope ("Worker secrets ORIGIN/API_KEY are not set") —
+    the API surface is deployed but its upstream secrets are unset, so the
+    live cutover (Coin News) must wait until apecs.dev serves 200s with
+    parity; supaqt.com still serves Coin News + CORS `*` meanwhile.
 11. **`satsToBtc` always shows at least 2 decimal places.**
     `apps/wallet/src/api/index.ts` strips trailing zeros from the 8-digit
     fraction but **pads to a minimum of 2** — `4` → `"4.00"`, `4.1` →
@@ -724,3 +814,66 @@ this format explicitly, in place of `metadata/app.sidecoin/en-US/`.
   secrets — root `.gitignore` excludes them.
 - After adding/removing a package or changing a dependency, run `pnpm install`
   and commit `pnpm-lock.yaml` in the same change.
+
+
+--- OPERATIONAL ADDENDUM — sidecoin session end 2026-11-29 ---
+
+State: the product is MAINNET-FIRST and fully de-mocked. Everything below
+is verified live. Read this addendum + the mission block above before any
+work; the details live in docs/HANDOFF-SIDECOIN-20261129-SESSIONEND.md.
+
+**Deployments (all live, all verified):**
+- sidecoin-api Worker: swap proxy (SideShift, Ed25519-signed, credentials as
+  Worker secrets), drivechain index proxy (`/v1/drivechain/*`), the REAL
+  mainnet registry (proposed slots 404 by design), entitlements with
+  platform:flush in Basic (9 Basic / 19 full). Deploys happen ONLY from the
+  `apecsdev` VirtualBox VM (the ONLY allowed Cloudflare credentials — owner
+  order): rsync the repo to `~/apps/sidecoin-api`, `pnpm test`,
+  `set -a; source ~/.cloudflare/token.env; pnpm run deploy`. Account
+  `APECSdev`. NEVER use this host's own wrangler auth (forbidden by owner).
+- wallet/web deploy via CI (guardian → deploy-wallet/deploy-web), mobile
+  ships by APK only.
+
+**Live services the apps depend on (all CORS-verified):**
+- L1 esplora mainnet `https://esplora.ecash.ninja` (CORS *); signet
+  `https://esplora.signet.drivechain.info` (CORS *).
+- Mainnet drivechain index via the adapter `/v1/drivechain/sidechains`
+  (backing: the index at seed.ecash.eu.com/thunder — no CORS of its own).
+- flush.markets public API `https://flush.markets/api/v1` (assets, status,
+  stats, launches; CORS-LOCKED for browsers — mobile reads direct, the web
+  wallet needs the adapter proxy).
+- SideShift.ai V2 (signed requests; via the adapter `/v1/swap/*`).
+- SupaQt (Coin News; DEPRECATED → apecs.dev per owner order 2026-11-29,
+  cutover blocked on apecs.dev's ORIGIN/API_KEY Worker secrets).
+
+**Credentials custody (NEVER in any repo; never echo in chat):**
+- SideShift account keypair + affiliateId: blackhost
+  `/root/credentials/sideshift/`, the apecsdev VM `~/`, local gitignored
+  `tmp/sideshift-credentials.json`, sidecoin-api `.dev.vars`
+  (gitignored), and the three Worker secrets on sidecoin-api.
+- The live-test funding wallet (mnemonic) holds REAL mainnet ECX (~8.4M
+  sats remain after the sends + deposits): `tmp/thunder-test-wallet.txt`
+  (gitignored) + the scratch harness
+  `apps/wallet/src/__tests__/zz-live-mainnet-scratch.test.ts` (excluded
+  via .git/info/exclude — NEVER commit; it contains the mnemonic). The
+  harness + one-shot markers in tmp/ are reusable for further live tests.
+- The orchestrator box: `ssh orch-1` (key `~/.ssh/orch_key`, alias in
+  ~/.ssh/config; hostname `orchestrator`). Hardened (key-only SSH,
+  ufw 22-only, 2G swap), Docker + Compose installed, watchtower cron
+  every 10 min (`/root/watchtower/`). Its provider name must NEVER appear
+  in any public repo — local pre-commit hooks in BOTH repos block it (and
+  the box's IP) at commit time; keep referring to it as orch-1 only.
+
+**Live-test receipts (this session):** the M5 Thunder deposit
+`d11a0831…` is the LIVE slot-9 CTIP (treasury 1,303,852,020 sats); sends
+`255496e9…` (web wallet), `f701d964…` (official eCash mobile wallet) both
+confirmed; the funding wallet's L1 index-0 address is in tmp/. The swap
+proxy is live end-to-end: `/v1/swap/permissions` → `{"createShift":true}`
+through sidecoin.app.
+
+**Standing orders that changed this session:** ECX price = eCash Farm
+SPOT (never the projected figure); Thunder/Flush/BitNames are Basic-tier
+(RISCy joins them at its slot-3 proposal); the registry is the mainnet
+slot map — apps render registry chains for the platform LIST and the
+mainnet index for live numbers; no EVM derivation slot exists until an
+EVM sidechain activates its own slot.
