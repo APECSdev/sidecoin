@@ -2,8 +2,8 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { getSidechains, getDeposits, getL1Balance, getMarketPrice, satsToBtc } from "../api";
-import type { SidechainSummary, ChainBalance, MarketPrice } from "../api";
+import { getMainnetSidechains, getL1Balance, getMarketPrice, satsToBtc } from "../api";
+import type { ChainBalance, MarketPrice, MainnetSidechain } from "../api";
 import { deriveReceiveAddress } from "@sidecoin/shared";
 import { loadWallet, WALLET_NETWORK_EVENT } from "../keystore";
 import type { WalletNetwork } from "../keystore";
@@ -13,16 +13,23 @@ import { getPlatformById } from "../data/platforms";
 import AlphaMeter from "../components/AlphaMeter.vue";
 import CoinNewsPreview from "../components/bitnames/CoinNewsPreview.vue";
 
+/**
+ * One live mainnet drivechain slot. The treasury is the pooled mainchain
+ * UTXO backing the sidechain — REAL on-chain value, read from the mainnet
+ * drivechain index (slot 2/BitNames holds no mainnet slot at all; the old
+ * SupaQt-era "deposit events" were stale test-network records).
+ */
 interface ChainRow {
-  summary: SidechainSummary;
-  provisioned: boolean;
-  depositCount: number;
-  totalSats: bigint;
+  slot: number;
+  title: string;
+  description: string;
+  activationHeight: number | null;
+  treasurySats: bigint | null;
 }
 
 const rows = ref<ChainRow[]>([]);
 const totalSats = ref<bigint>(0n);
-const totalDeposits = ref(0);
+const fundedCount = ref(0);
 const loading = ref(true);
 const error = ref<string | null>(null);
 
@@ -51,39 +58,46 @@ const platformCountLabel = computed(() => {
   return rows.value.length === 1 ? "platform" : "platforms";
 });
 
-const eventCountLabel = computed(() => {
-  return totalDeposits.value === 1 ? "event" : "events";
-});
+/** Registry id for a mainnet slot title, when our registry knows it. */
+function rowPlatformId(row: ChainRow): string {
+  const byTitle: Record<string, string> = {
+    Thunder: "thunder",
+    "zSide": "zside",
+    "Elements+": "elementsplus",
+  };
+  return byTitle[row.title] ?? row.title.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
 
 async function load() {
   loading.value = true;
   error.value = null;
   try {
-    const sidechains = await getSidechains();
+    const live: MainnetSidechain[] = await getMainnetSidechains();
 
-    // Fan out across all known slots in parallel.
-    const pages = await Promise.all(
-      sidechains.map((sc) => getDeposits(sc.slot)),
-    );
-
-    const built: ChainRow[] = sidechains.map((summary, i) => {
-      const page = pages[i];
-      const sum = page.deposits.reduce((acc, d) => acc + d.valueSats, 0n);
-      return {
-        summary,
-        provisioned: page.provisioned,
-        depositCount: page.deposits.length,
-        totalSats: sum,
-      };
-    });
+    const built: ChainRow[] = live
+      .map((sc) => ({
+        slot: sc.slot,
+        title: sc.title,
+        description: sc.description ?? "",
+        activationHeight: sc.activation_height ?? null,
+        treasurySats:
+          typeof sc.treasury?.value_sats === "number" &&
+          Number.isFinite(sc.treasury.value_sats)
+            ? BigInt(sc.treasury.value_sats)
+            : null,
+      }))
+      .sort((a, b) => a.slot - b.slot);
 
     rows.value = built;
-    totalSats.value = built.reduce((acc, r) => acc + r.totalSats, 0n);
-    totalDeposits.value = built.reduce((acc, r) => acc + r.depositCount, 0);
+    const funded = built.filter((r) => r.treasurySats !== null);
+    fundedCount.value = funded.length;
+    totalSats.value = funded.reduce(
+      (acc, r) => acc + (r.treasurySats ?? 0n),
+      0n,
+    );
   } catch (e) {
-    // Keep the real error (ApiError code, message, stack) for developers.
-    console.error("[DashboardView] Failed to load data:", e);
-    // Show users a friendly, actionable message instead of a raw stack string.
+    // Keep the real error for developers; show users a friendly message.
+    console.error("[DashboardView] Failed to load mainnet sidechains:", e);
     error.value =
       "We couldn't load your dashboard. Please check your connection and try again.";
   } finally {
@@ -340,11 +354,11 @@ function platformHref(platformId: string): string {
               <span class="text-lg text-gray-500">eCash</span>
             </p>
             <p class="mt-2 text-sm text-gray-500">
-              {{ totalDeposits }} {{ eventCountLabel }} across {{ rows.length }} {{ platformCountLabel }}
+              {{ fundedCount }} {{ platformCountLabel }} live on mainnet
             </p>
             <p class="mt-1 max-w-2xl text-xs text-gray-600">
-              Track balances, deposits, and platform activity across the
-              Drivechains Financial Hub.
+              Live drivechain treasuries held on the eCash mainnet, indexed
+              on-chain. Slots still in voting show no treasury yet.
             </p>
           </div>
         </template>
@@ -367,32 +381,32 @@ function platformHref(platformId: string): string {
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div
             v-for="row in rows"
-            :key="row.summary.slot"
+            :key="row.slot"
             class="rounded-xl border border-gray-800 bg-gray-900 p-4"
           >
             <div class="flex items-start justify-between gap-3">
               <div>
-                <h4 class="font-semibold text-white">{{ row.summary.displayName }}</h4>
-                <p class="mt-1 text-xs text-gray-500">{{ platformTagline(row.summary.id) }}</p>
+                <h4 class="font-semibold text-white">{{ row.title }}</h4>
+                <p class="mt-1 text-xs text-gray-500">{{ row.description || platformTagline(rowPlatformId(row)) }}</p>
               </div>
 
               <div class="flex shrink-0 flex-col items-end gap-2">
                 <span
-                  v-if="isDashboardPlatformLocked(row.summary.id)"
+                  v-if="isDashboardPlatformLocked(rowPlatformId(row))"
                   class="rounded-full bg-amber-500 px-2.5 py-1 text-xs font-black text-gray-950"
                 >
                   PRO
                 </span>
                 <span
                   class="rounded-full px-2 py-0.5 text-xs font-medium"
-                  :class="row.summary.status === 'active' ? 'bg-ecash-900 text-ecash-400' : 'bg-gray-800 text-gray-500'"
+                  :class="row.treasurySats !== null ? 'bg-ecash-900 text-ecash-400' : 'bg-gray-800 text-gray-500'"
                 >
-                  {{ row.summary.status === "active" ? "Active" : "Proposed" }}
+                  {{ row.treasurySats !== null ? "Live" : "Pending" }}
                 </span>
               </div>
             </div>
 
-            <template v-if="isDashboardPlatformLocked(row.summary.id)">
+            <template v-if="isDashboardPlatformLocked(rowPlatformId(row))">
               <p class="mt-4 text-sm leading-6 text-gray-400">
                 Unlock platform analytics with Sidecoin PRO.
               </p>
@@ -406,16 +420,17 @@ function platformHref(platformId: string): string {
 
             <template v-else>
               <p class="mt-4 font-mono text-sm text-ecash-400">
-                {{ formatSats(row.totalSats) }}
+                {{ row.treasurySats !== null ? formatSats(row.treasurySats) : "—" }}
               </p>
               <div class="mt-2 flex items-center justify-between gap-3 text-xs text-gray-500">
-                <span>{{ row.depositCount }} {{ row.depositCount === 1 ? "event" : "events" }} · slot {{ row.summary.slot }}</span>
+                <span>slot {{ row.slot }}<template v-if="row.activationHeight"> · activated h{{ row.activationHeight }}</template></span>
                 <span class="rounded-full bg-gray-800 px-2 py-0.5 text-gray-400">
-                  {{ platformUseCase(row.summary.id) }}
+                  {{ platformUseCase(rowPlatformId(row)) }}
                 </span>
               </div>
               <a
-                :href="platformHref(row.summary.id)"
+                v-if="getPlatformById(rowPlatformId(row))"
+                :href="platformHref(rowPlatformId(row))"
                 class="mt-4 inline-flex rounded-lg border border-gray-700 px-3 py-2 text-xs font-semibold text-gray-200 hover:border-ecash-500 hover:bg-gray-800 hover:text-white"
               >
                 Open platform

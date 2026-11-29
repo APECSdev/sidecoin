@@ -22,8 +22,7 @@ vi.mock("../api", async () => {
   const actual = await vi.importActual<typeof import("../api")>("../api");
   return {
     ...actual,
-    getSidechains: vi.fn(),
-    getDeposits: vi.fn(),
+    getMainnetSidechains: vi.fn(),
     getL1Balance: vi.fn(),
     getCoinNewsFeeds: vi.fn(),
     getCoinNewsPosts: vi.fn(),
@@ -31,10 +30,9 @@ vi.mock("../api", async () => {
   };
 });
 
-import { getSidechains, getDeposits, getL1Balance, getCoinNewsFeeds, getCoinNewsPosts, getMarketPrice } from "../api";
+import { getMainnetSidechains, getL1Balance, getCoinNewsFeeds, getCoinNewsPosts, getMarketPrice } from "../api";
 
-const mockGetSidechains = vi.mocked(getSidechains);
-const mockGetDeposits = vi.mocked(getDeposits);
+const mockGetMainnetSidechains = vi.mocked(getMainnetSidechains);
 const mockGetL1Balance = vi.mocked(getL1Balance);
 const mockGetCoinNewsFeeds = vi.mocked(getCoinNewsFeeds);
 const mockGetCoinNewsPosts = vi.mocked(getCoinNewsPosts);
@@ -44,52 +42,51 @@ const VALID_12 =
   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 // ---------------------------------------------------------------------------
-// Fixtures
-//
-// Slots match the authoritative registry (sparse, per-proposal):
-// thunder=9, bitnames=2, zside=98. Never sequential, never the array index.
+// Fixtures — REAL mainnet drivechain index rows (verified live 2026-11-29;
+// slot 2/BitNames holds NO mainnet slot, the old deposit aggregates were
+// stale test-network records and are gone with the SupaQt fan-out).
 // ---------------------------------------------------------------------------
 
-const SUMMARIES = [
+const MAINNET_ROWS = [
   {
     slot: 9,
-    id: "thunder",
-    displayName: "Thunder Network",
-    description: "Payment channels",
-    status: "active",
+    title: "Thunder",
+    description: "A sidechain with a large & growing blocksize",
+    vote_count: 1816,
+    proposal_height: 976314,
+    activation_height: 978324,
+    treasury: { txid: "d1".repeat(32), vout: 0, value_sats: 1303852020 },
   },
   {
-    slot: 2,
-    id: "bitnames",
-    displayName: "BitNames",
-    description: "Identity records",
-    status: "active",
+    slot: 24,
+    title: "Elements+",
+    description: "Elements-based sidechain",
+    vote_count: 1816,
+    proposal_height: 976400,
+    activation_height: 978708,
+    treasury: { txid: "e2".repeat(32), vout: 0, value_sats: 1000000 },
+  },
+  {
+    slot: 47,
+    title: "Shuttle",
+    description: "A pending proposal",
+    vote_count: 1816,
+    proposal_height: 983000,
+    activation_height: null,
+    treasury: null,
   },
   {
     slot: 98,
-    id: "zside",
-    displayName: "zSide",
-    description: "Shielded txs",
-    status: "active",
+    title: "zSide",
+    description: "Privacy-focused shielded transactions",
+    vote_count: 1816,
+    proposal_height: 976500,
+    activation_height: 978400,
+    treasury: { txid: "z9".repeat(32), vout: 0, value_sats: 11283972184 },
   },
 ];
 
-function deposit(valueSats: bigint, slot: number) {
-  return {
-    slot,
-    chainId: `chain-${slot}`,
-    l1Txid: "a".repeat(64),
-    vout: 0,
-    ctipSeq: 1,
-    address: "tb1qexample",
-    valueSats,
-    status: "credited",
-    confirmations: 6,
-    firstSeenTs: 1787320000,
-    l1ConfirmedTs: 1787320600,
-    l2CreditedTs: 1787321200,
-  };
-}
+// 1303852020 + 1000000 + 11283972184 = 12588824204 sats
 
 function chainBalance(totalSats: bigint, seen: boolean) {
   return {
@@ -137,14 +134,7 @@ describe("DashboardView.vue", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear(); // ensure the no-wallet (setup-required) L1 state
-    mockGetSidechains.mockResolvedValue(SUMMARIES);
-    mockGetDeposits.mockImplementation(async (slot: number) => ({
-      slot,
-      chainId: `chain-${slot}`,
-      provisioned: slot === 9,
-      deposits: [deposit(100000000n, slot)],
-      nextCursor: null,
-    }));
+    mockGetMainnetSidechains.mockResolvedValue(MAINNET_ROWS);
     mockGetCoinNewsFeeds.mockResolvedValue([
       {
         id: "us-weekly",
@@ -195,17 +185,9 @@ describe("DashboardView.vue", () => {
     expect(wrapper.text()).toContain("Drivechains Financial Hub");
   });
 
-  it("should call getSidechains once on mount", async () => {
+  it("should call getMainnetSidechains once on mount", async () => {
     await mountDashboard();
-    expect(mockGetSidechains).toHaveBeenCalledTimes(1);
-  });
-
-  it("should call getDeposits once per platform slot", async () => {
-    await mountDashboard();
-    expect(mockGetDeposits).toHaveBeenCalledTimes(SUMMARIES.length);
-    expect(mockGetDeposits).toHaveBeenCalledWith(9);
-    expect(mockGetDeposits).toHaveBeenCalledWith(2);
-    expect(mockGetDeposits).toHaveBeenCalledWith(98);
+    expect(mockGetMainnetSidechains).toHaveBeenCalledTimes(1);
   });
 
   it("should display the platform activity label", async () => {
@@ -213,40 +195,43 @@ describe("DashboardView.vue", () => {
     expect(wrapper.text()).toContain("Platform Activity");
   });
 
-  it("should sum inflow across platforms and format it", async () => {
-    // 100000000 * 3 = 300000000 sats = 3.00000000
+  it("should sum the live mainnet treasuries and format it", async () => {
+    // 1303852020 + 1000000 + 11283972184 = 12588824204 sats = 125.88824204 ECX
     const wrapper = await mountDashboard();
-    expect(wrapper.text()).toContain("3.00000000");
+    expect(wrapper.text()).toContain("125.88824204");
   });
 
-  it("should display the aggregate event and platform counts", async () => {
+  it("should count only funded platforms as live on mainnet", async () => {
+    // Shuttle (slot 47) holds no treasury yet -> 3 live platforms, 4 rows.
     const wrapper = await mountDashboard();
-    expect(wrapper.text()).toContain("3 events across 3 platforms");
+    expect(wrapper.text()).toContain("3 platforms live on mainnet");
   });
 
-  it("should explain the financial hub activity model", async () => {
+  it("should explain the real-data treasury model", async () => {
     const wrapper = await mountDashboard();
     expect(wrapper.text()).toContain(
-      "Track balances, deposits, and platform activity across the Drivechains Financial Hub.",
+      "Live drivechain treasuries held on the eCash mainnet",
     );
   });
 
-  it("should render each platform displayName", async () => {
+  it("should render each mainnet platform title", async () => {
     const wrapper = await mountDashboard();
-    expect(wrapper.text()).toContain("Thunder Network");
-    expect(wrapper.text()).toContain("BitNames");
+    expect(wrapper.text()).toContain("Thunder");
+    expect(wrapper.text()).toContain("Elements+");
+    expect(wrapper.text()).toContain("Shuttle");
     expect(wrapper.text()).toContain("zSide");
   });
 
-  it("should show active platform status badges", async () => {
+  it("should badge funded rows Live and pending rows Pending", async () => {
     const wrapper = await mountDashboard();
-    expect(wrapper.text()).toContain("Active");
+    expect(wrapper.text()).toContain("Live");
+    expect(wrapper.text()).toContain("Pending");
   });
 
-  it("should display open Basic platform activity and slot data", async () => {
+  it("should display slot + activation height per row", async () => {
     const wrapper = await mountDashboard();
-    expect(wrapper.text()).toContain("1 event · slot 9");
-    expect(wrapper.text()).toContain("1 event · slot 2");
+    expect(wrapper.text()).toContain("slot 9 · activated h978324");
+    expect(wrapper.text()).toContain("slot 47");
   });
 
   it("should show PRO treatment for premium platform analytics", async () => {
@@ -292,10 +277,10 @@ describe("DashboardView.vue", () => {
     expect(wrapper.text()).toContain("7 platforms at launch");
   });
 
-  it("should show a friendly error (not the raw error) when getSidechains fails", async () => {
+  it("should show a friendly error (not the raw error) when the index call fails", async () => {
     // The raw transport string must NOT leak to the user — it goes to the
     // console only. The UI shows a friendly, actionable message instead.
-    mockGetSidechains.mockRejectedValue(new Error("Connection refused"));
+    mockGetMainnetSidechains.mockRejectedValue(new Error("Connection refused"));
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const wrapper = await mountDashboard();
     expect(wrapper.text()).toContain("Error loading dashboard");
@@ -305,40 +290,33 @@ describe("DashboardView.vue", () => {
     // The raw error string is logged for developers, never rendered.
     expect(wrapper.text()).not.toContain("Connection refused");
     expect(consoleSpy).toHaveBeenCalledWith(
-      "[DashboardView] Failed to load data:",
+      "[DashboardView] Failed to load mainnet sidechains:",
       expect.any(Error),
     );
-    consoleSpy.mockRestore();
-  });
-
-  it("should show error state when a getDeposits call fails", async () => {
-    mockGetDeposits.mockRejectedValue(new Error("Slot unavailable"));
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const wrapper = await mountDashboard();
-    expect(wrapper.text()).toContain("Error loading dashboard");
     consoleSpy.mockRestore();
   });
 
   it("should log error to console when loading fails", async () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    mockGetSidechains.mockRejectedValue(new Error("Timeout"));
+    mockGetMainnetSidechains.mockRejectedValue(new Error("Timeout"));
     await mountDashboard();
     expect(consoleSpy).toHaveBeenCalledWith(
-      "[DashboardView] Failed to load data:",
+      "[DashboardView] Failed to load mainnet sidechains:",
       expect.any(Error),
     );
     consoleSpy.mockRestore();
   });
 
-  it("should format large satoshi sums correctly", async () => {
-    mockGetSidechains.mockResolvedValue([SUMMARIES[0]]);
-    mockGetDeposits.mockImplementation(async (slot: number) => ({
-      slot,
-      chainId: `chain-${slot}`,
-      provisioned: true,
-      deposits: [deposit(2100000000000000n, slot)],
-      nextCursor: null,
-    }));
+  it("should format large treasury sums correctly", async () => {
+    mockGetMainnetSidechains.mockResolvedValue([
+      {
+        slot: 9,
+        title: "Whale",
+        description: "Big treasury",
+        activation_height: 978324,
+        treasury: { txid: "ab".repeat(32), vout: 0, value_sats: 2100000000000000 },
+      },
+    ]);
     const wrapper = await mountDashboard();
     expect(wrapper.text()).toContain("21000000.00000000");
   });

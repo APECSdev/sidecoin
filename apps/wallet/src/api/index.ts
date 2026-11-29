@@ -877,3 +877,46 @@ export async function getSwapPairs(coins: string): Promise<SwapPairInfo[]> {
   if (!res.ok) throw await swapErrorFrom(res);
   return (await res.json()) as SwapPairInfo[];
 }
+
+// ---------------------------------------------------------------------------
+// Mainnet drivechain index (owner order 2026-11-29: the platform activity
+// aggregates must be REAL mainnet data, not stale test-network records).
+// Served by the adapter's /v1/drivechain/* proxy, which reads the live
+// mainnet drivechain index server-side (the index sends no CORS headers).
+// ---------------------------------------------------------------------------
+
+/** A live mainnet drivechain slot, straight from the mainnet index. */
+export interface MainnetSidechain {
+  slot: number;
+  title: string;
+  description?: string;
+  vote_count?: number;
+  proposal_height?: number | null;
+  activation_height?: number | null;
+  /** Null while a slot is voted on but holds no treasury yet. */
+  treasury?: { txid: string; vout: number; value_sats: number } | null;
+}
+
+/**
+ * The sidechains actually holding slots on MAINNET today, with their live
+ * treasury values. This — not the retired test-network deposit tables —
+ * is the dashboards' platform-activity source of truth.
+ */
+export async function getMainnetSidechains(): Promise<MainnetSidechain[]> {
+  const base = _apiBaseUrl || DEFAULT_BASE_URL;
+  const res = await globalThis.fetch(`${base}/drivechain/sidechains`, {
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) {
+    throw new Error(
+      `Mainnet drivechain index returned HTTP ${res.status}.`,
+    );
+  }
+  const rows = (await res.json()) as MainnetSidechain[];
+  if (!Array.isArray(rows)) {
+    throw new Error(
+      "Mainnet drivechain index returned an unexpected shape.",
+    );
+  }
+  return rows;
+}
