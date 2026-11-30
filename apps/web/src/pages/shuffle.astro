@@ -1,0 +1,1094 @@
+---
+// apps/web/src/pages/shuffle.astro
+//
+// The eCash Shuffle specification — a draft for community review.
+// Served from: sidecoin.app/shuffle
+//
+// eCash Shuffle adapts the Bitcoin Cash CashShuffle protocol (version 300,
+// github.com/cashshuffle/spec — CoinShuffle rounds over a "blind, dumb
+// relay" server) to eCash (ECX): the same six-phase CoinShuffle state
+// machine and blame machinery, with the coordination transport moved from
+// a single TLS+protobuf server to Nostr relays (NIP-01 events, NIP-59
+// gift-wrapped unicast), and the transaction rules adapted to eCash's
+// replay-protection marker (nLockTime 499999998 — ecash-com/fast-facts
+// docs/replay-protection-and-coin-splitting.md).
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="eCash Shuffle — CoinShuffle for eCash over Nostr (Draft v0.1)"
+  description="eCash Shuffle: fixed-denomination CoinJoin mixing for eCash (ECX), adapted from the Bitcoin Cash CashShuffle protocol with Nostr relays as the blind coordination transport. Open draft specification for community review."
+>
+  <!-- Status banner -->
+  <section class="border-b border-gray-800 bg-ecash-950/30">
+    <div class="mx-auto max-w-3xl px-6 py-3 text-center">
+      <p class="text-xs font-semibold uppercase tracking-[0.2em] text-ecash-300">
+        Draft v0.1 · 2026-11-30 · Open for community review
+      </p>
+    </div>
+  </section>
+
+  <!-- Hero -->
+  <section class="mx-auto max-w-3xl px-6 pt-14 text-center">
+    <h1 class="text-4xl font-bold text-white md:text-5xl">eCash Shuffle</h1>
+    <p class="mx-auto mt-4 max-w-xl text-sm leading-6 text-gray-400">
+      Mix ECX with strangers on a transparent chain. Fixed-denomination
+      CoinJoin rounds with no coordinator to trust and no custodian to rob
+      you — the CoinShuffle protocol, deployed on Bitcoin Cash as
+      CashShuffle, adapted for eCash and moved onto Nostr relays.
+    </p>
+    <p class="mt-4 text-xs leading-5 text-gray-500">
+      By the Sidecoin team. Protocol:
+      <a
+        href="https://github.com/cashshuffle/spec/blob/master/SPECIFICATION.md"
+        class="text-ecash-300 underline hover:text-ecash-200">CashShuffle v300</a
+      > (Bitcoin Cash). Transport:
+      <a
+        href="https://github.com/nostr-protocol/nips/blob/master/01.md"
+        class="text-ecash-300 underline hover:text-ecash-200">Nostr</a
+      >
+      (NIP-01 / NIP-44 / NIP-59). Feedback:
+      <a
+        href="https://github.com/APECSdev/sidecoin/issues"
+        class="text-ecash-300 underline hover:text-ecash-200">GitHub issues</a
+      >
+      ·
+      <a
+        href="https://x.com/SidecoinApp"
+        class="text-ecash-300 underline hover:text-ecash-200">@SidecoinApp</a
+      >
+    </p>
+  </section>
+
+  <!-- TOC -->
+  <nav class="mx-auto max-w-3xl px-6 pt-10" aria-label="Specification contents">
+    <div
+      class="grid gap-2 rounded-xl border border-gray-800 bg-gray-950 p-5 text-xs sm:grid-cols-2"
+    >
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#abstract">Abstract</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#motivation">Motivation &amp; prior art</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#at-a-glance">Design at a glance</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#roles">1 · Roles &amp; trust model</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#transaction">2 · The shuffle transaction</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#phases">3 · The round lifecycle</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#nostr">4 · The Nostr transport</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#blame">5 · Blame &amp; exclusion</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#differences">6 · Differences from BCH CashShuffle</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#security">7 · Security considerations</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#questions">8 · Open questions</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#testbed">9 · Testbed: Sidecoin</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#changelog">Changelog &amp; references</a>
+    </div>
+  </nav>
+
+  <!-- Abstract -->
+  <section id="abstract" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">Abstract</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      A shuffle round assembles a single eCash transaction with exactly one
+      input of a fixed denomination from each of
+      <code class="text-ecash-300">N</code> players, and one fresh output of
+      the same denomination to each player. Because every output has the same
+      value and script type, and because each player's output address travels
+      to the round inside a layered onion, no one — not the other players, not
+      the coordination infrastructure, not a chain analyst — learns which
+      input paid for which output. Players keep custody of their keys the
+      whole time: nothing is signed until every player has independently
+      verified the assembled transaction.
+    </p>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      eCash Shuffle is an adaptation of
+      <strong class="text-white">CashShuffle</strong>, the Bitcoin Cash
+      deployment of the CoinShuffle protocol, to eCash (ECX) — a Bitcoin
+      hard fork whose addresses, signatures and transaction formats are
+      identical to Bitcoin's. The phase machine, the onion construction and
+      the blame machinery are carried over unchanged from the published
+      CashShuffle specification (version 300). Two things change:
+    </p>
+    <ul class="mt-4 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">Transport.</strong> The original protocol
+        coordinates over a TLS socket to a single shuffle server. eCash
+        Shuffle moves coordination onto
+        <strong class="text-white">Nostr relays</strong> — blind, dumb,
+        plural — so any wallet that can open a WebSocket can shuffle, and no
+        single operator can be seized, subpoenaed or siloed.
+      </li>
+      <li>
+        <strong class="text-white">Transaction rules.</strong> eCash shares
+        its UTXO set with Bitcoin up to the fork block, so every ECX
+        transaction carries eCash's replay-protection marker
+        (<code class="text-ecash-300">nLockTime = 499999998</code>) instead
+        of the original specification's
+        <code class="text-ecash-300">nLockTime = 0</code>.
+      </li>
+    </ul>
+  </section>
+
+  <!-- Motivation -->
+  <section id="motivation" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">Motivation &amp; prior art</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      eCash forked from Bitcoin at block
+      <strong class="text-white">973,728</strong> with identical address,
+      key and transaction formats. Everything that makes Bitcoin's ledger
+      transparent and clusterable applies verbatim to eCash: coins carry
+      their history on-chain, and exchange-side or chain-analysis
+      heuristics demix ordinary user behavior with ease.
+    </p>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The Bitcoin Cash community answered this with
+      <strong class="text-white">CashShuffle</strong> — CoinShuffle rounds
+      behind a deliberately minimal server. The
+      <a
+        href="https://github.com/cashshuffle/spec/blob/master/SPECIFICATION.md"
+        class="text-ecash-300 underline hover:text-ecash-200">published specification</a
+      >
+      describes that server as
+      <em>“an intentionally minimal server whose primary duties are to put
+      Clients into Pools and act as a blind (minimal logs) and dumb (minimal
+      complexity) relay of Protocol Messages.”</em> The cryptographic core is
+      <strong class="text-white">CoinShuffle</strong> itself — mixing with no
+      trusted middleman, in which players pass their output addresses through
+      a layered onion so that no individual learns the input→output mapping.
+      eCash Shuffle is the same idea on the eCash chain, with the blind,
+      dumb relay job taken over by Nostr's commodity infrastructure.
+    </p>
+    <ul class="mt-4 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <a
+          href="https://www.darrentapp.com/pdfs/coinshuffle.pdf"
+          class="text-ecash-300 underline hover:text-ecash-200">CoinShuffle paper</a
+        >
+        (Ruffing, Kate, Moreno-Sanchez) — practical decentralized coin mixing;
+        the shuffle this protocol runs.
+      </li>
+      <li>
+        <a
+          href="https://github.com/cashshuffle/spec"
+          class="text-ecash-300 underline hover:text-ecash-200">cashshuffle/spec</a
+        >
+        — the Bitcoin Cash specification (v300) this draft adapts, plus the
+        <a
+          href="https://github.com/cashshuffle/spec/blob/master/CASHFUSION.md"
+          class="text-ecash-300 underline hover:text-ecash-200">CashFusion</a
+        >
+        companion (see §8 — the honest answer to shuffling's
+        consolidation problem).
+      </li>
+      <li>
+        <a
+          href="https://github.com/Electron-Cash/Electron-Cash/wiki/CashShuffle-Documentation"
+          class="text-ecash-300 underline hover:text-ecash-200">Electron Cash CashShuffle documentation</a
+        >
+        — the production client that defined the six-phase state machine this
+        draft follows.
+      </li>
+    </ul>
+  </section>
+
+  <!-- At a glance -->
+  <section id="at-a-glance" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">Design at a glance</h2>
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full border-collapse text-sm">
+        <tbody class="align-top">
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">What it does</td>
+            <td class="py-3 text-gray-300">
+              Fixed-denomination CoinJoin: N same-value inputs in, N
+              indistinguishable outputs out, one transaction.
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">Protocol base</td>
+            <td class="py-3 text-gray-300">
+              CashShuffle v300 (Bitcoin Cash) — CoinShuffle rounds with a
+              six-phase state machine and blame sub-phases.
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">Transport</td>
+            <td class="py-3 text-gray-300">
+              Nostr relays (WSS). Broadcast = ephemeral NIP-01 events;
+              onion hops = NIP-59 gift-wrapped unicast.
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">Identity</td>
+            <td class="py-3 text-gray-300">
+              A fresh secp256k1 round key per player per round. Never the
+              wallet identity — the NIP-06 npub is public by design and MUST
+              NOT enter a shuffle.
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">Pool</td>
+            <td class="py-3 text-gray-300">
+              Fixed size N per round, N ≥ 3 (a deployment parameter per
+              denomination).
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">Inputs</td>
+            <td class="py-3 text-gray-300">
+              Exactly one P2WPKH UTXO per player, value &gt; denomination +
+              fee share + dust.
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">Outputs</td>
+            <td class="py-3 text-gray-300">
+              N uniform P2WPKH (<code class="text-ecash-300">bc1q…</code>)
+              shuffle outputs of exactly the denomination, plus each player's
+              own change output.
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">Transaction rules</td>
+            <td class="py-3 text-gray-300">
+              <code class="text-ecash-300">nVersion = 1</code> ·
+              <code class="text-ecash-300">nLockTime = 499999998</code> ·
+              every input
+              <code class="text-ecash-300">nSequence = 0xfffffffe</code> ·
+              ECDSA only (BIP-143 digest).
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">Fees</td>
+            <td class="py-3 text-gray-300">
+              Flat rate, split evenly N ways, paid from change outputs
+              (2 szats/vB in the Sidecoin reference deployment).
+            </td>
+          </tr>
+          <tr>
+            <td class="py-3 pr-4 font-semibold text-white">Misbehavior</td>
+            <td class="py-3 text-gray-300">
+              Blame phases; N−1 accusations exclude a player; the round
+              restarts without them. A griefer can waste time, never funds.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 1 Roles -->
+  <section id="roles" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">1 · Roles &amp; trust model</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The CashShuffle specification defines a
+      <em>Player</em> as “the unique representation of a Client within a
+      Pool… linked to its ephemeral keypair (Verification Key and Signing
+      Key) because all three die at the end of a Round.” eCash Shuffle keeps
+      that role exactly: each player is a wallet with one coin, one fresh
+      keypair, and a life that ends with the round.
+    </p>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The <strong class="text-white">Server</strong> role is split in two:
+    </p>
+    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">Relays.</strong> The blind, dumb relay
+        duties — forwarding broadcast and unicast messages between players —
+        move to a set of Nostr relays. No relay holds keys, funds or pool
+        state; a relay can only observe, delay, reorder or drop messages,
+        which the phase machine already tolerates (§3, §5). Using several
+        relays removes any single point of liveness failure.
+      </li>
+      <li>
+        <strong class="text-white">Determinism.</strong> The server's two
+        remaining jobs — assigning the session UUID and the player numbers —
+        become local computation. Rounds are time-slotted and identified by
+        hash; membership and numbering are derived from the registration
+        events themselves, so every honest player derives the same pool
+        without anyone deciding it (§4).
+      </li>
+    </ul>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      What each party learns, honestly:
+    </p>
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full border-collapse text-xs">
+        <thead>
+          <tr class="border-b border-gray-800 text-left text-gray-400">
+            <th class="py-2 pr-3 font-semibold">Party</th>
+            <th class="py-2 font-semibold">Sees</th>
+          </tr>
+        </thead>
+        <tbody class="align-top text-gray-300">
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-semibold text-white">Players</td>
+            <td class="py-2">
+              The final transaction — like everyone else on the chain. Not
+              the input→output mapping: outputs arrive out of an onion, and
+              the last player broadcasts them in shuffled order.
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-semibold text-white">Relays</td>
+            <td class="py-2">
+              Which IPs published which round events, when — and, per NIP-44's
+              own limitations list, “user IP may be seen by relays and all
+              intermediaries between user and relay.” Relay-side
+              anonymization is the player's job (§7).
+            </td>
+          </tr>
+          <tr>
+            <td class="py-2 pr-3 font-semibold text-white">Chain analysts</td>
+            <td class="py-2">
+              A transaction with N equal inputs and N equal outputs —
+              recognizable as a shuffle by design (that uniformity is the
+              point), but with no linkage inside it. The residual leak is
+              change outputs (§7).
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 2 Transaction -->
+  <section id="transaction" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">2 · The shuffle transaction</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The CashShuffle specification pins the transaction shape “in order to
+      avoid client identification and ensure compatibility.” eCash Shuffle
+      keeps every rule except the locktime:
+    </p>
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full border-collapse text-xs">
+        <thead>
+          <tr class="border-b border-gray-800 text-left text-gray-400">
+            <th class="py-2 pr-3 font-semibold">Rule</th>
+            <th class="py-2 pr-3 font-semibold">CashShuffle (BCH, v300)</th>
+            <th class="py-2 font-semibold">eCash Shuffle (v0.1)</th>
+          </tr>
+        </thead>
+        <tbody class="align-top text-gray-300">
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Signing</td>
+            <td class="py-2 pr-3">only ECDSA</td>
+            <td class="py-2">only ECDSA — P2WPKH inputs over the BIP-143 digest</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">nVersion</td>
+            <td class="py-2 pr-3 font-mono">1</td>
+            <td class="py-2 font-mono">1</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">nSequence (each input)</td>
+            <td class="py-2 pr-3 font-mono">0xfffffffe</td>
+            <td class="py-2 font-mono">0xfffffffe — unchanged</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">nLockTime</td>
+            <td class="py-2 pr-3 font-mono">0</td>
+            <td class="py-2 font-mono">499999998 — the eCash replay marker</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="mt-4 text-sm leading-6 text-gray-300">
+      <strong class="text-white">Why the locktime changes.</strong> eCash
+      shares its blocks and UTXO set with Bitcoin up to block 973,727, and
+      the transaction format is identical — so a plain ECX transaction can be
+      replayed onto Bitcoin and vice versa. eCash's opt-in protection is a
+      magic locktime:
+      <code class="text-ecash-300">499999998</code>
+      (<code class="text-ecash-300">LOCKTIME_THRESHOLD − 2</code>) is treated
+      as <strong class="text-white">final on eCash</strong> by a consensus
+      short-circuit in
+      <code class="text-ecash-300">IsFinalTx</code>, while Bitcoin — given at
+      least one input with <code class="text-ecash-300">nSequence &lt;
+      0xffffffff</code> — reads it as a far-future height lock and rejects
+      the transaction as non-final. The two rules compose with zero friction:
+      the replay marker needs <em>some</em> input below
+      <code class="text-ecash-300">0xffffffff</code>, and CashShuffle already
+      requires <em>every</em> input at
+      <code class="text-ecash-300">0xfffffffe</code>, a value the eCash
+      integration guide explicitly lists as valid for the marker. Betanet's
+      <code class="text-ecash-300">499999999</code> MUST never be used on
+      mainnet.
+    </p>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The marker is excluded from <code class="text-ecash-300">OP_CHECKLOCKTIMEVERIFY</code>
+      comparisons, so CLTV-timed inputs cannot join a round. That costs
+      nothing in v0.1: only standard P2WPKH inputs are allowed anyway.
+    </p>
+    <p class="mt-3 rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-5 text-gray-400">
+      <strong class="text-gray-200">Consistency with the rest of eCash.</strong>
+      This is not a shuffle-only quirk: the Sidecoin wallet's own deposit
+      transactions already carry
+      <code class="text-ecash-300">nLockTime = 499999998</code> on eCash
+      networks (<code>packages/shared/src/tx/deposit.ts</code>), and the
+      eCash integration checklist tells every wallet and exchange to set the
+      marker on all ECX transactions. A shuffle transaction is just another
+      ECX transaction.
+    </p>
+
+    <h3 class="mt-8 text-lg font-bold text-white">2.1 · Inputs, outputs, change</h3>
+    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">One input per player.</strong> Each player
+        commits exactly one UTXO of value strictly greater than
+        <em>denomination + fee share + dust limit</em>. Inputs are ordered
+        deterministically in the transaction (lexicographic by outpoint), so
+        every player assembles the identical unsigned transaction.
+      </li>
+      <li>
+        <strong class="text-white">Uniform shuffle outputs.</strong> All N
+        shuffle outputs MUST be P2WPKH paying fresh addresses on the wallet's
+        BIP-84 receive path
+        (<code class="text-ecash-300">m/84'/0'/0'/0/&#123;index&#125;</code> on
+        mainnet) and MUST carry exactly the denomination. Mixed script types
+        break the uniformity the shuffle exists to create; v0.1 allows
+        P2WPKH only.
+      </li>
+      <li>
+        <strong class="text-white">Change outputs.</strong> Each player takes
+        one change output of <em>input − denomination − fee share</em> to its
+        own wallet. Change outputs are inherently distinguishable (unequal
+        values, known ownership class) — that is the protocol's honest
+        residual leak, inherited from CashShuffle and addressed properly by
+        CashFusion (§8).
+      </li>
+      <li>
+        <strong class="text-white">Fees.</strong> The total fee is
+        <code class="text-ecash-300">ceil(vsize × feeRate)</code> for the
+        assembled transaction, split evenly: every player's change pays
+        <code class="text-ecash-300">ceil(total / N)</code>. The reference
+        deployment uses the Sidecoin wallet's flat rate of 2 szats/vB.
+      </li>
+    </ul>
+  </section>
+
+  <!-- 3 Phases -->
+  <section id="phases" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">3 · The round lifecycle</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      Registration forms the pool (§4); the shuffle itself is the six-phase
+      CoinShuffle state machine the Electron Cash client defined. Each player
+      buffers the messages it receives into a per-phase inbox and advances
+      only when the inbox is complete — the same
+      <em>inbox-completeness</em> discipline the original client uses, which
+      is what makes a lossy, reordered transport survivable.
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>Phase 1  ANNOUNCEMENT      all players broadcast: fresh round encryption key + change address
+Phase 2  SHUFFLING         player 1 wraps its output address as an onion (encrypted to
+                           players 2..N so each layer peels in ring order) and sends to 2;
+                           each player strips its layer, adds its own address wrapped the
+                           same way, shuffles the packet order, and forwards to the next
+Phase 3  BROADCAST OUTPUTS the last player strips the final layer, recovers all N output
+                           addresses in random order, and broadcasts the set
+Phase 4  EQUIVOCATION      every player broadcasts SHA-256 of the output list; all hashes
+                           MUST match, else blame
+Phase 5  SIGNING           every player broadcasts its signature over the identical
+                           unsigned transaction; every player verifies every signature;
+                           the completed transaction is broadcast to eCash
+Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusations exclude a
+                           player, and the round restarts without them</code></pre>
+    <ul class="mt-4 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">Phase 1.</strong> Players broadcast the
+        ephemeral encryption key used for the onion and the change address.
+        (The shuffled output address is never broadcast in the clear — only
+        the onion carries it.)
+      </li>
+      <li>
+        <strong class="text-white">Phase 2.</strong> Each hop verifies the
+        incoming ciphertexts are distinct (a duplicate means someone replayed
+        a packet — the original client's
+        <code class="text-ecash-300">different_ciphertexts</code> check) and
+        that the message came from the previous player in the ring; on
+        mismatch the player triggers the equivocation check instead of
+        forwarding garbage.
+      </li>
+      <li>
+        <strong class="text-white">Phase 3.</strong> Only the last player can
+        broadcast outputs. Every player MUST find its own output in the set —
+        a missing output is the
+        <code class="text-ecash-300">MISSING_OUTPUT</code> blame.
+      </li>
+      <li>
+        <strong class="text-white">Phase 4.</strong> The output-list hash
+        broadcast is the round's consensus point: it proves every player is
+        assembling the identical transaction before anyone signs anything.
+      </li>
+      <li>
+        <strong class="text-white">Phase 5.</strong> Signatures are exchanged
+        only after the hashes matched. A wrong signature is
+        <code class="text-ecash-300">INVALID_SIGNATURE</code> or
+        <code class="text-ecash-300">WRONG_TRANSACTION_SIGNATURE</code>
+        blame. Any player that collects the complete set may assemble and
+        broadcast; every player verifies the final transaction independently
+        before considering its coin spent.
+      </li>
+      <li>
+        <strong class="text-white">Abort semantics.</strong> If a player
+        vanishes mid-round the round dies — exactly as in the original
+        protocol, where “if one of the players closes their connection during
+        a round of shuffling then the shuffle is terminated and a new shuffle
+        should be initiated.” On relays, silence past a phase timeout is the
+        same event.
+      </li>
+    </ul>
+  </section>
+
+  <!-- 4 Nostr transport -->
+  <section id="nostr" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">4 · The Nostr transport</h2>
+
+    <h3 class="mt-6 text-lg font-bold text-white">4.1 · Why relays fit</h3>
+    <p class="mt-2 text-sm leading-6 text-gray-300">
+      The original protocol's server is valuable precisely because it is
+      worthless: it relays messages and forms pools, and a malicious one can
+      achieve nothing beyond denial of service and observation. That is a
+      <em>commodity</em> — and Nostr relays are the commodity version of it.
+      The fit is close enough to be worth spelling out:
+    </p>
+    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">Any client can join.</strong> The BCH
+        protocol rides a TLS/TCP socket with a magic-prefixed protobuf
+        framing — unusable from a browser. Nostr relays speak WSS with JSON
+        events: one transport serves the web wallet, the mobile app and the
+        desktop app from the same library.
+      </li>
+      <li>
+        <strong class="text-white">Plural by construction.</strong> Rounds
+        publish to a set of relays, not one server. Losing a relay costs
+        liveness, never correctness; there is no operator whose seizure or
+        silence stops every shuffle.
+      </li>
+      <li>
+        <strong class="text-white">The protocol already tolerates the
+        transport.</strong> Phase advancement is driven by inbox
+        completeness, duplicates are ignored, and blame handles liars — none
+        of that assumes an ordered, reliable channel.
+      </li>
+      <li>
+        <strong class="text-white">The stack is already here.</strong>
+        eCash Connect (our scan-to-connect specification) is Nostr-native,
+        and the Nostr ecosystem's primitives — event signing, NIP-44
+        encryption, NIP-59 wrapping — are exactly the message plumbing a
+        shuffle needs.
+      </li>
+    </ul>
+
+    <h3 class="mt-8 text-lg font-bold text-white">4.2 · Rounds, keys, registration</h3>
+    <p class="mt-2 text-sm leading-6 text-gray-300">
+      <strong class="text-white">Round keys.</strong> Every player generates
+      a fresh secp256k1 keypair per round. The public half is the
+      verification key of the original specification (and the Nostr event
+      key); the private half signs protocol messages. Round keys are never
+      reused across rounds and never derived from the wallet seed.
+    </p>
+    <p class="mt-3 rounded-lg border border-amber-700/40 bg-amber-950/20 p-4 text-xs leading-5 text-gray-400">
+      <strong class="text-gray-200">Never the npub.</strong> eCash Connect's
+      NIP-06 identity is <em>public by design</em> — one common npub per seed
+      that exists to be linked across platforms. Publishing a round message
+      with it would permanently label every shuffle that wallet ever joined.
+      eCash Shuffle keys are one-shot randoms, exactly like the original
+      specification's ephemeral keypairs that “die at the end of a Round.”
+    </p>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      <strong class="text-white">Time-slotted rounds.</strong> A round is
+      identified by denomination and time: rounds open every
+      <code class="text-ecash-300">T</code> seconds (60 proposed), and
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>roundId = SHA-256( "ecash-shuffle-v0" || denominationSats || epochIndex )</code></pre>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      <strong class="text-white">Registration.</strong> A player joins by
+      publishing a <strong class="text-white">kind 20010</strong> event
+      (Nostr's ephemeral range, 20000–29999 — relays are not expected to
+      store them, matching the original server's in-memory pools), signed
+      with the round key, tagged with the round and denomination:
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>&#123;
+  "kind": 20010,
+  "pubkey": "&lt;player round key — the verification key&gt;",
+  "tags": [
+    ["shuffle", "&lt;roundId hex&gt;"],
+    ["denom", "&lt;denomination in sats&gt;"]
+  ],
+  "content": "&#123; \"v\": 0, \"feeRate\": 2, \"input\": \"&lt;outpoint&gt;\" &#125;"
+&#125;</code></pre>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      <strong class="text-white">Deterministic pools.</strong> At the epoch
+      boundary plus a grace window (10 s proposed, for relay propagation
+      skew), every client selects the pool independently: order all
+      registrations by <code class="text-ecash-300">(created_at, event id)</code>,
+      take the first <code class="text-ecash-300">N</code>, sort the members
+      by pubkey ascending, and that order is the player numbering
+      <code class="text-ecash-300">1…N</code>. Overflow players wait for the
+      next epoch. If two clients' views of the registration set diverge, the
+      disagreement surfaces as a phase-4 hash mismatch and the round aborts —
+      <strong class="text-white">nothing is ever signed before universal
+      agreement</strong>, so a divergent pool can only cost time, never
+      funds. The session UUID of the original protocol is replaced by the
+      roundId, which everyone derives identically.
+    </p>
+
+    <h3 class="mt-8 text-lg font-bold text-white">4.3 · Broadcast vs unicast</h3>
+    <p class="mt-2 text-sm leading-6 text-gray-300">
+      The original protocol distinguishes broadcast messages (to_key null)
+      from unicast (to_key set). eCash Shuffle maps them onto Nostr directly:
+    </p>
+    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">Broadcast</strong> — a
+        <strong class="text-white">kind 20011</strong> ephemeral event signed
+        by the round key, tagged
+        <code class="text-ecash-300">["shuffle", roundId]</code> plus the
+        phase. Subscribing to
+        <code class="text-ecash-300">&#123; "kinds": [20010, 20011, 1059] &#125;</code>
+        with the round tag is the whole subscription state a client needs.
+      </li>
+      <li>
+        <strong class="text-white">Unicast (the onion hops)</strong> — a
+        <a
+          href="https://github.com/nostr-protocol/nips/blob/master/59.md"
+          class="text-ecash-300 underline hover:text-ecash-200">NIP-59</a
+        >
+        gift wrap: the packet rides as an unsigned rumor, is sealed
+        (kind 13, <a
+          href="https://github.com/nostr-protocol/nips/blob/master/44.md"
+          class="text-ecash-300 underline hover:text-ecash-200">NIP-44</a
+        >-encrypted, signed by the sender's round key, no tags), and the gift
+        wrap (kind 1059) is signed by a fresh random key and p-tags only the
+        recipient.
+      </li>
+    </ul>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      This is strictly better privacy than the BCH server model. The server
+      validated and saw <code class="text-ecash-300">from_key</code> and
+      <code class="text-ecash-300">to_key</code> on every unicast — both
+      endpoints of every hop. Under NIP-59's layer split the seal carries no
+      recipient and the gift wrap no sender, so no single relay event reveals
+      both ends of a hop. Message authenticity does not depend on any of
+      this: every packet is signed by the sender's round key and verified by
+      the recipient against the pool membership.
+    </p>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The packet inside the event is a JSON object mirroring the original
+      protobuf Packet — one wire object, both delivery modes:
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>&#123;
+  "round": "&lt;roundId hex&gt;",
+  "from":  "&lt;sender round key hex&gt;",
+  "to":    "&lt;recipient round key hex | null&gt;",   // null = broadcast
+  "phase": "announcement | shuffling | broadcast-outputs | equivocation | signing | blame",
+  "packet": &#123; … phase payload … &#125;,
+  "sig":    "&lt;signature over the canonical packet serialization with the round key&gt;"
+&#125;</code></pre>
+
+    <h3 class="mt-8 text-lg font-bold text-white">4.4 · Timeouts &amp; relay policy</h3>
+    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">Timers are client-side.</strong> Each
+        phase has a timeout; expiry means the absent player is treated as
+        gone (round abort) or blamed (if evidence identifies a miscreant) —
+        the same outcomes as the server-driven protocol. Relays carry no
+        obligation to enforce anything.
+      </li>
+      <li>
+        <strong class="text-white">Multiple relays.</strong> A client MUST
+        publish to at least 2 relays and SHOULD use 3+, from a published
+        default list plus any the user adds. Relay choice is not a trust
+        decision — it is a liveness and overlap decision.
+      </li>
+      <li>
+        <strong class="text-white">Relay policy is the relay's.</strong>
+        Relays MAY require authentication, rate-limit, or drop ephemeral
+        kinds entirely; clients treat that as congestion and move on.
+      </li>
+    </ul>
+  </section>
+
+  <!-- 5 Blame -->
+  <section id="blame" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">5 · Blame &amp; exclusion</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The blame machinery is inherited unchanged, including its decision
+      rule: “if the server got N−1 messages from players to exclude a player
+      with verification key <code class="text-ecash-300">accused_key</code>,
+      then the player with this verification key should be excluded.” On
+      eCash Shuffle every player verifies the N−1 accusations itself — they
+      are signed round events — and drops the accused from its local pool
+      state. The round then restarts with the remaining players and fresh
+      keys, exactly as the original client's blame handlers do (“restart the
+      round with broadcasting the new key”).
+    </p>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The blame reasons are the original set:
+    </p>
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full border-collapse text-xs">
+        <thead>
+          <tr class="border-b border-gray-800 text-left text-gray-400">
+            <th class="py-2 pr-3 font-semibold">Reason</th>
+            <th class="py-2 font-semibold">Meaning</th>
+          </tr>
+        </thead>
+        <tbody class="align-top text-gray-300">
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">INSUFFICIENT_FUNDS</td>
+            <td class="py-2">A player's input cannot cover denomination + fee share (+ dust).</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">MISSING_OUTPUT</td>
+            <td class="py-2">A player did not deliver its output address to the onion.</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">EQUIVOCATION_FAILURE</td>
+            <td class="py-2">A player sent different values to different players.</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">SHUFFLE_FAILURE</td>
+            <td class="py-2">The onion broke — duplicate ciphertexts, malformed layers.</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">SHUFFLE_AND_EQUIVOCATION_FAILURE</td>
+            <td class="py-2">Both at once — the combined handler of the original client.</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">INVALID_SIGNATURE</td>
+            <td class="py-2">A protocol message signature does not verify.</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">WRONG_TRANSACTION_SIGNATURE</td>
+            <td class="py-2">A player signed a different transaction than the round assembled.</td>
+          </tr>
+          <tr>
+            <td class="py-2 pr-3 font-mono text-ecash-300">LIAR</td>
+            <td class="py-2">A blame itself was provably false — blame the accuser.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="mt-4 text-sm leading-6 text-gray-300">
+      <strong class="text-white">No global ban list.</strong> The BCH server
+      kept its own bans; on relays there is no global authority to appeal
+      to, and per-key bans are nearly meaningless anyway because round keys
+      are single-use. Exclusion is therefore per-round and local — a griefer
+      can stall rounds (see §7 for spam economics) but gains nothing else:
+      it never holds another player's funds, its false inputs are caught
+      before signing, and its cost is a round restart.
+    </p>
+  </section>
+
+  <!-- 6 Differences -->
+  <section id="differences" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">6 · Differences from BCH CashShuffle</h2>
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full border-collapse text-xs">
+        <thead>
+          <tr class="border-b border-gray-800 text-left text-gray-400">
+            <th class="py-2 pr-3 font-semibold">Aspect</th>
+            <th class="py-2 pr-3 font-semibold">CashShuffle (BCH, v300)</th>
+            <th class="py-2 font-semibold">eCash Shuffle (v0.1)</th>
+          </tr>
+        </thead>
+        <tbody class="align-top text-gray-300">
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Framing</td>
+            <td class="py-2 pr-3 font-mono">TCP/TLS · magic 0x42bcc32669467873 · 4-byte length · protobuf</td>
+            <td class="py-2">NIP-01 events over WSS · JSON packets</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Coordinator</td>
+            <td class="py-2 pr-3">Single server assigns session UUID + player numbers</td>
+            <td class="py-2">Relay set; time-slotted roundIds; deterministic membership + numbering</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Unicast metadata</td>
+            <td class="py-2 pr-3">Server sees from_key and to_key</td>
+            <td class="py-2">No single relay event shows both endpoints (NIP-59 seal/wrap split)</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Ban authority</td>
+            <td class="py-2 pr-3">Server ban list</td>
+            <td class="py-2">Per-round local exclusion, N−1 rule unchanged</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">nLockTime</td>
+            <td class="py-2 pr-3 font-mono">0</td>
+            <td class="py-2 font-mono">499999998 (eCash replay marker, final on eCash only)</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">nSequence</td>
+            <td class="py-2 pr-3 font-mono">0xfffffffe</td>
+            <td class="py-2 font-mono">0xfffffffe (also satisfies the marker's sequence condition)</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Address formats</td>
+            <td class="py-2 pr-3">BCH CashAddr</td>
+            <td class="py-2">Bitcoin-identical; v0.1 rounds are P2WPKH-only (bc1q…)</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Registration</td>
+            <td class="py-2 pr-3">verification key + amount + version + shuffle_type</td>
+            <td class="py-2">kind-20010 event: verification key + amount + version (type dropped — one shuffle type)</td>
+          </tr>
+          <tr>
+            <td class="py-2 pr-3">Transport privacy</td>
+            <td class="py-2 pr-3">One server sees every player's IP</td>
+            <td class="py-2">Each relay sees its publishers' IPs; Tor/VPN recommended; multi-relay by default</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 7 Security -->
+  <section id="security" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">7 · Security considerations</h2>
+    <ul class="mt-4 space-y-4 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">Funds safety does not depend on the
+        transport.</strong> No player signs until it has the same output
+        list (phase 4 hash match) and its own output in it; every signature
+        is verified before assembly. A hostile relay coalition can delay or
+        kill rounds, never redirect funds.
+      </li>
+      <li>
+        <strong class="text-white">IP↔key visibility is inherited, not
+        solved.</strong> The BCH server saw every player's IP at TLS
+        connect; each Nostr relay sees the IPs that publish to it. NIP-44's
+        limitations section is explicit that “user IP may be seen by relays
+        and all intermediaries between user and relay.” Desktop and mobile
+        SHOULD shuffle over Tor or a trusted VPN. The browser wallet cannot
+        — see the honesty note below.
+      </li>
+      <li>
+        <strong class="text-white">Change outputs are the residual leak.</strong>
+        CashFusion's authors put it plainly: “after shuffling a wallet, a
+        user will inevitably wish to consolidate several coins, and for this
+        another tool is needed.” Re-spending shuffled coins together
+        re-links them. Shuffled coins should be spent one at a time until
+        CashFusion-style variable-amount rounds exist for eCash (§8).
+      </li>
+      <li>
+        <strong class="text-white">Sybil griefing is cheap on a free relay
+        network.</strong> Fake registrations can fill pools with ghosts and
+        abort rounds at phase 4. This costs liveness only, but it is the one
+        attack the N−1 rule cannot eject — ghost players fail the round as
+        a whole rather than being individually provably guilty. v0.1
+        accepts this and retries; anti-spam options (registration proof of
+        work, authenticated or paid relays) are an open question (§8).
+      </li>
+      <li>
+        <strong class="text-white">Rounds are recognizable on-chain — by
+        design.</strong> A transaction with N equal inputs and N equal
+        outputs IS a shuffle; the uniformity is the privacy mechanism, and
+        the CashShuffle glossary is candid that identical amounts are what
+        “normalizes the uniquely identifiable characteristic which privacy
+        attackers rely upon.” What the analyst cannot do is resolve the
+        mapping inside the round.
+      </li>
+      <li>
+        <strong class="text-white">Key hygiene.</strong> Round keys are
+        single-use. Reusing a round key across rounds links them to each
+        other; deriving a round key from the wallet seed links the round to
+        the wallet forever. Both are protocol violations.
+      </li>
+      <li>
+        <strong class="text-white">Timing analysis.</strong> Onion hops are
+        sequential, so the message timing of hops 2…N is public to relays.
+        The output list itself is not, and the final ordering is the last
+        player's shuffle of a fully mixed set. Clients SHOULD add small
+        random delays per hop and avoid wallet-identifying fee or dust
+        quirks in change outputs.
+      </li>
+    </ul>
+    <p class="mt-3 rounded-lg border border-amber-700/40 bg-amber-950/20 p-4 text-xs leading-5 text-gray-400">
+      <strong class="text-gray-200">Honesty note for reviewers — the browser
+      gap.</strong> The web wallet can speak WSS to relays but cannot route
+      through Tor from a browser tab. Shuffling from the browser therefore
+      exposes the user's IP to the relay set — the same exposure a single
+      BCH server had, pluralized across relays. The web wallet MAY ship the
+      feature with that warning; desktop and mobile are the transports that
+      can close it.
+    </p>
+  </section>
+
+  <!-- 8 Open questions -->
+  <section id="questions" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">8 · Open questions</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      Deliberately not decided in v0.1 — these are the knobs the community
+      should argue about first:
+    </p>
+    <ol class="mt-4 list-decimal space-y-3 pl-5 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">Denomination tiers.</strong> Fixed
+        denominations are the protocol's core constraint. Which sats tiers,
+        how many, and who publishes the list (each wallet? a signed
+        kind-30078 event so all clients agree?).
+      </li>
+      <li>
+        <strong class="text-white">Pool size N.</strong> Small pools shuffle
+        often (liveness); large pools shuffle harder (anonymity). Per-tier
+        N? Per-client choice with a floor of 3?
+      </li>
+      <li>
+        <strong class="text-white">Epoch cadence and timeouts.</strong> The
+        60 s epoch, 10 s grace, and per-phase timeouts are proposals, not
+        measurements.
+      </li>
+      <li>
+        <strong class="text-white">The default relay set.</strong> Public
+        relays, community relays, or a Sidecoin-operated relay? Spam policy
+        (NIP-13 proof of work on registration, NIP-42 auth, paid relays)?
+      </li>
+      <li>
+        <strong class="text-white">Browser exposure.</strong> Ship shuffle
+        in the web wallet with the IP caveat, or desktop/mobile only until
+        a Tor story exists?
+      </li>
+      <li>
+        <strong class="text-white">After v0.1: CashFusion.</strong> Fixed
+        denominations make consolidation the standing weakness of every
+        CoinShuffle deployment. A variable-amount, blind-commitment fusion
+        layer (the CashFusion design, already specified for BCH in the same
+        repository) is the natural v2 for eCash.
+      </li>
+    </ol>
+  </section>
+
+  <!-- 9 Testbed -->
+  <section id="testbed" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">9 · Testbed: Sidecoin</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      Nothing on this page is implemented yet — this draft is step one. The
+      intended path, in order:
+    </p>
+    <ul class="mt-4 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">Protocol core</strong> in
+        <code class="text-ecash-300">packages/shared</code> — the six-phase
+        state machine, packet serialization, deterministic pool assembly
+        and the blame handlers, with a published test-vector suite so any
+        implementation can be checked against the same rounds.
+      </li>
+      <li>
+        <strong class="text-white">Wallet integration</strong> — a Shuffle
+        view in the desktop wallet first (Tor-capable), then mobile, then
+        the web wallet with the §7 browser-gap warning.
+      </li>
+      <li>
+        <strong class="text-white">A live pilot</strong> — real rounds at a
+        small denomination on eCash mainnet, results published here.
+      </li>
+    </ul>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The Sidecoin wallet already provides every building block a client
+      needs: BIP-84 receive addresses for shuffle outputs, flat-fee
+      transaction building, Esplora-based UTXO fetch and broadcast, and the
+      Nostr key plumbing from eCash Connect.
+    </p>
+  </section>
+
+  <!-- Changelog + references -->
+  <section id="changelog" class="mx-auto max-w-3xl px-6 pb-24 pt-12">
+    <h2 class="text-2xl font-bold text-white">Changelog</h2>
+    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">v0.1</strong> — 2026-11-30 — initial draft
+        for community review: CashShuffle v300 phase machine and blame set
+        on eCash; Nostr relay transport (kinds 20010/20011, NIP-59 unicast);
+        time-slotted deterministic pools; replay-marker locktime
+        499999998; P2WPKH-only v0.1 rounds; open questions listed honestly.
+      </li>
+    </ul>
+
+    <h2 class="mt-10 text-2xl font-bold text-white">References</h2>
+    <ul class="mt-3 space-y-2 text-xs leading-6 text-gray-400">
+      <li>
+        CashShuffle specification (v300) and CashFusion —
+        <a
+          href="https://github.com/cashshuffle/spec"
+          class="text-ecash-300 underline hover:text-ecash-200">github.com/cashshuffle/spec</a
+        >
+      </li>
+      <li>
+        CoinShuffle: Practical Decentralized Coin Mixing for Bitcoin —
+        <a
+          href="https://www.darrentapp.com/pdfs/coinshuffle.pdf"
+          class="text-ecash-300 underline hover:text-ecash-200">paper</a
+        >
+        · <a
+          href="https://web.archive.org/web/20191027183101/http://crypsys.mmci.uni-saarland.de/projects/CoinShuffle/"
+          class="text-ecash-300 underline hover:text-ecash-200">project overview</a
+        >
+      </li>
+      <li>
+        Electron Cash CashShuffle client documentation (the six phases and
+        blame handlers):
+        <a
+          href="https://github.com/Electron-Cash/Electron-Cash/wiki/CashShuffle-Documentation"
+          class="text-ecash-300 underline hover:text-ecash-200">wiki</a
+        >
+      </li>
+      <li>
+        eCash integration guide — fork parameters, replay protection
+        (nLockTime 499999998, consensus commit
+        <code>68af206</code>):
+        <a
+          href="https://github.com/ecash-com/fast-facts"
+          class="text-ecash-300 underline hover:text-ecash-200">github.com/ecash-com/fast-facts</a
+        >
+        · <a
+          href="https://ecash.com/"
+          class="text-ecash-300 underline hover:text-ecash-200">ecash.com</a
+        >
+      </li>
+      <li>
+        NIP-01 (events, filters, ephemeral kinds) · NIP-44 (versioned
+        encryption) · NIP-59 (gift wrap):
+        <a
+          href="https://github.com/nostr-protocol/nips"
+          class="text-ecash-300 underline hover:text-ecash-200">github.com/nostr-protocol/nips</a
+        >
+      </li>
+      <li>
+        BIP-32 / BIP-39 / BIP-84 (wallet derivation) · BIP-143 (segwit
+        digest):
+        <a
+          href="https://github.com/bitcoin/bips"
+          class="text-ecash-300 underline hover:text-ecash-200">github.com/bitcoin/bips</a
+        >
+      </li>
+      <li>
+        eCash Connect — the Sidecoin team's scan-to-connect specification
+        (NIP-06 identity), on this site:
+        <a
+          href="/ecash-connect"
+          class="text-ecash-300 underline hover:text-ecash-200">/ecash-connect</a
+        >
+      </li>
+    </ul>
+
+    <div class="mt-10 rounded-xl border border-ecash-600/40 bg-ecash-950/30 p-6 text-center">
+      <p class="text-sm font-semibold text-white">
+        This is a draft. Rip it apart.
+      </p>
+      <p class="mt-1 text-xs leading-5 text-gray-400">
+        Builders: implement it, break it, and tell us. Review at
+        <a
+          href="https://github.com/APECSdev/sidecoin/issues"
+          class="text-ecash-300 underline hover:text-ecash-200">GitHub issues</a
+        >
+        or <a
+          href="https://x.com/SidecoinApp"
+          class="text-ecash-300 underline hover:text-ecash-200">@SidecoinApp</a
+        >.
+      </p>
+    </div>
+  </section>
+</BaseLayout>
