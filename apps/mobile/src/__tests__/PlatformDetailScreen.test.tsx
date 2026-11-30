@@ -268,11 +268,13 @@ function treeText(node: ReactTestRendererJSON | string | null): string {
     .replace(/\s+/g, " ");
 }
 
-/** Render, press the tab labelled `label`, return the new text. */
+/** Render, open the hamburger menu, press the section, return the text. */
 function pressTab(platformId: string, tabId: string): string {
   mockPlatformId = platformId;
   const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
-  fireEvent.press(getByTestId(`platform-tab-${tabId}`));
+  // Sections live behind the hamburger menu (owner order 2026-11-30).
+  fireEvent.press(getByTestId("platform-menu-button"));
+  fireEvent.press(getByTestId(`platform-menu-${tabId}`));
 
   const tree = toJSON();
   return tree && !Array.isArray(tree) ? treeText(tree) : "";
@@ -336,7 +338,8 @@ describe("PlatformDetailScreen", () => {
     for (let i = 0; i < 8; i++) {
       await act(async () => {});
     }
-    fireEvent.press(getByTestId("platform-tab-parent-chain"));
+    fireEvent.press(getByTestId("platform-menu-button"));
+    fireEvent.press(getByTestId("platform-menu-parent-chain"));
     // TextInput values are props, not text nodes — assert via display value.
     expect(
       getByDisplayValue(`s9_${THUNDER_ADDRESS_0}_abc123`),
@@ -348,17 +351,19 @@ describe("PlatformDetailScreen", () => {
     const text = mountPlatform("thunder");
     expect(text).toContain("Thunder Network");
     expect(text).toContain("Platform · Slot 9");
-    expect(text).toContain("Overview");
-    expect(text).toContain("Parent Chain");
-    expect(text).toContain("Activity");
-    expect(text).toContain("Payments");
+    // Sections are behind the hamburger menu; the payments FORM renders
+    // on the main screen (owner order 2026-11-30).
+    expect(text).toContain("Main screen");
+    expect(text).toContain("Thunder Payments");
+    expect(text).toContain("Send Payment");
   });
 
-  it("renders horizontal feature tabs for Basic platforms", () => {
-    const text = mountPlatform("thunder");
-    expect(text).toContain("Payments");
+  it("lists the platform sections behind the hamburger menu", () => {
+    const text = pressTab("thunder", "channels");
     expect(text).toContain("Channels");
     expect(text).toContain("Liquidity");
+    // Payments is NOT a menu section anymore — it lives on main.
+    expect(text).not.toContain("platform-menu-payments");
   });
 
   it("renders Thunder-specific overview actions", () => {
@@ -369,8 +374,8 @@ describe("PlatformDetailScreen", () => {
     expect(text).toContain("Liquidity planner");
   });
 
-  it("can switch to the Thunder Payments tab", () => {
-    const text = pressTab("thunder", "payments");
+  it("renders Thunder Payments on the MAIN screen (owner order 2026-11-30)", () => {
+    const text = mountPlatform("thunder");
     expect(text).toContain("Thunder Payments");
     expect(text).toContain("Send Payment");
     expect(text).toContain("Send to a Thunder address");
@@ -485,7 +490,7 @@ describe("PlatformDetailScreen", () => {
   it("relays a Thunder send and shows the result", async () => {
     mockPlatformId = "thunder";
     const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
-    fireEvent.press(getByTestId("platform-tab-payments"));
+
     fireEvent.changeText(
       getByTestId("thunder-send-address"),
       "8twUkpctzwgbjqi5o14qWjrD9uk",
@@ -514,7 +519,7 @@ describe("PlatformDetailScreen", () => {
     );
     mockPlatformId = "thunder";
     const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
-    fireEvent.press(getByTestId("platform-tab-payments"));
+
     fireEvent.changeText(
       getByTestId("thunder-send-address"),
       "8twUkpctzwgbjqi5o14qWjrD9uk",
@@ -534,7 +539,8 @@ describe("PlatformDetailScreen", () => {
   it("reviews then broadcasts an M5 deposit (two explicit steps)", async () => {
     mockPlatformId = "thunder";
     const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
-    fireEvent.press(getByTestId("platform-tab-parent-chain"));
+    fireEvent.press(getByTestId("platform-menu-button"));
+    fireEvent.press(getByTestId("platform-menu-parent-chain"));
     fireEvent.changeText(getByTestId("thunder-deposit-amount"), "0.001");
     fireEvent.press(getByTestId("thunder-deposit-review"));
     await act(async () => {});
@@ -566,7 +572,7 @@ describe("PlatformDetailScreen", () => {
   it("advances the receive address on demand", async () => {
     mockPlatformId = "thunder";
     const { getByTestId, getByDisplayValue } = render(<PlatformDetailScreen />);
-    fireEvent.press(getByTestId("platform-tab-payments"));
+
     await act(async () => {});
 
     (service.thunderReceiveAddress as jest.Mock).mockResolvedValueOnce({
@@ -596,7 +602,8 @@ describe("PlatformDetailScreen", () => {
     );
     // Let the receive + escrow effects settle (both resolve instantly).
     for (let i = 0; i < 6; i++) await act(async () => {});
-    fireEvent.press(getByTestId("platform-tab-parent-chain"));
+    fireEvent.press(getByTestId("platform-menu-button"));
+    fireEvent.press(getByTestId("platform-menu-parent-chain"));
     await act(async () => {});
 
     // TextInput values are props, not text nodes (thunder receive-test
@@ -628,7 +635,8 @@ describe("PlatformDetailScreen", () => {
     for (let i = 0; i < 6; i++) await act(async () => {});
     // The flush platform's single feature tab ("status") carries the
     // live asset registry.
-    fireEvent.press(getByTestId("platform-tab-status"));
+    fireEvent.press(getByTestId("platform-menu-button"));
+    fireEvent.press(getByTestId("platform-menu-status"));
     await act(async () => {});
 
     const tree = toJSON();
@@ -663,7 +671,8 @@ describe("PlatformDetailScreen", () => {
     });
 
     const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
-    fireEvent.press(getByTestId("platform-tab-parent-chain"));
+    fireEvent.press(getByTestId("platform-menu-button"));
+    fireEvent.press(getByTestId("platform-menu-parent-chain"));
     fireEvent.changeText(getByTestId("flush-deposit-amount"), "0.001");
     fireEvent.press(getByTestId("flush-deposit-review"));
     await act(async () => {});

@@ -23,7 +23,7 @@
 //   • The `xl` two-column layouts stack, since a phone is always < xl.
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import type { RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -165,7 +165,11 @@ export function PlatformDetailScreen(): React.JSX.Element {
   // badges — every platform simply works.
   const entitlements = useEntitlements();
   const pro = isProPlan(entitlements);
-  const [selectedTabId, setSelectedTabId] = useState("");
+  // Owner order 2026-11-30: money actions (send/receive) live on the MAIN
+  // screen; every other section is behind the hamburger menu. "main" is a
+  // pseudo-section id — the platform menu lists it as "Main screen".
+  const [selectedTabId, setSelectedTabId] = useState("main");
+  const [menuOpen, setMenuOpen] = useState(false);
   const [selectedBitNamesContact, setSelectedBitNamesContact] = useState("");
 
   const platform = useMemo(() => {
@@ -531,7 +535,13 @@ export function PlatformDetailScreen(): React.JSX.Element {
         ],
         kind: "overview",
       },
-      ...platform.featureTabs.map((tab): PlatformTab => ({
+      // Thunder's Payments section is NOT a tab anymore (owner order
+      // 2026-11-30) — its send/receive forms render on the main screen.
+      ...platform.featureTabs
+        .filter(
+          (tab) => !(platform.id === "thunder" && tab.id === "payments"),
+        )
+        .map((tab): PlatformTab => ({
         ...tab,
         kind:
           platform.id === "thunder" && tab.id === "payments"
@@ -578,7 +588,7 @@ export function PlatformDetailScreen(): React.JSX.Element {
     }
 
     setSelectedTabId((current) => {
-      if (!tabs.some((tab) => tab.id === current)) {
+      if (current !== "main" && !tabs.some((tab) => tab.id === current)) {
         return tabs[0].id;
       }
       return current;
@@ -976,39 +986,97 @@ export function PlatformDetailScreen(): React.JSX.Element {
             </Alert>
           ) : null}
           <View style={styles.tabsCard}>
-            <View style={styles.tabRow}>
-              {platformTabs.map((tab) => (
-                <Pressable
-                  key={tab.id}
-                  testID={`platform-tab-${tab.id}`}
-                  accessibilityRole="button"
-                  onPress={() => setSelectedTabId(tab.id)}
-                  style={[
-                    styles.tabButton,
-                    selectedTabId === tab.id
-                      ? styles.tabButtonActive
-                      : styles.tabButtonInactive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.tabButtonText,
-                      selectedTabId === tab.id
-                        ? styles.tabButtonTextActive
-                        : styles.tabButtonTextInactive,
-                    ]}
-                  >
-                    {tab.label}
-                  </Text>
-                </Pressable>
-              ))}
+            <View style={styles.menuBar}>
+              <Pressable
+                testID="platform-menu-button"
+                accessibilityRole="button"
+                accessibilityLabel="Open platform menu"
+                onPress={() => setMenuOpen(true)}
+                style={styles.menuButton}
+              >
+                <Text style={styles.menuButtonText}>
+                  ☰{" "}
+                  {selectedTabId === "main"
+                    ? "Main screen"
+                    : selectedTab
+                      ? selectedTab.label
+                      : "Main screen"}
+                </Text>
+              </Pressable>
             </View>
 
-            {selectedTab?.kind === "overview" ? (
+            <Modal
+              visible={menuOpen}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setMenuOpen(false)}
+            >
+              <Pressable
+                testID="platform-menu-overlay"
+                style={styles.menuOverlay}
+                onPress={() => setMenuOpen(false)}
+              >
+                <View style={styles.menuPanel}>
+                  <Pressable
+                    testID="platform-menu-main"
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setSelectedTabId("main");
+                      setMenuOpen(false);
+                    }}
+                    style={styles.menuItem}
+                  >
+                    <Text
+                      style={[
+                        styles.menuItemText,
+                        selectedTabId === "main"
+                          ? styles.menuItemTextActive
+                          : null,
+                      ]}
+                    >
+                      Main screen
+                    </Text>
+                  </Pressable>
+                  {platformTabs.map((tab) => (
+                    <Pressable
+                      key={tab.id}
+                      testID={`platform-menu-${tab.id}`}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setSelectedTabId(tab.id);
+                        setMenuOpen(false);
+                      }}
+                      style={styles.menuItem}
+                    >
+                      <Text
+                        style={[
+                          styles.menuItemText,
+                          selectedTabId === tab.id
+                            ? styles.menuItemTextActive
+                            : null,
+                        ]}
+                      >
+                        {tab.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </Pressable>
+            </Modal>
+
+            {selectedTab?.kind === "overview" || selectedTabId === "main" ? (
               <View style={styles.sectionColumn}>
                 <View>
-                  <Text style={styles.sectionHeading}>{selectedTab.title}</Text>
-                  <Text style={styles.sectionBody}>{selectedTab.body}</Text>
+                  <Text style={styles.sectionHeading}>
+                    {selectedTabId === "main"
+                      ? `${platform.displayName} overview`
+                      : selectedTab!.title}
+                  </Text>
+                  <Text style={styles.sectionBody}>
+                    {selectedTabId === "main"
+                      ? `${platform.displayName} platform summary, balances, actions, and recent activity.`
+                      : selectedTab!.body}
+                  </Text>
 
                   {platform.id === "thunder" ? (
                     <View style={styles.overviewGrid}>
@@ -1019,7 +1087,8 @@ export function PlatformDetailScreen(): React.JSX.Element {
                         </Text>
                         <Pressable
                           accessibilityRole="button"
-                          onPress={() => setSelectedTabId("payments")}
+                          testID="thunder-open-payments"
+                          onPress={() => setSelectedTabId("main")}
                           style={styles.solidButton}
                         >
                           <Text style={styles.solidButtonText}>
@@ -1035,7 +1104,7 @@ export function PlatformDetailScreen(): React.JSX.Element {
                         </Text>
                         <Pressable
                           accessibilityRole="button"
-                          onPress={() => setSelectedTabId("payments")}
+                          onPress={() => setSelectedTabId("main")}
                           style={styles.outlineButton}
                         >
                           <Text style={styles.outlineButtonText}>
@@ -1075,6 +1144,23 @@ export function PlatformDetailScreen(): React.JSX.Element {
                           </Text>
                         </Pressable>
                       </View>
+
+                      <View style={styles.insetCard}>
+                        <Text style={styles.eyebrow}>Swap</Text>
+                        <Text style={styles.insetTitle}>
+                          Live ECX swap rates via SideShift
+                        </Text>
+                        <Pressable
+                          accessibilityRole="button"
+                          testID="thunder-open-swap"
+                          onPress={() => navigation.navigate("swap")}
+                          style={styles.outlineButton}
+                        >
+                          <Text style={styles.outlineButtonText}>
+                            Open Swap
+                          </Text>
+                        </Pressable>
+                      </View>
                     </View>
                   ) : (
                     <View style={styles.overviewGrid}>
@@ -1111,6 +1197,23 @@ export function PlatformDetailScreen(): React.JSX.Element {
                           </Text>
                         </Pressable>
                       </View>
+
+                      <View style={styles.insetCard}>
+                        <Text style={styles.eyebrow}>Swap</Text>
+                        <Text style={styles.insetTitle}>
+                          Live ECX swap rates via SideShift
+                        </Text>
+                        <Pressable
+                          accessibilityRole="button"
+                          testID="platform-open-swap"
+                          onPress={() => navigation.navigate("swap")}
+                          style={styles.outlineButton}
+                        >
+                          <Text style={styles.outlineButtonText}>
+                            Open Swap
+                          </Text>
+                        </Pressable>
+                      </View>
                     </View>
                   )}
                 </View>
@@ -1139,7 +1242,7 @@ export function PlatformDetailScreen(): React.JSX.Element {
               </View>
             ) : null}
 
-            {selectedTab?.kind === "thunder-payments" ? (
+            {platform.id === "thunder" && selectedTabId === "main" ? (
               <View style={styles.sectionColumn}>
                 <View style={styles.stack}>
                   <View>
@@ -2354,6 +2457,48 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
     backgroundColor: GRAY[900],
     padding: 16,
+  },
+  menuBar: {
+    flexDirection: "row",
+  },
+  menuButton: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: GRAY[700],
+    backgroundColor: GRAY[900],
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    alignSelf: "flex-start",
+  },
+  menuButtonText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#ffffff",
+  },
+  menuOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+  },
+  menuPanel: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: GRAY[700],
+    backgroundColor: GRAY[900],
+    paddingVertical: 8,
+  },
+  menuItem: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  menuItemText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: GRAY[200],
+  },
+  menuItemTextActive: {
+    color: "#ffffff",
   },
   tabRow: {
     flexDirection: "row",
