@@ -33,9 +33,9 @@
 //   99             photon       6099
 //   255            coinshift    6255
 //
-// Snowside (Avalanche L1 EVM) was previously reserved at slot 88; on
-// MAINNET slot 88 is held by SIDEPOPOT (see above), so Snowside reverts to
-// a null slot until it activates on a mainnet slot of its own.
+// Snowside (Avalanche L1 EVM) was REMOVED at owner order 2026-11-30: the
+// project is on hold (mainnet slot 88 activated as Sidepot), so it no
+// longer appears in the registry at all.
 //
 // These are NOT sequential — BIP-300 slots are sparse, assigned per
 // proposal. Do not assume slot === array index.
@@ -135,8 +135,7 @@ export const SIDECHAIN_ZSIDE: SidechainDescriptor = {
 //
 // Sztorc's last-block-wins game sidechain; moves are posted on L1 and
 // cannot be censored by sidechain block producers. NOTE: this slot was
-// previously RESERVED here for Snowside — the mainnet activation went to
-// Sidepot, so Snowside's descriptor below reverts to a null slot.
+// Snowside was REMOVED at owner order 2026-11-30 (project on hold; no slot).
 //
 export const SIDECHAIN_SIDEPOPOT: SidechainDescriptor = {
   slot: 88,
@@ -280,31 +279,6 @@ export const SIDECHAIN_COINSHIFT: SidechainDescriptor = {
   infoUrl: "https://ecash.com",
 };
 
-//
-// Snowside — an Avalanche L1 EVM sidechain with native BTC gas via BMM.
-//
-// Snowside (https://snowside.network) is a dedicated Avalanche Layer-1 for
-// eCash: an EVM execution environment whose native gas token
-// is BTC, secured by Blind Merged Mining (BIP-301). Its receive address is
-// a standard Ethereum-style 0x address (BIP-44 coin type 60), derived via
-// deriveEvmAddress(). BMM payouts / fee distribution go to that same EVM
-// address — there is no separate payout derivation path.
-//
-// Slot 88 was previously RESERVED here, but mainnet slot 88 activated as
-// SIDEPOPOT (see above). Snowside's slot reverts to null until it holds a
-// mainnet slot of its own; its status is "proposed".
-//
-export const SIDECHAIN_SNOWSIDE: SidechainDescriptor = {
-  slot: null,
-  id: "snowside",
-  displayName: "Snowside",
-  shortName: "Snowside",
-  description: "Avalanche L1 EVM sidechain with native BTC gas via Blind Merged Mining. Full EVM compatibility (Solidity, Hardhat, Foundry) secured by Bitcoin hashrate.",
-  status: "proposed",
-  keyHash: "",  // CONFIRM PRE-FORK: populate from sidechain proposal TX
-  supportsBmm: true,
-  infoUrl: "https://snowside.network",
-};
 
 //
 // RISCy — an active drivechain at signet slot 3.
@@ -355,13 +329,12 @@ export const LAUNCH_SIDECHAINS: readonly SidechainDescriptor[] = [
   SIDECHAIN_FREEBANK,
   SIDECHAIN_TALLY,
   SIDECHAIN_SHUTTLE,
-  // Signet-live / mainnet-pending (7)
+  // Signet-live / mainnet-pending (6)
   SIDECHAIN_BITNAMES,
   SIDECHAIN_BITASSETS,
   SIDECHAIN_TRUTHCOIN,
   SIDECHAIN_PHOTON,
   SIDECHAIN_COINSHIFT,
-  SIDECHAIN_SNOWSIDE,
   SIDECHAIN_RISCY,
 ] as const;
 

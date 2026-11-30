@@ -121,7 +121,10 @@ describe("refreshEntitlements", () => {
     expect(result.source).toBe("network");
     expect(result.state.status).toBe("inactive");
     expect(ent.isProPlan()).toBe(false);
-    expect(ent.canAccessPlatform("zside")).toBe(false);
+    // Flush is community (PRO) — locked when the plan lapses; zSide is
+    // L2L/Basic and stays open (owner order 2026-11-30).
+    expect(ent.canAccessPlatform("flush")).toBe(false);
+    expect(ent.canAccessPlatform("zside")).toBe(true);
     expect(ent.canAccessFeature(ent.COIN_CONTROL_FEATURE_ID)).toBe(false);
   });
 
@@ -213,8 +216,10 @@ describe("refreshEntitlements", () => {
     expect(result.source).toBe("cache");
     expect(result.state.status).toBe("inactive");
     expect(ent.isProPlan()).toBe(false);
-    // Expiry collapses the feature list to the Basic set.
-    expect(ent.canAccessPlatform("zside")).toBe(false);
+    // Expiry collapses the feature list to the Basic set (flush is PRO;
+    // zSide is L2L/Basic and stays open — owner order 2026-11-30).
+    expect(ent.canAccessPlatform("flush")).toBe(false);
+    expect(ent.canAccessPlatform("zside")).toBe(true);
     expect(ent.canAccessFeature(ent.COIN_CONTROL_FEATURE_ID)).toBe(false);
   });
 });
@@ -239,7 +244,9 @@ describe("setEntitlementKey", () => {
 
     expect(seen).toEqual(["basic"]);
     expect(ent.CURRENT_ENTITLEMENTS.plan).toBe("basic");
-    expect(ent.canAccessPlatform("zside")).toBe(false);
+    // Basic keeps every L2L platform (zSide) and locks community (Flush).
+    expect(ent.canAccessPlatform("zside")).toBe(true);
+    expect(ent.canAccessPlatform("flush")).toBe(false);
     expect(localStorage.getItem(ent.ENTITLEMENT_KEY_STORAGE_KEY)).toBeNull();
 
     unsubscribe();

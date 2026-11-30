@@ -31,7 +31,6 @@ describe("explorer chain registry", () => {
     expect(getExplorerChain("truthcoin")?.status).toBe("coming soon");
     expect(getExplorerChain("coinshift")?.status).toBe("coming soon");
     expect(getExplorerChain("riscy")?.status).toBe("coming soon");
-    expect(getExplorerChain("snowside")?.status).toBe("coming soon");
     expect(getExplorerChain("elementsplus")?.status).toBe("coming soon");
     expect(getExplorerChain("solana")?.status).toBe("coming soon");
     expect(getExplorerChain("flush")?.status).toBe("coming soon");
@@ -61,7 +60,8 @@ describe("explorer chain registry", () => {
     expect(getExplorerChain("freebank")?.slot).toBe(130);
     expect(getExplorerChain("tally")?.slot).toBe(131);
     expect(getExplorerChain("coinshift")?.slot).toBe(255);
-    expect(getExplorerChain("snowside")?.slot).toBeNull();
+    // Snowside is REMOVED from the registry (owner order 2026-11-30).
+    expect(getExplorerChain("snowside")).toBeUndefined();
   });
 
   it("keeps the full explorer status policy explicit", () => {
@@ -88,7 +88,6 @@ describe("explorer chain registry", () => {
       truthcoin: "coming soon",
       photon: "coming soon",
       coinshift: "coming soon",
-      snowside: "coming soon",
       riscy: "coming soon",
     });
   });

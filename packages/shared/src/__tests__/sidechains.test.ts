@@ -13,7 +13,6 @@ import {
   SIDECHAIN_PHOTON,
   SIDECHAIN_TRUTHCOIN,
   SIDECHAIN_COINSHIFT,
-  SIDECHAIN_SNOWSIDE,
   SIDECHAIN_RISCY,
   SIDECHAIN_FREEBANK,
   SIDECHAIN_ELEMENTS_PLUS,
@@ -35,8 +34,8 @@ import {
 // ---------------------------------------------------------------------------
 
 describe("Sidechain Registry", () => {
-  it("has 16 known sidechains (9 mainnet-live + 7 signet-live proposals)", () => {
-    expect(LAUNCH_SIDECHAINS).toHaveLength(16);
+  it("has 15 known sidechains (9 mainnet-live + 6 signet-live proposals)", () => {
+    expect(LAUNCH_SIDECHAINS).toHaveLength(15);
   });
 
   it("slots are unique and match the authoritative BIP-300 assignments", () => {
@@ -46,8 +45,8 @@ describe("Sidechain Registry", () => {
     const uniqueSlots = new Set(slots);
     expect(uniqueSlots.size).toBe(slots.length);
     // Mainnet slots (live index, verified 2026-11-29) + signet slots for
-    // the proposed chains, sorted ascending. Snowside reverts to null
-    // (mainnet slot 88 is Sidepot's).
+    // the proposed chains, sorted ascending. Snowside is REMOVED from the
+    // registry (owner order 2026-11-30: project on hold, slot 88 is Sidepot's).
     expect([...slots].sort((a, b) => a - b)).toEqual([2, 3, 4, 8, 9, 13, 24, 46, 47, 88, 98, 99, 130, 131, 255]);
   });
 
@@ -80,8 +79,8 @@ describe("Sidechain Registry", () => {
     });
   });
 
-  it("getSidechainCount returns 16", () => {
-    expect(getSidechainCount()).toBe(16);
+  it("getSidechainCount returns 15 (Snowside removed)", () => {
+    expect(getSidechainCount()).toBe(15);
   });
 });
 
@@ -125,10 +124,10 @@ describe("Individual Sidechains", () => {
     expect(SIDECHAIN_COINSHIFT.id).toBe("coinshift");
   });
 
-  it("Snowside reverts to a null slot (mainnet slot 88 is Sidepot's) and is proposed", () => {
-    expect(SIDECHAIN_SNOWSIDE.slot).toBeNull();
-    expect(SIDECHAIN_SNOWSIDE.id).toBe("snowside");
-    expect(SIDECHAIN_SNOWSIDE.status).toBe("proposed");
+  it("Snowside is REMOVED from the registry (owner order 2026-11-30)", () => {
+    const ids = LAUNCH_SIDECHAINS.map((sc) => sc.id);
+    expect(ids).not.toContain("snowside");
+    expect(LAUNCH_SIDECHAINS.length).toBe(15);
   });
 
   it("Sidepot holds mainnet slot 88 and is active", () => {

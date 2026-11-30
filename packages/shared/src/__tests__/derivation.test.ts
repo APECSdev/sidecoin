@@ -163,13 +163,13 @@ describe("deriveDrivechainAddress — input validation", () => {
   });
 });
 
-describe("deriveEvmAddress — Snowside / standard EVM BIP-44 vectors", () => {
+describe("deriveEvmAddress — standard EVM BIP-44 vectors", () => {
   // Locked vectors for the all-"abandon" mnemonic at m/44'/60'/0'/0/{index}.
   // Computed with the SLIP-0010-proven @scure/bip32 engine + noble
   // secp256k1 + Keccak-256 (pre-NIST padding from @noble/hashes/sha3), then
   // EIP-55 checksummed. Index 0 matches the well-known published Ethereum
   // BIP-44 vector for this mnemonic — the canonical "every EVM wallet"
- // address. Snowside (Avalanche L1, native BTC gas) uses coin type 60.
+ // address (BIP-44 coin type 60).
   it("derives index 0 (m/44'/60'/0'/0/0) — first issued address", () => {
     expect(deriveEvmAddress(TEST_MNEMONIC, 0)).toBe(
       "0x9858EfFD232B4033E47d90003D41EC34EcaEda94",

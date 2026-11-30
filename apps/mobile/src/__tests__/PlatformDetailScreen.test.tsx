@@ -423,8 +423,10 @@ describe("PlatformDetailScreen", () => {
   it("renders a clear PRO CTA for gated platforms at 0 Alpha", () => {
     drainAlphaToZero();
     expect(getAlphaBalance()).toBe(0);
-    const text = mountPlatform("zside");
-    expect(text).toContain("Unlock zSide with Sidecoin PRO");
+    // Flush is a community platform (PRO) — zSide is L2L/Basic now
+    // (owner order 2026-11-30), so the CTA test uses Flush.
+    const text = mountPlatform("flush");
+    expect(text).toContain("Unlock Flush with Sidecoin PRO");
     expect(text).toContain("Historical analysis across platforms");
     expect(text).toContain("Early access to proposed platforms like RISCy");
   });

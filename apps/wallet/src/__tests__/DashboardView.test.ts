@@ -228,10 +228,13 @@ describe("DashboardView.vue", () => {
     expect(wrapper.text()).toContain("Pending");
   });
 
-  it("should display slot + activation height per row", async () => {
+  it("should display slot + activation height on the unlocked row", async () => {
+    // Owner order 2026-11-30: only Thunder + Flush are Basic-tier, so under
+    // the Basic default only the Thunder row carries the slot row; the
+    // PRO rows (Elements+, Shuttle, zSide) render the locked treatment.
     const wrapper = await mountDashboard();
     expect(wrapper.text()).toContain("slot 9 · activated h978324");
-    expect(wrapper.text()).toContain("slot 47");
+    expect(wrapper.text()).not.toContain("slot 47");
   });
 
   it("should show PRO treatment for premium platform analytics", async () => {

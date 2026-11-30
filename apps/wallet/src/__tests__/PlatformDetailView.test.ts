@@ -37,6 +37,21 @@ import {
   broadcastTransaction,
 } from "../api";
 import { deriveSigningKey, deriveFlushReceiveAddress, flushDepositString } from "@sidecoin/shared";
+import {
+  setEntitlementsForTests,
+  ALL_UNLOCKED_ENTITLEMENTS,
+  BASIC_FEATURES,
+} from "../entitlements";
+import type { EntitlementState } from "../entitlements";
+
+// Basic-plan entitlement state for the test default (see beforeEach).
+const BASIC_STATE: EntitlementState = {
+  plan: "basic",
+  status: "active",
+  features: [...BASIC_FEATURES],
+  expiresAt: null,
+  checkedAt: null,
+};
 
 const mockGetCoinNewsFeeds = vi.mocked(getCoinNewsFeeds);
 const mockGetCoinNewsPosts = vi.mocked(getCoinNewsPosts);
@@ -158,6 +173,9 @@ async function mountPlatform(path: string) {
 describe("PlatformDetailView.vue", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Flush is a community platform (PRO — owner order 2026-11-30): the
+    // Flush tests below unlock first; every test starts from Basic.
+    setEntitlementsForTests(BASIC_STATE);
     localStorage.clear();
     mockGetWalletBalance.mockResolvedValue(EMPTY_THUNDER_BALANCE);
     mockGetDeposits.mockResolvedValue(EMPTY_THUNDER_DEPOSITS);
@@ -288,8 +306,10 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("renders a clear PRO CTA for gated platforms", async () => {
-    const wrapper = await mountPlatform("/platforms/zside");
-    expect(wrapper.text()).toContain("Unlock zSide with Sidecoin PRO");
+    // zSide is L2L/Basic now; Solana is community/PRO (owner order
+    // 2026-11-30), so the CTA test uses Solana.
+    const wrapper = await mountPlatform("/platforms/solana");
+    expect(wrapper.text()).toContain("Unlock Solana with Sidecoin PRO");
     expect(wrapper.text()).toContain("Platform wallet");
     expect(wrapper.text()).toContain("Historical analysis across platforms");
     expect(wrapper.text()).toContain("Early access to proposed platforms like RISCy");
@@ -657,6 +677,8 @@ describe("PlatformDetailView.vue", () => {
   // ---- Flush (slot 46): receive, chain data, and the M5 deposit flow ----
 
   it("renders Flush with live chain data and the honest balance dash", async () => {
+    // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
+    setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
     seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/flush");
@@ -683,6 +705,8 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("shows the s46_ wrapper and the bare flx1 address in the Parent Chain tab", async () => {
+    // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
+    setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
     seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/flush");
@@ -710,6 +734,8 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("lists the live asset registry on the Status tab", async () => {
+    // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
+    setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
     seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/flush");
@@ -726,6 +752,8 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("builds, reviews, and broadcasts a Flush deposit end-to-end (mocked)", async () => {
+    // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
+    setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
     seedTestWallet();
     // The flow derives the REAL signing key from the seeded mnemonic and
     // matches funding UTXOs by scriptPubKey — and flush-v1 index 0 IS the
@@ -796,6 +824,8 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("surfaces a drivechain-index failure as a flow error, not a crash", async () => {
+    // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
+    setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
     seedTestWallet();
     mockGetDrivechainSlot.mockRejectedValue(new Error("index unreachable"));
 
@@ -819,6 +849,8 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("keeps the honest fallback and error banner when Flush chain data fails", async () => {
+    // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
+    setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
     seedTestWallet();
     mockFetchFlushStatus.mockRejectedValue(new Error("flush proxy down"));
     mockFetchFlushAssets.mockRejectedValue(new Error("flush proxy down"));
@@ -836,6 +868,8 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("advances the flush-v1 receive index on New address", async () => {
+    // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
+    setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
     seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/flush");

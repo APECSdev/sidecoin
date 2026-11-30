@@ -25,8 +25,8 @@ interface WalletSidechainSummary {
 //   9 → Thunder (SLIP-0010 ed25519 + blake3 + base58, slot-independent)
 //   4 → BitAssets (same drivechain scheme; signet-pending on mainnet)
 // Slots the wallet derives preview addresses for. Slot 88 was
-// Snowside's reserved EVM slot; on MAINNET slot 88 activated as
-// SIDEPOPOT (registry 2026-11-29), so Snowside reverts to a null slot
+// a once-reserved EVM slot; on MAINNET slot 88 activated as SIDEPOPOT
+// (registry 2026-11-29), and Snowside is REMOVED (owner order 2026-11-30)
 // and no EVM slot remains — the EVM set is empty until an EVM
 // sidechain activates under its own slot. Thunder (9) and
 // BitAssets (4, signet-pending) keep their drivechain derivations.
@@ -46,7 +46,7 @@ const loading = ref(true);
 const error = ref<string | null>(null);
 
 // Per-slot derived receive address (one per sidechain with a derivation
-// scheme). Keyed by slot so Thunder (9) and Snowside (88) display distinct
+// scheme). Keyed by slot so each derivable sidechain displays its own
 // addresses instead of sharing a single L2 address string.
 const derivedAddresses = ref<Record<number, string>>({});
 const addressError = ref("");
@@ -114,11 +114,11 @@ onMounted(async () => {
 
 /**
  * Derive a verified receive address for every slot that has a derivation
- * scheme wired up (Thunder/BitAssets drivechain + Snowside EVM).
+ * scheme wired up (Thunder/BitAssets drivechain).
  *
  * Each scheme uses its own index convention:
  *   Thunder / BitAssets: index 1 (get_new_address starts at 1)
- *   Snowside (EVM):       index 0 (standard EVM address issuance)
+
  */
 function deriveAddresses(mnemonic: string): Record<number, string> {
   const out: Record<number, string> = {};
@@ -227,9 +227,9 @@ async function copyAddress(slot: number | null) {
           </p>
           <h2 class="mt-1 text-3xl font-black">Platforms</h2>
           <p class="mt-2 max-w-3xl text-sm leading-6 text-gray-400">
-            Basic includes L1, Thunder, and BitNames. Sidecoin PRO unlocks the
-            complete platform suite, historical analysis, hardware signing
-            workflows, and early access to proposed platforms like RISCy.
+            Basic includes L1 and every L2L sidechain. Sidecoin PRO unlocks
+            the community sidechains, historical analysis, hardware signing
+            workflows, and early access to every other platform.
           </p>
         </div>
 

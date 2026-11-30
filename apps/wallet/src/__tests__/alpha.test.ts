@@ -79,7 +79,7 @@ describe("settleAlphaState (pure)", () => {
     const base = {
       balance: 100,
       updatedAt: T0,
-      session: { featureId: "platform:zside", startedAt: T0 },
+      session: { featureId: "platform:flush", startedAt: T0 },
       claimedGrants: [],
       grantDay: "2026-10-24",
       grantDayTotal: 0,
@@ -93,7 +93,7 @@ describe("settleAlphaState (pure)", () => {
     const base = {
       balance: 100,
       updatedAt: T0,
-      session: { featureId: "platform:zside", startedAt: T0 },
+      session: { featureId: "platform:flush", startedAt: T0 },
       claimedGrants: [],
       grantDay: "2026-10-24",
       grantDayTotal: 0,
@@ -107,7 +107,7 @@ describe("settleAlphaState (pure)", () => {
     const base = {
       balance: 10,
       updatedAt: T0,
-      session: { featureId: "platform:zside", startedAt: T0 },
+      session: { featureId: "platform:flush", startedAt: T0 },
       claimedGrants: [],
       grantDay: "2026-10-24",
       grantDayTotal: 0,
@@ -127,8 +127,8 @@ describe("live state", () => {
   it("drains while a PRO session is open and regens after it ends", async () => {
     const { alpha } = await load();
 
-    alpha.beginProSession("platform:zside");
-    expect(alpha.getAlphaState().session?.featureId).toBe("platform:zside");
+    alpha.beginProSession("platform:flush");
+    expect(alpha.getAlphaState().session?.featureId).toBe("platform:flush");
 
     now += 30 * MINUTE; // 30 minutes foregrounded → −50
     expect(alpha.getAlphaBalance()).toBeCloseTo(50, 5);
@@ -143,13 +143,13 @@ describe("live state", () => {
   it("is not metered for pro plans", async () => {
     const pro = await load({ proPlan: true });
     expect(pro.alpha.isAlphaMetered(pro.ent.CURRENT_ENTITLEMENTS)).toBe(false);
-    pro.alpha.beginProSession("platform:zside");
+    pro.alpha.beginProSession("platform:flush");
     expect(pro.alpha.getAlphaState().session).toBeNull();
   });
 
   it("persists the balance and restores it on the next launch", async () => {
     const first = await load();
-    first.alpha.beginProSession("platform:zside");
+    first.alpha.beginProSession("platform:flush");
     now += 30 * MINUTE;
     first.alpha.endProSession(); // settles −50 and persists
 
@@ -172,7 +172,7 @@ describe("action costs", () => {
     expect(alpha.getAlphaBalance()).toBeCloseTo(85, 5);
 
     // Drain to 10, then a 15-cost action still completes (no hard block).
-    alpha.beginProSession("platform:zside");
+    alpha.beginProSession("platform:flush");
     now += 45 * MINUTE; // −75 → 10
     alpha.endProSession();
     expect(alpha.getAlphaBalance()).toBeCloseTo(10, 5);
@@ -182,7 +182,7 @@ describe("action costs", () => {
 
   it("refuses to START an action at 0 Alpha but never charges unlimited plans", async () => {
     const { alpha } = await load();
-    alpha.beginProSession("platform:zside");
+    alpha.beginProSession("platform:flush");
     now += 600 * MINUTE; // fully drained
     alpha.endProSession();
     expect(alpha.getAlphaBalance()).toBe(0);
@@ -200,13 +200,13 @@ describe("action costs", () => {
 
   it("gates on the displayed integer, not the raw fraction", async () => {
     const { alpha } = await load();
-    alpha.beginProSession("platform:zside");
+    alpha.beginProSession("platform:flush");
     now += 60 * MINUTE; // exactly 100 drained → exactly 0
     alpha.endProSession();
     now += MINUTE; // 1 idle minute → 0.133… regen residue, displays "0"
     expect(alpha.getAlphaBalance()).toBeGreaterThan(0);
     expect(alpha.formatAlphaBalance(alpha.getAlphaBalance())).toBe("0");
-    expect(alpha.canUseProFeature("platform:zside")).toBe(false);
+    expect(alpha.canUseProFeature("platform:flush")).toBe(false);
     expect(alpha.canAffordAction("wallet:coin-control:send")).toBe(false);
   });
 });
@@ -215,19 +215,19 @@ describe("combined gating", () => {
   it("opens PRO features to metered users while the tank is non-empty", async () => {
     const { alpha } = await load();
     // basic plan: zside is NOT in the free feature list…
-    expect(alpha.canUseProFeature("platform:zside")).toBe(true); // …but 100 Alpha
-    expect(alpha.canUseProPlatform("zside")).toBe(true);
+    expect(alpha.canUseProFeature("platform:flush")).toBe(true); // …but 100 Alpha
+    expect(alpha.canUseProPlatform("flush")).toBe(true);
 
-    alpha.beginProSession("platform:zside");
+    alpha.beginProSession("platform:flush");
     now += 600 * MINUTE;
     alpha.endProSession();
-    expect(alpha.canUseProFeature("platform:zside")).toBe(false);
-    expect(alpha.canUseProPlatform("zside")).toBe(false);
+    expect(alpha.canUseProFeature("platform:flush")).toBe(false);
+    expect(alpha.canUseProPlatform("flush")).toBe(false);
   });
 
   it("keeps Basic features free regardless of the balance", async () => {
     const { alpha } = await load();
-    alpha.beginProSession("platform:zside");
+    alpha.beginProSession("platform:flush");
     now += 600 * MINUTE;
     alpha.endProSession();
     expect(alpha.getAlphaBalance()).toBe(0);
@@ -241,7 +241,7 @@ describe("earn-back grants", () => {
     const { alpha } = await load();
 
     // Drain to 50 so the +25 is observable below the cap.
-    alpha.beginProSession("platform:zside");
+    alpha.beginProSession("platform:flush");
     now += 30 * MINUTE;
     alpha.endProSession();
 
@@ -261,7 +261,7 @@ describe("earn-back grants", () => {
 
   it("enforces the daily grant cap and resets it on the next UTC day", async () => {
     const { alpha } = await load();
-    alpha.beginProSession("platform:zside");
+    alpha.beginProSession("platform:flush");
     now += 30 * MINUTE; // 50 balance
     alpha.endProSession();
 
@@ -283,7 +283,7 @@ describe("UX helpers", () => {
     const { alpha } = await load();
     expect(alpha.alphaRegenEtaMinutes()).toBeNull(); // full
 
-    alpha.beginProSession("platform:zside");
+    alpha.beginProSession("platform:flush");
     now += 30 * MINUTE; // 50
     expect(alpha.alphaRegenEtaMinutes()).toBeNull(); // draining → no ETA
     alpha.endProSession();

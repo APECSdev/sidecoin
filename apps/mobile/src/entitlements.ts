@@ -34,23 +34,32 @@ export interface EntitlementState {
   checkedAt: string | null;
 }
 
-// Owner order 2026-11-29: Thunder, Flush and BitNames are NOT PRO-gated.
-// RISCy moves here EVENTUALLY — the owner will propose it for slot 3.
-export const BASIC_PLATFORM_IDS = ["thunder", "bitnames", "snowside", "flush"];
+// FINAL TIER MAP (owner order 2026-11-30, supersedes all earlier rules):
+// every L2L sidechain is FREE (Basic) and every community sidechain is
+// PRO. RISCy is OUR OWN proposal, so it counts as community (PRO). zSide
+// is from L2L (FREE). Snowside is REMOVED from the registry entirely
+// (project on hold — slot 88 is Sidepot's). The three entitlement sources
+// (mobile, wallet, sidecoin-api) change TOGETHER.
+export const BASIC_PLATFORM_IDS = [
+  "thunder",
+  "zside",
+  "bitnames",
+  "bitassets",
+  "truthcoin",
+  "photon",
+  "coinshift",
+];
 
 export const PRO_PLATFORM_IDS = [
-  "zside",
-  "bitassets",
-  "photon",
-  "truthcoin",
-  "coinshift",
-  "riscy",
+  "solana",
   "elementsplus",
+  "flush",
+  "shuttle",
+  "sidepot",
+  "freebank",
+  "tally",
+  "riscy",
 ];
-// NOTE: "snowside" is intentionally NOT in PRO_PLATFORM_IDS — address
-// generation is available to everyone (Basic) so it can serve as a mining
-// target. Promote to PRO here only if/when premium Snowside features are
-// gated separately.
 
 export const COIN_CONTROL_FEATURE_ID = "wallet:coin-control";
 
@@ -64,20 +73,11 @@ export const BASIC_FEATURES = [
   "toolbox",
   "hardware:read",
   "hardware:signing",
-  "platform:thunder",
-  "platform:bitnames",
-  "platform:snowside",
-  "platform:flush",
+  ...BASIC_PLATFORM_IDS.map((id) => `platform:${id}`),
 ];
 
 export const PRO_FEATURES = [
-  "platform:zside",
-  "platform:bitassets",
-  "platform:photon",
-  "platform:truthcoin",
-  "platform:coinshift",
-  "platform:riscy",
-  "platform:elementsplus",
+  ...PRO_PLATFORM_IDS.map((id) => `platform:${id}`),
   "analytics:historical",
   "platforms:early-access",
   COIN_CONTROL_FEATURE_ID,

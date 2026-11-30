@@ -8,7 +8,7 @@
 //   L2 (Thunder / BitAssets drivechains):
 //     SLIP-0010 ed25519 + blake3 + base58 — deriveDrivechainAddress()
 //
-//   EVM (Snowside — Avalanche L1 with native BTC gas via BMM):
+//   EVM (BIP-44 coin type 60 — reserved for a future EVM sidechain:
 //     BIP-44 secp256k1 + keccak-256 + EIP-55 — deriveEvmAddress()
 //
 // ---------------------------------------------------------------------------
@@ -33,7 +33,7 @@
 // deposit wrapper (Address::format_for_deposit) is a separate concern and
 // is intentionally NOT produced here.
 //
-// EVM — Snowside (Avalanche L1) receive address (standard EVM BIP-44):
+// EVM receive address (standard EVM BIP-44, coin type 60):
 //   seed:    bip39 seed, EMPTY passphrase
 //   key:     secp256k1, path m/44'/60'/0'/0/{index}  (coin type 60 = Ethereum)
 //   pubkey:  65-byte UNCOMPRESSED secp256k1 key (0x04 || X || Y)
@@ -42,9 +42,9 @@
 //   checksum: EIP-55 mixed-case checksum applied over the lowercase hex
 //   index:   starts at 0 (standard EVM address issuance)
 //
-// Snowside payouts (BMM settlement / fee distribution) go to the same
+// EVM sidechain payouts (BMM settlement / fee distribution) go to the same
 // standard EVM address — there is no dedicated payout derivation path.
-// Snowside has requested BIP-300 slot 88 (not yet assigned as of writing).
+// No EVM sidechain holds a registry slot yet (EVM_ADDRESS_SLOTS is empty).
 
 import { bech32, base58 } from "@scure/base";
 import { HDKey } from "@scure/bip32";
@@ -298,7 +298,7 @@ function toChecksumAddress(addrHex: string): string {
 /**
  * Derive a standard EVM (Ethereum-style) receive address via BIP-44.
  *
- * Used for Snowside (Avalanche L1, native BTC gas). This is the canonical
+ * Reserved for a future EVM sidechain slot. This is the canonical
  * scheme every EVM wallet (MetaMask, Rabby, viem/ethers) uses on coin
  * type 60:
  *
@@ -310,7 +310,7 @@ function toChecksumAddress(addrHex: string): string {
  *   checksum = EIP-55 mixed-case over the lowercase hex
  *
  * Address issuance starts at index 0 (standard EVM convention). Payouts
- * on Snowside (BMM settlement / fee distribution) go to this same address —
+ * on an EVM sidechain (BMM settlement / fee distribution) go to this same address —
  * there is no separate payout derivation.
  *
  * @param mnemonic - BIP-39 mnemonic (will be normalized + validated)
@@ -335,7 +335,7 @@ export function deriveEvmAddress(
   // BIP-39 seed (empty passphrase — matches wallet default).
   const seed = mnemonicToSeedSync(normalized);
 
-  // BIP-44, coin type 60 (Ethereum's SLIP-0044 entry — same for Snowside).
+  // BIP-44, coin type 60 (Ethereum's SLIP-0044 entry).
   const root = HDKey.fromMasterSeed(seed);
   const path = `m/44'/60'/0'/0/${index}`;
   const child = root.derive(path);

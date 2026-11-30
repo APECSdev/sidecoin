@@ -74,7 +74,7 @@ describe("Platforms view", () => {
     const wrapper = await mountPlatforms();
     expect(wrapper.text()).toContain("Drivechains Financial Hub");
     expect(wrapper.text()).toContain("Sidecoin PRO unlocks");
-    expect(wrapper.text()).toContain("early access to proposed platforms like RISCy");
+    expect(wrapper.text()).toContain("early access to every other platform");
   });
 
   it("should render only the featured platform cards initially", async () => {
@@ -127,8 +127,6 @@ describe("Platforms view", () => {
     expect(wrapper.text()).toContain("Slot 13");   // Truthcoin
     expect(wrapper.text()).toContain("Slot 99");   // Photon
     expect(wrapper.text()).toContain("Slot 255");  // CoinShift
-    // Snowside reverts to a null slot (mainnet slot 88 is Sidepot's).
-    expect(wrapper.text()).toContain("Slot TBD");
   });
 
   it("should render platform detail links", async () => {
@@ -140,7 +138,8 @@ describe("Platforms view", () => {
     expect(hrefs).toContain("#/platforms/elementsplus");
     expect(hrefs).toContain("#/platforms/sidepot");
     expect(hrefs).toContain("#/platforms/riscy");
-    expect(hrefs).toContain("#/platforms/snowside");
+    // Snowside is REMOVED from the registry (owner order 2026-11-30).
+    expect(hrefs).not.toContain("#/platforms/snowside");
   });
 
   it("should show 'Active' badges for the 9 mainnet-live platforms", async () => {
@@ -228,10 +227,10 @@ describe("Platforms view — address generation", () => {
     expect(wrapper.html()).not.toMatch(/0x[0-9a-fA-F]{40}/);
   });
 
-  it("renders Snowside as proposed with no slot (Slot TBD)", async () => {
+  it("renders no Snowside (removed at owner order 2026-11-30)", async () => {
     const wrapper = await mountPlatforms();
     await expandMore(wrapper);
-    expect(wrapper.text()).toContain("Snowside");
-    expect(wrapper.text()).toContain("Slot TBD");
+    expect(wrapper.text()).not.toContain("Snowside");
+    expect(wrapper.text()).not.toContain("Slot TBD");
   });
 });
