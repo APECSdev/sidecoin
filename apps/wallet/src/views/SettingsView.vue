@@ -2,9 +2,10 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import { useRouter } from "vue-router";
 import { getApiBaseUrl, setApiBaseUrl } from "../api";
 import { DEFAULT_BASE_URL } from "@sidecoin/api-client";
-import { loadWallet, setWalletNetwork, type WalletNetwork } from "../keystore";
+import { loadWallet, lockWallet, setWalletNetwork, type WalletNetwork } from "../keystore";
 import { deriveNostrIdentityKey } from "@sidecoin/shared";
 import {
   WALLET_THEMES,
@@ -195,6 +196,16 @@ function handleNetworkChange(network: WalletNetwork) {
       e instanceof Error ? e.message : "Could not change the network.";
   }
 }
+
+// ─── Security — lock wallet ────────────────────────────
+// Clears the in-memory decrypted recovery phrase; the encrypted record
+// stays in localStorage and the unlock screen asks for the password
+// again. The router guard bounces every route to /unlock while locked.
+const lockRouter = useRouter();
+function handleLock() {
+  lockWallet();
+  lockRouter.push({ name: "unlock" });
+}
 </script>
 
 <template>
@@ -255,6 +266,33 @@ function handleNetworkChange(network: WalletNetwork) {
       <p v-if="networkError" class="mt-3 text-xs text-red-400">
         {{ networkError }}
       </p>
+    </section>
+
+    <!-- Security — lock the wallet: clears the in-memory decrypted seed
+         until the password is re-entered on the unlock screen. -->
+    <section
+      class="mb-6 max-w-3xl rounded border border-gray-800 bg-gray-900 p-4"
+      data-test="security-card"
+    >
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p class="text-sm font-semibold text-gray-300">Security</p>
+          <p class="mt-1 text-xs leading-5 text-gray-500">
+            Your recovery phrase is stored encrypted with your password; the
+            decrypted copy lives in memory only and is cleared on reload.
+            Lock now to clear it immediately — you will re-enter your
+            password.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="rounded-lg border border-gray-700 px-4 py-2 text-sm text-gray-200 hover:bg-gray-800"
+          data-test="lock-wallet"
+          @click="handleLock"
+        >
+          Lock wallet
+        </button>
+      </div>
     </section>
 
     <!-- Connection status -->

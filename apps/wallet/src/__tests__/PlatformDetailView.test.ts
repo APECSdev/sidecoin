@@ -1,6 +1,7 @@
 // apps/wallet/src/__tests__/PlatformDetailView.test.ts
 
 import { beforeEach, describe, it, expect, vi } from "vitest";
+import { saveWallet } from "../keystore";
 import { bytesToHex } from "@noble/hashes/utils";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createRouter, createWebHashHistory } from "vue-router";
@@ -71,17 +72,18 @@ const TEST_MNEMONIC =
   "abandon abandon abandon abandon abandon abandon " +
   "abandon abandon abandon abandon abandon about";
 
-/** Seed the REAL keystore (localStorage) with the pinned test wallet. */
-function seedTestWallet() {
-  localStorage.setItem(
-    "sidecoin.wallet.v1",
-    JSON.stringify({
-      version: 1,
-      network: "mainnet",
-      mnemonic: TEST_MNEMONIC,
-      createdAt: 0,
-    }),
-  );
+let cachedEncryptedRecord: string | null = null;
+/** Seed the REAL keystore (localStorage) with the pinned test wallet.
+ *  The first call performs the real encrypted saveWallet (one PBKDF2
+ *  derivation); later calls just restore the captured ciphertext record —
+ *  the keystore stays unlocked in memory either way. */
+async function seedTestWallet() {
+  if (cachedEncryptedRecord === null) {
+    await saveWallet(TEST_MNEMONIC, "test-password-123");
+    cachedEncryptedRecord = localStorage.getItem("sidecoin.wallet.v1")!;
+    return;
+  }
+  localStorage.setItem("sidecoin.wallet.v1", cachedEncryptedRecord);
 }
 
 const EMPTY_THUNDER_BALANCE = {
@@ -460,7 +462,7 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("loads live Thunder balance and credited deposits into the hub", async () => {
-    seedTestWallet();
+    await seedTestWallet();
     mockGetWalletBalance.mockResolvedValue({
       ...EMPTY_THUNDER_BALANCE,
       totalSats: 150000n,
@@ -509,7 +511,7 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("shows the formatted s9 deposit address in the Parent Chain tab", async () => {
-    seedTestWallet();
+    await seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/thunder");
     const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
@@ -528,7 +530,7 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("keeps the honest fallback and error banner when Thunder data fails", async () => {
-    seedTestWallet();
+    await seedTestWallet();
     mockGetWalletBalance.mockRejectedValue(new Error("upstream down"));
     mockGetDeposits.mockRejectedValue(new Error("upstream down"));
 
@@ -542,7 +544,7 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("builds, reviews, and broadcasts a Thunder deposit end-to-end (mocked)", async () => {
-    seedTestWallet();
+    await seedTestWallet();
     // The flow derives the REAL signing key from the seeded mnemonic and
     // matches funding UTXOs by scriptPubKey — use the derived key's script.
     const keyScript = bytesToHex(deriveSigningKey(TEST_MNEMONIC, "mainnet", 0).scriptPubKey);
@@ -614,7 +616,7 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("surfaces a CTIP fetch failure as a flow error, not a crash", async () => {
-    seedTestWallet();
+    await seedTestWallet();
     mockGetCtip.mockRejectedValue(new Error("enforcer unreachable"));
 
     const wrapper = await mountPlatform("/platforms/thunder");
@@ -634,7 +636,7 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("rejects a deposit amount below dust with an honest error", async () => {
-    seedTestWallet();
+    await seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/thunder");
     const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
@@ -665,7 +667,7 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("does not fetch Thunder data for other platforms", async () => {
-    seedTestWallet();
+    await seedTestWallet();
 
     await mountPlatform("/platforms/zside");
     await flushPromises();
@@ -679,7 +681,7 @@ describe("PlatformDetailView.vue", () => {
   it("renders Flush with live chain data and the honest balance dash", async () => {
     // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
     setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
-    seedTestWallet();
+    await seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/flush");
     await flushPromises();
@@ -707,7 +709,7 @@ describe("PlatformDetailView.vue", () => {
   it("shows the s46_ wrapper and the bare flx1 address in the Parent Chain tab", async () => {
     // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
     setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
-    seedTestWallet();
+    await seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/flush");
     const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
@@ -736,7 +738,7 @@ describe("PlatformDetailView.vue", () => {
   it("lists the live asset registry on the Status tab", async () => {
     // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
     setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
-    seedTestWallet();
+    await seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/flush");
     const statusTab = wrapper.findAll("button").find((b) => b.text() === "Status");
@@ -754,7 +756,7 @@ describe("PlatformDetailView.vue", () => {
   it("builds, reviews, and broadcasts a Flush deposit end-to-end (mocked)", async () => {
     // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
     setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
-    seedTestWallet();
+    await seedTestWallet();
     // The flow derives the REAL signing key from the seeded mnemonic and
     // matches funding UTXOs by scriptPubKey — and flush-v1 index 0 IS the
     // L1 mainnet receive key, so the funding fixture sits at the same
@@ -826,7 +828,7 @@ describe("PlatformDetailView.vue", () => {
   it("surfaces a drivechain-index failure as a flow error, not a crash", async () => {
     // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
     setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
-    seedTestWallet();
+    await seedTestWallet();
     mockGetDrivechainSlot.mockRejectedValue(new Error("index unreachable"));
 
     const wrapper = await mountPlatform("/platforms/flush");
@@ -851,7 +853,7 @@ describe("PlatformDetailView.vue", () => {
   it("keeps the honest fallback and error banner when Flush chain data fails", async () => {
     // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
     setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
-    seedTestWallet();
+    await seedTestWallet();
     mockFetchFlushStatus.mockRejectedValue(new Error("flush proxy down"));
     mockFetchFlushAssets.mockRejectedValue(new Error("flush proxy down"));
 
@@ -870,7 +872,7 @@ describe("PlatformDetailView.vue", () => {
   it("advances the flush-v1 receive index on New address", async () => {
     // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
     setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);
-    seedTestWallet();
+    await seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/flush");
     const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
@@ -905,7 +907,7 @@ describe("PlatformDetailView.vue", () => {
   });
 
   it("does not fetch Flush data for other platforms", async () => {
-    seedTestWallet();
+    await seedTestWallet();
 
     await mountPlatform("/platforms/zside");
     await flushPromises();

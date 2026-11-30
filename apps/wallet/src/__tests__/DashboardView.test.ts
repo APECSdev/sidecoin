@@ -335,7 +335,7 @@ describe("DashboardView.vue", () => {
   });
 
   it("should display the derived L1 balance when a wallet exists", async () => {
-    saveWallet(VALID_12);
+    await saveWallet(VALID_12, "test-password-123");
     mockGetL1Balance.mockResolvedValue(chainBalance(133700000n, true));
     const wrapper = await mountDashboard();
 
@@ -352,7 +352,7 @@ describe("DashboardView.vue", () => {
   });
 
   it("should show a not-yet-indexed note when the address is unseen", async () => {
-    saveWallet(VALID_12);
+    await saveWallet(VALID_12, "test-password-123");
     mockGetL1Balance.mockResolvedValue(chainBalance(0n, false));
     const wrapper = await mountDashboard();
     expect(wrapper.text()).toContain("Address not yet seen on-chain");

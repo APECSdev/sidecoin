@@ -11,9 +11,10 @@
 // Covers platform list rendering, the mainnet slot map, active/proposed
 // badges, and address generation for the slots that carry derivations.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createRouter, createWebHashHistory } from "vue-router";
+import { saveWallet } from "../keystore";
 import SidechainsView from "../views/SidechainsView.vue";
 import { LAUNCH_SIDECHAINS } from "@sidecoin/shared";
 
@@ -167,25 +168,33 @@ describe("Platforms view", () => {
 // remains — mainnet slot 88 is Sidepot's and Snowside reverts to a null
 // slot — so NO 0x address may render anywhere on the view.
 
+// A valid 12-word BIP-39 phrase — the derivation fns are mocked below, so
+// only its validity matters (the old 11-word literal predates save-time
+// validation; it only ever worked because the record was written raw).
 const TEST_MNEMONIC =
   "abandon abandon abandon abandon abandon " +
-  "abandon abandon abandon abandon abandon about";
+  "abandon abandon abandon abandon abandon abandon about";
 
 const THUNDER_ADDR = "k81Deknpsx5Zi6WxUkeMQYrohvt";
 const SNOWSIDE_EVM_ADDR = "0x9858EfFD232B4033E47d90003D41EC34EcaEda94";
 
 describe("Platforms view — address generation", () => {
+  // One REAL encrypted saveWallet (PBKDF2 cost paid once): captures the
+  // ciphertext record and leaves the keystore unlocked in memory for the
+  // whole file. beforeEach then restores the record into the stubbed
+  // store cheaply — the views read it through the real loadWallet().
+  let encryptedRecord = "";
+  beforeAll(async () => {
+    await saveWallet(TEST_MNEMONIC, "test-password-123");
+    encryptedRecord = localStorage.getItem("sidecoin.wallet.v1")!;
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Stub a mainnet wallet in localStorage (matches keystore.ts shape).
+    // Stub a mainnet wallet in localStorage (encrypted v2 record).
     const store: Record<string, string> = {
-      "sidecoin.wallet.v1": JSON.stringify({
-        version: 1,
-        network: "mainnet",
-        mnemonic: TEST_MNEMONIC,
-        createdAt: 0,
-      }),
+      "sidecoin.wallet.v1": encryptedRecord,
     };
     vi.stubGlobal("localStorage", {
       getItem: (key: string) => store[key] ?? null,

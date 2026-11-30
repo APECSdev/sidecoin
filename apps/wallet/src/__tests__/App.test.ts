@@ -11,6 +11,7 @@ import { createPinia } from "pinia";
 import { defineComponent, h } from "vue";
 import App from "../App.vue";
 import { THEME_STORAGE_KEY } from "../theme";
+import { saveWallet } from "../keystore";
 
 function createStubComponent(name: string) {
   return defineComponent({
@@ -149,15 +150,9 @@ describe("App.vue", () => {
   });
 
   it("shows Mainnet in the sidebar badge when the wallet persists mainnet", async () => {
-    localStorage.setItem(
-      "sidecoin.wallet.v1",
-      JSON.stringify({
-        version: 1,
-        network: "mainnet",
-        mnemonic:
-          "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
-        createdAt: 0,
-      }),
+    await saveWallet(
+      "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      "test-password-123",
     );
     const wrapper = await mountApp();
     const badge = wrapper.find('[data-test="sidebar-network-badge"]');

@@ -20,9 +20,15 @@ vi.mock("../api", () => ({
   setApiBaseUrl: vi.fn(),
 }));
 
+const push = vi.fn();
+vi.mock("vue-router", () => ({
+  useRouter: () => ({ push }),
+}));
+
 vi.mock("../keystore", () => ({
   loadWallet: vi.fn(),
   setWalletNetwork: vi.fn(),
+  lockWallet: vi.fn(),
   WALLET_NETWORK_EVENT: "sidecoin:wallet-network-changed",
 }));
 
@@ -33,12 +39,13 @@ vi.mock("@sidecoin/shared", () => ({
 }));
 
 import { getApiBaseUrl, setApiBaseUrl } from "../api";
-import { loadWallet, setWalletNetwork } from "../keystore";
+import { loadWallet, lockWallet, setWalletNetwork } from "../keystore";
 
 const mockGetApiBaseUrl = vi.mocked(getApiBaseUrl);
 const mockSetApiBaseUrl = vi.mocked(setApiBaseUrl);
 const mockLoadWallet = vi.mocked(loadWallet);
 const mockSetWalletNetwork = vi.mocked(setWalletNetwork);
+const mockLockWallet = vi.mocked(lockWallet);
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -387,6 +394,26 @@ describe("SettingsView.vue", () => {
     await signet.trigger("click");
 
     expect(mockSetWalletNetwork).not.toHaveBeenCalled();
+  });
+
+  it("locks the wallet and routes to the unlock screen from the Security card", async () => {
+    mockLoadWallet.mockReturnValue({
+      version: 1,
+      network: "signet",
+      mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      createdAt: 0,
+    });
+    const wrapper = mount(SettingsView);
+    await flushPromises();
+
+    const lockBtn = wrapper.find('[data-test="lock-wallet"]');
+    expect(lockBtn.exists()).toBe(true);
+    expect(wrapper.text()).toContain("Lock wallet");
+
+    await lockBtn.trigger("click");
+
+    expect(mockLockWallet).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledWith({ name: "unlock" });
   });
 
   it("shows an error when setWalletNetwork throws (no wallet)", async () => {
