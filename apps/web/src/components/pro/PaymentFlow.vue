@@ -14,7 +14,7 @@
  *   - Yearly checkout remains 1 year ($36).
  *
  * Steps:
- *   1. details — identity public key (required), email disabled until Resend
+ *   1. details — identity binds via eCash Connect (session-side), email disabled until Resend
  *      receipt wiring is complete, duration quantity, and pay currency
  *   2. status  — address + QR + price-lock timer + status polling
  */
@@ -59,8 +59,6 @@ type Step = "details" | "status";
 
 const step = ref<Step>("details");
 const selectedPlan = ref<Plan | null>(PLANS.monthly);
-
-const publicKey = ref<string>("");
 // TODO: Wire receipt email through Resend before enabling this field.
 const email = ref<string>("");
 const quantity = ref<number>(MIN_MONTHLY_QUANTITY);
@@ -189,8 +187,6 @@ const currencyNetworkLabels: Record<string, string> = {
   bnbbsc: "BSC",
 };
 
-const publicKeyValid = computed(() => /^[0-9a-fA-F]{66}$/.test(publicKey.value.trim()));
-
 const emailValid = computed(() => {
   const v = email.value.trim();
   return v === "" || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
@@ -214,7 +210,6 @@ const totalUsd = computed(() => {
 
 const canSubmit = computed(
   () =>
-    publicKeyValid.value &&
     emailValid.value &&
     !!selectedCurrency.value &&
     selectedCurrencyKnown.value &&
@@ -449,7 +444,6 @@ async function createPaymentInvoice(): Promise<void> {
     paymentData.value = await createPayment({
       plan: selectedPlan.value.id,
       quantity: quantity.value,
-      publicKey: publicKey.value.trim().toLowerCase(),
       payCurrency: selectedCurrency.value,
     });
     debug("Payment created:", paymentData.value?.paymentId);
@@ -614,7 +608,7 @@ onUnmounted(() => {
             Complete your Sidecoin Pro upgrade
           </h2>
           <p class="mt-2 text-sm text-gray-400">
-            Crypto payment, no account required. Your public key is your Founder identity.
+            Crypto payment, no account required. Your connected eCash Identity is your Founder identity.
           </p>
         </div>
 
@@ -625,26 +619,18 @@ onUnmounted(() => {
             {{ selectedPlan?.label }} — ${{ selectedPlan?.priceUSD }} USD / {{ selectedPlan?.periodUnit }}
           </p>
 
-          <!-- Identity public key -->
-          <div class="mt-6">
-            <label class="block text-sm font-semibold text-white">
-              Identity public key
-            </label>
-            <p class="mt-1 text-xs text-gray-500">
-              Your Sidecoin identity key (Wallet → Settings). This is your
-              permanent Founder identity.
-            </p>
-            <input
-              v-model="publicKey"
-              type="text"
-              spellcheck="false"
-              autocomplete="off"
-              placeholder="02… (66 hex characters)"
-              class="mt-2 w-full rounded-lg border border-gray-800 bg-gray-900 px-3 py-2.5 font-mono text-xs text-gray-200 placeholder-gray-600 focus:border-amber-600 focus:outline-none"
-              :class="{ 'border-red-700': publicKey && !publicKeyValid }"
-            />
-            <p v-if="publicKey && !publicKeyValid" class="mt-1 text-xs text-red-400">
-              Must be exactly 66 hexadecimal characters.
+          <!-- eCash Connect — identity binds from the connected session -->
+          <div class="mt-6 rounded-xl border border-ecash-600/40 bg-ecash-950/30 p-4">
+            <p class="text-sm font-semibold text-white">Your eCash Identity</p>
+            <p class="mt-1 text-xs leading-5 text-gray-400">
+              Connects automatically from your wallet session — tap
+              <a
+                href="/connect"
+                class="text-ecash-300 underline hover:text-ecash-200"
+                >Connect Wallet</a
+              >
+              in the header and scan the QR with your Sidecoin app. No keys to
+              paste, ever.
             </p>
           </div>
 

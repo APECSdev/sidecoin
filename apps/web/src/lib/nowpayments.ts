@@ -82,7 +82,9 @@ export const FEATURED_CURRENCIES = [
 export interface CreatePaymentRequest {
   plan: "monthly" | "yearly";
   quantity: number;
-  publicKey: string;
+  /** Optional since eCash Connect: when absent, the Worker binds the payer's
+   *  identity from the connected session (see /ecash-connect). */
+  publicKey?: string;
   payCurrency: string;
   email?: string;
 }
