@@ -23,7 +23,11 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        platform: [ubuntu-latest, macos-latest, windows-latest]
+        # ubuntu is PINNED to 24.04: ubuntu-latest is now 25.10 (resolute),
+        # where webkit2gtk-driver was dropped from the archive (the desktop
+        # job died at "Install Linux dependencies", exit 100). Revisit when
+        # the tauri stack moves past webkit2gtk.
+        platform: [ubuntu-24.04, macos-latest, windows-latest]
 
     runs-on: ${{ matrix.platform }}
 
@@ -60,7 +64,7 @@ jobs:
           workspaces: "./apps/desktop/src-tauri -> target"
 
       - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -148,11 +152,11 @@ jobs:
         run: pnpm --filter @sidecoin/desktop exec vue-tsc --noEmit --skipLibCheck
 
       - name: Run Mobile Tests
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         run: pnpm --filter @sidecoin/mobile test
 
       - name: Run E2E Tests
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         continue-on-error: true
         env:
           CI: true

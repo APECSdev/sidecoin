@@ -36,7 +36,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-latest, macos-latest, windows-latest]
+        # ubuntu is PINNED to 24.04: ubuntu-latest is now 25.10 (resolute),
+        # where webkit2gtk-driver was dropped from the archive (the desktop
+        # job died at "Install Linux dependencies", exit 100). Revisit when
+        # the tauri stack moves past webkit2gtk.
+        platform: [ubuntu-24.04, macos-latest, windows-latest]
 
     runs-on: ${{ matrix.platform }}
 
@@ -73,7 +77,7 @@ jobs:
           workspaces: "./apps/desktop/src-tauri -> target"
 
       - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -164,7 +168,7 @@ jobs:
       # ── Desktop — E2E ───────────────────────────────────────
 
       - name: Run E2E Tests
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         continue-on-error: true
         env:
           CI: true
@@ -176,7 +180,7 @@ jobs:
       # ── Coverage Upload ─────────────────────────────────────
 
       - name: Verify coverage file exists
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         working-directory: apps/desktop/src-tauri
         shell: bash
         run: |
@@ -190,7 +194,7 @@ jobs:
           fi
 
       - name: Upload Rust Coverage
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         uses: codecov/codecov-action@v5
         with:
           files: apps/desktop/src-tauri/lcov-rust.info
@@ -200,7 +204,7 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
 
       - name: Upload Desktop Frontend Coverage
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         uses: codecov/codecov-action@v5
         with:
           files: apps/desktop/coverage/lcov.info
