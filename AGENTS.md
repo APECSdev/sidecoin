@@ -633,6 +633,33 @@ create tokens-assets (Flush-only) via OUR OWN infra on orch-1:**
   on orch-1 likely exceed 1.9G — add RAM or a second small box.
 - Open external dependency: zSide derivation spec (owner getting it from
   L2L/zSide).
+- THUNDER BALANCE INCIDENT (owner report 2026-11-30, CLOSED): "balance
+  0.00" after a 0.69 ECX M5 deposit. THREE stacked findings: (1) the
+  deposit IS confirmed on L1 (842b4b35, crediting 31dFhz…, an index-0-
+  family address) but the Thunder sidechain tip (block 429) sits at
+  mainchain height 985,896 while the deposit landed at ~986,0xx — M5
+  credits materialize only when the sidechain follows the mainchain
+  past the deposit block (BMM cadence lag; funds safe in the treasury);
+  (2) REAL BUG, FIXED in 6ccb722: the sync window started at the
+  REVEALED index, so advancing the receive address hid earlier credits —
+  windowStart is now ALWAYS 0, with a regression test; (3) the index's
+  /deposits route shows recent credits 48M/100k/91,100 sats at sidechain
+  blocks 410-427, and per the README deposits appear in /utxo like any
+  coin, so the balance path is complete once ingested.
+- FLUSH SPEC STUDY (GO 2026-11-30, first pass): backbone-flush is the
+  FastBlocks+BitAssets template family (the doc set works the "Layers"
+  CHN-slot-7 example; flush = eCash slot 46, flx1 bech32, RPC 8254).
+  Thin-client thesis: flush credits are normal coins at the OP_RETURN-
+  named script, and flush-v1 = BIP-84 P2WPKH under the flx HRB — plain
+  Bitcoin-style signing spends them (confirm against the deposit/credit
+  code path + IsStandard). Send = the template's tx/script formats
+  (src/base58.cpp + the standard Bitcoin-lineage machinery);
+  create-tokens = BitAssets ops (reserve+register by commit-reveal, mint,
+  update, burn, pools: addliquidity/removeliquidity/swapasset, Dutch
+  auctions) — tx formats live in src/bitassets/state.cpp. Node state via
+  getsidechainstate (pegbalance) + listsidechaindeposits. Local clone:
+  tmp/flush-review/backbone-flush (docs: layers/fastblocks/bitassets/
+  ecash-sidechains/ecash-enforcer).
 - HARDWARE (owner 2026-11-30): funds-constrained — orch-1 stays 2 vCPU /
   1.9G RAM / 40G disk (32G free) until funds allow; agreed target at the
   bump: 4 vCPU / 8 GB RAM / 200 GB NVMe (RAM is the first wall — the
@@ -685,7 +712,13 @@ min(inputValue) − feeShare (“shuffle amount gets raised to match lowest
 UTXO in shuffle”, protocol v200+, Electron Cash round.py
 compute_shuffle_amount; dust change folds into the fee, did_use_change).
 CashShuffle pools bucket by IDENTICAL registered tier; do not redesign
-this without a new owner order. Build order: protocol core in
+this without a new owner order. (5) N = 3 per pool and cadence/timeouts
+follow the BCH defaults (owner order 2026-11-30): pools form
+CONTINUOUSLY (no epochs — the 3rd registration for a tier triggers the
+pool, 10 s relay-propagation grace, overflow registrations start the next
+pool immediately; roundId = SHA-256 over tier + member registration ids,
+no clock), 60 s per-phase timeout (the EC client's default
+comm_timeout). Build order: protocol core in
 packages/shared (state machine + test vectors) → liquidity bot (public
 relays). OG posters for new pages: use the og-banner skill
 (.agents/skills/og-banner) — the flux-1-schnell + Inter recipe is scripted
