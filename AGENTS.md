@@ -633,8 +633,23 @@ create tokens-assets (Flush-only) via OUR OWN infra on orch-1:**
   on orch-1 likely exceed 1.9G — add RAM or a second small box.
 - Open external dependency: zSide derivation spec (owner getting it from
   L2L/zSide).
-- THUNDER BALANCE INCIDENT (owner report 2026-11-30, CLOSED): "balance
-  0.00" after a 0.69 ECX M5 deposit. THREE stacked findings: (1) the
+- THUNDER BALANCE INCIDENT (owner report 2026-11-30, RESOLVED — verdict:
+  the 0.00 was CORRECT): the device wallet's ENTIRE L1 history is one tx
+  (255496e9, the 0.001 ECX funding send) — it never made a Thunder
+  deposit. The 0.69 ECX deposit (842b4b35) was a THIRD PARTY'S (funded
+  from bc1q4352…, a 40+ ECX wallet; its credit sits at 31dFhz…, an
+  index-0-family thunder-v19 address). To demonstrate end-to-end, a LIVE
+  M5 deposit was broadcast crediting the OWNER'S device thunder-v19
+  index-1 address (215CQ2e5Tnb5BDnn5rEMUL4dLVFv, owner-provided): txid
+  19e1cbd8ba2ebddcfd334bc7d9430dfbb6f8387d6dfa4eccc078678eee51c451,
+  500,000 sats (0.005 ECX) + 408 sats fee, spending CTIP ab2ab2ae,
+  funding wallet change 7,914,757 sats. The balance appears on the device
+  once (a) the L1 confirms and (b) the sidechain ingests past its block
+  (earlier observed lag: ~123 L1 blocks, caught up within the hour).
+  One-shot marker: tmp/owner-deposit.marker; harness:
+  apps/wallet/src/__tests__/zz-live-deposit-owner.test.ts (excluded).
+  The report also caught a REAL bug (fixed in 6ccb722): the sync window
+  started at the revealed index, hiding earlier credits. THREE stacked findings: (1) the
   deposit IS confirmed on L1 (842b4b35, crediting 31dFhz…, an index-0-
   family address) but the Thunder sidechain tip (block 429) sits at
   mainchain height 985,896 while the deposit landed at ~986,0xx — M5
