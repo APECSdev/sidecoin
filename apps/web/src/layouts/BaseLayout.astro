@@ -9,15 +9,19 @@ import Footer from "../components/Footer.astro";
 interface Props {
   title?: string;
   description?: string;
+  ogImage?: string;
+  ogImageAlt?: string;
 }
 
 const {
   title = "Sidecoin — Drivechains Financial Hub",
   description = "Sidecoin brings BIP-300/BIP-301 Drivechains to the eCash ecosystem: one wallet, one explorer, and at least 8 launch Drivechains for payments, identity, assets, privacy, markets, and more.",
+  ogImage = "/images/og-sidecoin.png?v=2026",
+  ogImageAlt = "Sidecoin — Drivechains Financial Hub",
 } = Astro.props;
 
 const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
-const ogImage = new URL("/images/og-sidecoin.png", Astro.site);
+const ogImageUrl = new URL(ogImage, Astro.site);
 ---
 
 <!doctype html>
@@ -37,12 +41,12 @@ const ogImage = new URL("/images/og-sidecoin.png", Astro.site);
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content={ogImage} />
-    <meta property="og:image:secure_url" content={ogImage} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:secure_url" content={ogImageUrl} />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Sidecoin — Drivechains Financial Hub" />
+    <meta property="og:image:alt" content={ogImageAlt} />
     <meta property="og:site_name" content="Sidecoin" />
 
     <!-- Twitter -->
@@ -50,8 +54,8 @@ const ogImage = new URL("/images/og-sidecoin.png", Astro.site);
     <meta property="twitter:url" content={canonicalUrl} />
     <meta property="twitter:title" content={title} />
     <meta property="twitter:description" content={description} />
-    <meta property="twitter:image" content={ogImage} />
-    <meta property="twitter:image:alt" content="Sidecoin — Drivechains Financial Hub" />
+    <meta property="twitter:image" content={ogImageUrl} />
+    <meta property="twitter:image:alt" content={ogImageAlt} />
 
     <!-- Favicons -->
     <link rel="icon" href="/favicon.ico" sizes="any" />

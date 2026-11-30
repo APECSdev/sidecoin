@@ -1,0 +1,92 @@
+---
+// apps/web/src/pages/connect.astro
+//
+// The eCash Connect surface for sidecoin.app — the page the header
+// "Connect Wallet" CTA points to. Displays a live connect-offer QR that the
+// Sidecoin Android app scans; the app then signs the domain-bound challenge
+// with its NIP-06 eCash Identity and responds directly to the platform
+// (NexID-style), binding this browser session to the user's npub.
+//
+// Protocol + community review: /ecash-connect
+import BaseLayout from "../layouts/BaseLayout.astro";
+import ConnectFlow from "../components/connect/ConnectFlow.vue";
+---
+
+<BaseLayout
+  title="Connect Wallet — Sidecoin"
+  description="Scan the eCash Connect QR code with the Sidecoin mobile app to connect your wallet to sidecoin.app. No passwords, no keys to paste — your NIP-06 eCash Identity, one scan."
+  ogImage="/images/og-ecash-connect.png"
+  ogImageAlt="eCash Connect — Scan. Sign. Connect."
+>
+  <!-- Hero -->
+  <section class="mx-auto max-w-3xl px-6 pb-4 pt-16 text-center">
+    <p
+      class="text-xs font-semibold uppercase tracking-[0.2em] text-ecash-400"
+    >
+      eCash Connect
+    </p>
+    <h1 class="mt-3 text-4xl font-bold text-white md:text-5xl">
+      Connect your wallet
+    </h1>
+    <p class="mx-auto mt-4 max-w-xl text-sm leading-6 text-gray-400">
+      No passwords. No keys to copy and paste. Scan one QR code with the
+      Sidecoin app and your public eCash Identity — derived from your wallet's
+      own seed — signs you in.
+    </p>
+
+    <!-- Steps -->
+    <div class="mt-8 grid gap-4 text-left sm:grid-cols-3">
+      <div class="rounded-xl border border-gray-800 bg-gray-950 p-4">
+        <p class="text-xs font-bold text-ecash-400">1 · Scan</p>
+        <p class="mt-1 text-xs leading-5 text-gray-400">
+          Point the Sidecoin app's scanner at the code below.
+        </p>
+      </div>
+      <div class="rounded-xl border border-gray-800 bg-gray-950 p-4">
+        <p class="text-xs font-bold text-ecash-400">2 · Confirm</p>
+        <p class="mt-1 text-xs leading-5 text-gray-400">
+          The app shows the domain and your npub. You approve — nothing is
+          sent until you do.
+        </p>
+      </div>
+      <div class="rounded-xl border border-gray-800 bg-gray-950 p-4">
+        <p class="text-xs font-bold text-ecash-400">3 · Connected</p>
+        <p class="mt-1 text-xs leading-5 text-gray-400">
+          The app answers the platform directly. This session is bound to
+          your identity.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Live connect flow (QR + status polling) -->
+  <section class="mx-auto max-w-3xl px-6 py-8">
+    <ConnectFlow client:only="vue" />
+  </section>
+
+  <!-- Context -->
+  <section class="mx-auto max-w-3xl px-6 pb-20">
+    <div class="grid gap-4 md:grid-cols-2">
+      <a
+        href="/ecash-connect"
+        class="block rounded-xl border border-gray-800 bg-gray-950 p-5 no-underline transition-colors hover:border-ecash-500/60 hover:no-underline"
+      >
+        <p class="text-sm font-semibold text-white">Read the specification</p>
+        <p class="mt-1 text-xs leading-5 text-gray-400">
+          eCash Connect is an open draft for the eCash community — NIP-06
+          identity, NexID protocol mechanics, full test vectors.
+        </p>
+      </a>
+      <a
+        href="/pro"
+        class="block rounded-xl border border-gray-800 bg-gray-950 p-5 no-underline transition-colors hover:border-ecash-500/60 hover:no-underline"
+      >
+        <p class="text-sm font-semibold text-white">Why connect?</p>
+        <p class="mt-1 text-xs leading-5 text-gray-400">
+          Sidecoin PRO checkout binds to your connected identity — no key
+          pasting, ever. Founding Member perks included.
+        </p>
+      </a>
+    </div>
+  </section>
+</BaseLayout>

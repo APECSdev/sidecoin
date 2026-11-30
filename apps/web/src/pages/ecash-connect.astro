@@ -1,0 +1,1009 @@
+---
+// apps/web/src/pages/ecash-connect.astro
+//
+// The eCash Connect specification — a draft for community review.
+// Served from: sidecoin.app/ecash-connect
+//
+// eCash Connect combines the Nexa Identity protocol (NexID) by Andrew Stone
+// (Bitcoin Unlimited) with Nostr's NIP-06 key derivation: the identity is a
+// standard Nostr key derived from the wallet mnemonic; the protocol
+// mechanics (QR offer, domain-bound challenge signature, direct
+// phone-to-platform response, cookie session correlation) follow NexID.
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="eCash Connect — Specification (Draft v0.1)"
+  description="eCash Connect: scan a QR code and connect your wallet to any eCash platform. A NIP-06 Nostr identity with NexID protocol mechanics. Open draft specification for community review."
+  ogImage="/images/og-ecash-connect.png"
+  ogImageAlt="eCash Connect — Scan. Sign. Connect."
+>
+  <!-- Status banner -->
+  <section class="border-b border-gray-800 bg-ecash-950/30">
+    <div class="mx-auto max-w-3xl px-6 py-3 text-center">
+      <p class="text-xs font-semibold uppercase tracking-[0.2em] text-ecash-300">
+        Draft v0.1 · 2026-11-30 · Open for community review
+      </p>
+    </div>
+  </section>
+
+  <!-- Hero -->
+  <section class="mx-auto max-w-3xl px-6 pt-14 text-center">
+    <h1 class="text-4xl font-bold text-white md:text-5xl">eCash Connect</h1>
+    <p class="mx-auto mt-4 max-w-xl text-sm leading-6 text-gray-400">
+      Scan a QR code. Connect your wallet to any eCash platform. No passwords,
+      no API keys to paste — one Nostr identity, derived from your wallet's own
+      seed, signed once per platform.
+    </p>
+    <p class="mt-4 text-xs leading-5 text-gray-500">
+      By the Sidecoin team. Identity:
+      <a
+        href="https://github.com/nostr-protocol/nips/blob/master/06.md"
+        class="text-ecash-300 underline hover:text-ecash-200">NIP-06</a
+      >. Protocol mechanics:
+      <a
+        href="https://spec.nexa.org/nexid/"
+        class="text-ecash-300 underline hover:text-ecash-200">NexID</a
+      > (Andrew Stone, Bitcoin Unlimited). Feedback:
+      <a
+        href="https://github.com/APECSdev/sidecoin/issues"
+        class="text-ecash-300 underline hover:text-ecash-200">GitHub issues</a
+      >
+      ·
+      <a
+        href="https://x.com/SidecoinApp"
+        class="text-ecash-300 underline hover:text-ecash-200">@SidecoinApp</a
+      >
+    </p>
+  </section>
+
+  <!-- TOC -->
+  <nav class="mx-auto max-w-3xl px-6 pt-10" aria-label="Specification contents">
+    <div
+      class="grid gap-2 rounded-xl border border-gray-800 bg-gray-950 p-5 text-xs sm:grid-cols-2"
+    >
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#abstract">Abstract</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#motivation">Motivation</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#at-a-glance">Design at a glance</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#identity">1 · Identity</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#flow">2 · Protocol flow</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#offer">3 · The connect offer</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#operations">4 · Operations</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#signature">5 · Signature computation</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#transport">6 · Transports</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#responses">7 · Platform responses</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#vectors">8 · Test vectors</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#security">9 · Security considerations</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#differences">10 · Differences from NexID</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#nostr">11 · Relationship to Nostr</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#testbed">12 · Testbed: sidecoin.app</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#changelog">Changelog &amp; references</a>
+    </div>
+  </nav>
+
+  <!-- Abstract -->
+  <section id="abstract" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">Abstract</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      eCash Connect is a scan-to-connect protocol for eCash ecosystem
+      platforms. A wallet holds a single public identity — a Nostr key derived
+      at <code class="text-ecash-300">m/44'/1237'/0'/0/0</code> from the
+      wallet's BIP-39 mnemonic (NIP-06). A platform displays a QR code
+      containing a one-time challenge. The wallet scans it, shows the domain
+      and the identity it will use, and — on user approval — signs the
+      domain-bound challenge and responds
+      <strong class="text-white">directly to the platform</strong>, bypassing
+      the machine that displayed the QR entirely. The platform binds the
+      browser session to the signer's public key. No secret ever transits the
+      browser, is typed, or is pasted.
+    </p>
+  </section>
+
+  <!-- Motivation -->
+  <section id="motivation" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">Motivation</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      NexID diagnosed the password problem precisely: secrets typed into
+      untrusted machines and untrusted web pages are the root of most account
+      compromise. Web pages are uniquely unsuited to handle credentials — they
+      ship fresh, unauditable code on every load. eCash Connect applies that
+      diagnosis to the eCash ecosystem, and removes the crypto-native variant
+      of the same problem: the pasted API key.
+    </p>
+    <ul class="mt-4 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">No passwords.</strong> The wallet's key
+        replaces every account secret. One seed backs the identity forever —
+        recoverable on a new device from the mnemonic alone.
+      </li>
+      <li>
+        <strong class="text-white">No pasted keys.</strong> Public keys pasted
+        into web forms leak through clipboards, screenshots and support
+        tickets, and teach users that pasting key-shaped strings is normal.
+        Scanning replaces pasting.
+      </li>
+      <li>
+        <strong class="text-white">No secrets in the browser.</strong> The
+        signature travels from the phone to the platform directly; the
+        computer between them never touches it.
+      </li>
+      <li>
+        <strong class="text-white">Phishing-resistant by construction.</strong>
+        The signed message binds the exact domain the response is sent to, so
+        a signature cannot be replayed elsewhere.
+      </li>
+    </ul>
+  </section>
+
+  <!-- At a glance -->
+  <section id="at-a-glance" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">Design at a glance</h2>
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full border-collapse text-sm">
+        <tbody class="align-top">
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">Identity</td>
+            <td class="py-3 text-gray-300">
+              NIP-06 Nostr key from the wallet mnemonic — one common npub per
+              seed, used across all platforms.
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">Offer</td>
+            <td class="py-3 text-gray-300">
+              QR code containing an
+              <code class="text-ecash-300">ecashconnect://</code> URI with a
+              one-time challenge.
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">Signature</td>
+            <td class="py-3 text-gray-300">
+              BIP-340 Schnorr over a tagged hash (tag
+              <code class="text-ecash-300">"ecc1"</code>) of
+              <code class="text-ecash-300">domain_ecashconnect_op_challenge</code>.
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">Response</td>
+            <td class="py-3 text-gray-300">
+              Direct phone → platform (HTTPS, or optionally via Nostr relays).
+              The browser never sees it.
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800">
+            <td class="py-3 pr-4 font-semibold text-white">Session</td>
+            <td class="py-3 text-gray-300">
+              The platform correlates the phone's response with the browser via
+              the offer's <code class="text-ecash-300">cookie</code>.
+            </td>
+          </tr>
+          <tr>
+            <td class="py-3 pr-4 font-semibold text-white">Operations</td>
+            <td class="py-3 text-gray-300">
+              <code class="text-ecash-300">connect</code> ·
+              <code class="text-ecash-300">sign</code> ·
+              <code class="text-ecash-300">reg</code> ·
+              <code class="text-ecash-300">info</code>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 1 Identity -->
+  <section id="identity" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">1 · Identity</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The eCash Identity is a standard
+      <a
+        href="https://github.com/nostr-protocol/nips/blob/master/06.md"
+        class="text-ecash-300 underline hover:text-ecash-200">NIP-06</a
+      >
+      Nostr key, derived from the wallet's BIP-39 mnemonic:
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>path:    m/44'/1237'/0'/0/0      (SLIP-44 coin type 1237 = Nostr)
+privkey: 32-byte secp256k1 scalar
+pubkey:  32-byte x-only (BIP-340) — 64 lowercase hex chars on the wire
+display: npub… (NIP-19) for humans; hex for machines</code></pre>
+    <p class="mt-4 text-sm leading-6 text-gray-300">
+      <strong class="text-white">v1 defines exactly one identity per
+      mnemonic</strong> — the common identity at index 0. Every platform sees
+      the same npub, which is the property that makes leaderboards, paid tiers
+      and platform linking possible without any server-side account. The key is
+      <strong class="text-white">public by design</strong>: it cannot spend
+      funds, and the BIP-84 spending path
+      (<code class="text-ecash-300">m/84'/…</code>) is fully domain-separated
+      from it.
+    </p>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      Recovery is the whole point: one mnemonic backs both funds and identity.
+      A user who imports the seed on a new device re-derives the same npub
+      deterministically — no backup file, no cloud, no export step.
+    </p>
+    <p class="mt-3 rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-5 text-gray-400">
+      <strong class="text-gray-200">Compatibility note.</strong> The Sidecoin
+      Founders system currently exchanges the 66-hex
+      <em>compressed</em> public key (an <code>02</code>/<code>03</code>
+      parity prefix plus the 32-byte x-only key). The x-only form is the same
+      key minus that prefix. eCash Connect uses the x-only form on the wire;
+      platforms MAY accept both.
+    </p>
+    <p class="mt-3 rounded-lg border border-amber-700/40 bg-amber-950/20 p-4 text-xs leading-5 text-gray-400">
+      <strong class="text-gray-200">Honesty note for reviewers.</strong> NIP-06
+      itself is marked <em>unrecommended</em> upstream because Nostr clients
+      generally prefer a dedicated <code>nsec</code>. eCash Connect uses NIP-06
+      deliberately: deriving the identity from the wallet seed is exactly the
+      NexID recovery property this protocol wants. The trade-off is explicit —
+      the seed protects both funds and identity.
+    </p>
+  </section>
+
+  <!-- 2 Flow -->
+  <section id="flow" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">2 · Protocol flow</h2>
+    <ol class="mt-4 space-y-3 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">1.</strong> The browser opens a page that
+        wants an identity. The platform mints a one-time challenge and session
+        <code class="text-ecash-300">cookie</code>, encodes them in an
+        <code class="text-ecash-300">ecashconnect://</code> offer URI, and
+        displays it as a QR code.
+      </li>
+      <li>
+        <strong class="text-white">2.</strong> The wallet scans the QR and
+        parses the offer. It MUST display the <strong>domain</strong>
+        (prominently) and the identity it will sign with, and MUST wait for
+        explicit user approval. The <code class="text-ecash-300">name</code>
+        parameter is display sugar only — never verified.
+      </li>
+      <li>
+        <strong class="text-white">3.</strong> On approval the wallet signs the
+        domain-bound challenge with its NIP-06 key
+        (<a href="#signature" class="text-ecash-300 underline">§5</a>).
+      </li>
+      <li>
+        <strong class="text-white">4.</strong> The wallet responds
+        <strong class="text-white">directly</strong> to
+        <code class="text-ecash-300">proto://domain/path</code> — over the
+        phone's own connection. The machine that displayed the QR is not in
+        the response path at all.
+      </li>
+      <li>
+        <strong class="text-white">5.</strong> The platform verifies the
+        signature and binds <code class="text-ecash-300">cookie → pubkey</code
+        >, completing the browser session it minted the cookie for.
+      </li>
+      <li>
+        <strong class="text-white">6.</strong> The browser's page observes the
+        bound session (polling, SSE, redirect — platform's choice) and shows
+        the connected npub.
+      </li>
+    </ol>
+  </section>
+
+  <!-- 3 Offer -->
+  <section id="offer" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">3 · The connect offer</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The platform displays a QR encoding an offer URI. The operation occupies
+      the URI authority slot; every parameter is a query field:
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>ecashconnect://&lt;op&gt;?v=1&amp;domain=&lt;domain[:port]&gt;&amp;path=&lt;path&gt;&amp;proto=&lt;http|https&gt;&amp;chal=&lt;challenge&gt;&amp;cookie=&lt;cookie&gt;[&amp;name=&lt;display&gt;]</code></pre>
+
+    <div class="mt-6 flex flex-col items-start gap-6 md:flex-row">
+      <div class="shrink-0">
+        <img
+          src="/images/ecash-connect-example-qr.png"
+          alt="Scannable QR code containing the example eCash Connect offer URI"
+          width="854"
+          height="854"
+          class="w-56 rounded-xl border border-ecash-600"
+          loading="lazy" />
+        <p class="mt-2 w-56 text-center text-xs text-gray-500">
+          A real, scannable example offer.
+        </p>
+      </div>
+      <div class="min-w-0 grow">
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-gray-800 text-left text-gray-400">
+                <th class="py-2 pr-3 font-semibold">Field</th>
+                <th class="py-2 font-semibold">Rules</th>
+              </tr>
+            </thead>
+            <tbody class="align-top text-gray-300">
+              <tr class="border-b border-gray-800/60">
+                <td class="py-2 pr-3 font-mono text-ecash-300">op</td>
+                <td class="py-2">
+                  The URI authority:
+                  <code>connect</code> · <code>sign</code> ·
+                  <code>reg</code> · <code>info</code>. See
+                  <a href="#operations" class="underline text-ecash-300">§4</a>.
+                </td>
+              </tr>
+              <tr class="border-b border-gray-800/60">
+                <td class="py-2 pr-3 font-mono text-ecash-300">v</td>
+                <td class="py-2">
+                  Protocol version. MUST be <code>1</code>. Wallets MUST
+                  reject unknown versions.
+                </td>
+              </tr>
+              <tr class="border-b border-gray-800/60">
+                <td class="py-2 pr-3 font-mono text-ecash-300">domain</td>
+                <td class="py-2">
+                  The platform domain the response is sent to. MAY include a
+                  non-default <code>:port</code>. The wallet MUST bind this
+                  value into the signature and MUST send the response to
+                  exactly this host.
+                </td>
+              </tr>
+              <tr class="border-b border-gray-800/60">
+                <td class="py-2 pr-3 font-mono text-ecash-300">path</td>
+                <td class="py-2">
+                  The path on that domain that receives the wallet's response
+                  (e.g. <code>/v1/connect</code>).
+                </td>
+              </tr>
+              <tr class="border-b border-gray-800/60">
+                <td class="py-2 pr-3 font-mono text-ecash-300">proto</td>
+                <td class="py-2">
+                  <code>http</code> or <code>https</code>. If absent, the
+                  wallet MUST use <code>https</code>.
+                </td>
+              </tr>
+              <tr class="border-b border-gray-800/60">
+                <td class="py-2 pr-3 font-mono text-ecash-300">chal</td>
+                <td class="py-2">
+                  Server-chosen, single-use challenge. Charset
+                  <code>[A-Za-z0-9_]</code> only, so the underscore-separated
+                  signed string stays unambiguous. High entropy (≥128 bits
+                  recommended). For <code>sign</code> offers this field is
+                  replaced by <code>sign</code>/<code>signhex</code> (§4).
+                </td>
+              </tr>
+              <tr class="border-b border-gray-800/60">
+                <td class="py-2 pr-3 font-mono text-ecash-300">cookie</td>
+                <td class="py-2">
+                  Opaque platform token correlating the scan with the browser
+                  session that caused it. Echoed back verbatim in the
+                  response.
+                </td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-mono text-ecash-300">name</td>
+                <td class="py-2">
+                  OPTIONAL human-readable platform label for the consent
+                  screen. Display-only — a wallet MUST show the
+                  <code>domain</code> and MUST NOT treat <code>name</code> as
+                  proof of anything.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <p class="mt-6 text-sm leading-6 text-gray-300">
+      The wallet SHOULD register as an OS handler for the
+      <code class="text-ecash-300">ecashconnect://</code> scheme so plain
+      links work as well as QR codes. The example offer above encodes:
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>ecashconnect://connect?v=1&amp;domain=sidecoin.app&amp;path=/v1/connect&amp;proto=https&amp;chal=Xk3vLpQ7RdN2mWz9YbTfHcJ5sGaEuVi1&amp;cookie=1e0f2d3c4b5a69788796a5b4c3d2e1f0&amp;name=Sidecoin%20PRO</code></pre>
+  </section>
+
+  <!-- 4 Operations -->
+  <section id="operations" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">4 · Operations</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      Platforms MUST implement <code class="text-ecash-300">connect</code>;
+      the other operations are defined in v1 and OPTIONAL to implement. All
+      four share the same signature construction (§5) — only the bound
+      <code class="text-ecash-300">op</code> differs, which is what prevents a
+      signature from one operation being replayed as another.
+    </p>
+
+    <h3 class="mt-8 text-lg font-bold text-white">4.1 · connect</h3>
+    <p class="mt-2 text-sm leading-6 text-gray-300">
+      The core login/bind operation, described by the flow in §2. The wallet
+      responds with an HTTP GET:
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>GET &#123;proto&#125;://&#123;domain&#125;&#123;path&#125;?op=connect&amp;v=1&amp;pub=&#123;x-only-pubkey-hex&#125;&amp;sig=&#123;url-encoded-base64-signature&#125;&amp;cookie=&#123;cookie&#125;</code></pre>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      Additional response fields are ignored, not an error. On success the
+      platform binds the cookie's session to the pubkey; first-ever connects
+      are registrations — the platform SHOULD create the account rather than
+      reject the unknown pubkey, and SHOULD accept a handful of connect
+      attempts per offer (typos and retries) before invalidating it.
+    </p>
+
+    <h3 class="mt-8 text-lg font-bold text-white">4.2 · sign</h3>
+    <p class="mt-2 text-sm leading-6 text-gray-300">
+      Requests a user-visible message signature, following NexID's sign
+      operation. The offer carries the message instead of a challenge:
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>ecashconnect://sign?v=1&amp;domain=&#123;domain&#125;&amp;path=&#123;path&#125;&amp;proto=https[&amp;sign=&#123;url-form-encoded message&#125; | &amp;signhex=&#123;hex&#125;][&amp;sigalg=&#123;schnorr&#125;]&amp;cookie=&#123;cookie&#125;[&amp;reply=false]</code></pre>
+    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <code class="text-ecash-300">sign</code> / <code class="text-ecash-300">signhex</code>
+        — the bytes to sign: URL-form-decoded UTF-8 text, or hex-decoded
+        binary. The wallet MUST display the message to the user and sign only
+        on approval.
+      </li>
+      <li>
+        <code class="text-ecash-300">sigalg</code> — OPTIONAL. v1 defines one
+        algorithm: <code class="text-ecash-300">schnorr</code> (the §5
+        construction — the default when absent). A wallet MUST reject an
+        unknown <code class="text-ecash-300">sigalg</code> with the
+        <code class="text-ecash-300">unsupported_sigalg</code> error rather
+        than sign with a different algorithm.
+      </li>
+      <li>
+        <code class="text-ecash-300">reply=false</code> — sign-and-display
+        only: the wallet shows the signature to the user and sends no response
+        to the platform. When <code class="text-ecash-300">domain</code> is
+        the literal <code class="text-ecash-300">_</code> the offer has no
+        destination at all and no reply is attempted.
+      </li>
+      <li>
+        With a reply, the response is the same GET shape as
+        <code class="text-ecash-300">connect</code> with
+        <code class="text-ecash-300">op=sign</code>.
+      </li>
+    </ul>
+
+    <h3 class="mt-8 text-lg font-bold text-white">4.3 · reg / info</h3>
+    <p class="mt-2 text-sm leading-6 text-gray-300">
+      Registration and information requests, following NexID's reg/info
+      semantics (there is no protocol difference between the two; clients MAY
+      present them differently). The offer carries a challenge AND data-spec
+      field selectors:
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>ecashconnect://reg?v=1&amp;domain=&#123;domain&#125;&amp;path=&#123;path&#125;&amp;proto=https&amp;chal=&#123;challenge&#125;&amp;cookie=&#123;cookie&#125;[&amp;hdl=&#123;o|m|r&#125;][&amp;realname=&#123;o|m|r&#125;][&amp;postal=&#123;o|m|r&#125;]&#10;                     [&amp;billing=&#123;o|m|r&#125;][&amp;dob=&#123;o|m|r&#125;][&amp;ava=&#123;o|m|r&#125;][&amp;attest=&#123;o|m|r&#125;][&amp;ph=&#123;o|m|r&#125;][&amp;sm=&#123;o|m|r&#125;]</code></pre>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      Each selector marks the field <strong class="text-white">o</strong>ptional,
+      <strong class="text-white">m</strong>andatory (the operation fails
+      without it), or <strong class="text-white">r</strong>ecommended
+      (succeeds without it, with degraded functionality). Unknown selectors
+      are ignored. The wallet's response is a POST (challenge-bound like
+      connect; the cookie rides the query so the platform can correlate
+      before parsing the body):
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>POST &#123;proto&#125;://&#123;domain&#125;&#123;path&#125;?cookie=&#123;cookie&#125;
+Content-Type: application/json
+
+&#123;
+  "op": "reg", "v": 1, "cookie": "&#123;cookie&#125;",
+  "pub": "&#123;x-only-pubkey-hex&#125;",
+  "sig": "&#123;url-encoded-base64 signature over domain_ecashconnect_reg_&#123;chal&#125;&#125;",
+  "hdl": "&#123;chosen handle&#125;",
+  "realname": "…", "postal": "…", "billing": "…", "dob": "…",
+  "ava": "&#123;avatar: hex if binary, text otherwise, or an NFT address&#125;",
+  "attest": "&#123;attestation id + signature&#125;", "ph": "&#123;phone&#125;", "sm": "&#123;service:handle, …&#125;"
+&#125;</code></pre>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The wallet MUST NOT include data the offer did not request; platforms
+      MUST tolerate extra fields anyway. Mandatory-field violations are the
+      platform's to enforce (it answers with the §7 error of its choice).
+      As with connect, a reg/info signature is bound to
+      <code class="text-ecash-300">domain_ecashconnect_reg_&#123;chal&#125;</code>, so
+      it is single-purpose and single-use.
+    </p>
+  </section>
+
+  <!-- 5 Signature -->
+  <section id="signature" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">5 · Signature computation</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      Every operation signs one ASCII string with the NIP-06 identity key,
+      using the construction NexID defines for its
+      <code class="text-ecash-300">ecdsv</code> mode — a BIP-340 Schnorr
+      signature over a BIP-340-style tagged hash:
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>message = "&#123;domain[:port]&#125;_ecashconnect_&#123;op&#125;_&#123;challenge-or-message&#125;"
+
+tag     = "ecc1"                                    (fixed; never taken from a request)
+tagHash = SHA256("ecc1")                            = c82285b925bdcd8827d965b24b389102c6b06bbb2258cdaaa65b6b17abee3469
+digest  = SHA256( tagHash || tagHash || message )   (BIP-340 tagged-hash construction)
+sig     = BIP-340 Schnorr signature of digest (64 bytes)</code></pre>
+    <ul class="mt-4 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">domain[:port]</strong> — exactly the host
+        the response is sent to; default ports (80/443) are omitted. This is
+        what makes a signature un-replayable on another platform.
+      </li>
+      <li>
+        <strong class="text-white">op</strong> — the operation string. This is
+        what makes a connect signature unusable as a sign or reg signature.
+      </li>
+      <li>
+        <strong class="text-white">challenge-or-message</strong> — the
+        offer's <code class="text-ecash-300">chal</code> (connect, reg,
+        info), or the decoded message (sign). The restricted charset keeps
+        the underscore delimiters unambiguous.
+      </li>
+      <li>
+        <strong class="text-white">"ecashconnect"</strong> — the protocol tag.
+        A wallet MUST refuse to sign this string shape under any other
+        protocol name.
+      </li>
+    </ul>
+    <p class="mt-4 text-sm leading-6 text-gray-300">
+      The <code class="text-ecash-300">"ecc1"</code> tag is the domain
+      separation that keeps an eCash Connect signature from being valid
+      anywhere else — the same role NexID's <code class="text-ecash-300">"nid1"</code>
+      tag plays, and the same reason BIP-340 itself tags its hashes. A
+      signature cannot be replayed as a transaction signature or as another
+      protocol's artifact, because nothing else hashes this preimage shape
+      before signing it.
+    </p>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      On the wire, <code class="text-ecash-300">sig</code> is the URL-encoded
+      base64 of the 64-byte signature using the standard alphabet
+      (RFC 1421). Platforms MUST ALSO accept the URL-and-filename-safe
+      alphabet (RFC 4648) — NexID's dual-alphabet tolerance rule. The
+      signature carries no timestamp; freshness comes from the server's
+      single-use challenge.
+    </p>
+  </section>
+
+  <!-- 6 Transports -->
+  <section id="transport" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">6 · Transports</h2>
+
+    <h3 class="mt-6 text-lg font-bold text-white">6.1 · Direct HTTPS (REQUIRED)</h3>
+    <p class="mt-2 text-sm leading-6 text-gray-300">
+      The wallet issues the response GET/POST over its own connection to
+      <code class="text-ecash-300">proto://domain/path</code>. This is the
+      default and the only transport a platform MUST implement. Its defining
+      property (inherited from NexID): the machine displaying the QR —
+      possibly compromised, possibly a shared computer — never sees the
+      request or the signature.
+    </p>
+
+    <h3 class="mt-8 text-lg font-bold text-white">6.2 · Nostr relay (OPTIONAL)</h3>
+    <p class="mt-2 text-sm leading-6 text-gray-300">
+      For platforms that already speak Nostr, the offer MAY carry relay
+      routing parameters:
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>ecashconnect://connect?v=1&amp;…&amp;relay=wss://relay.example&amp;relay=wss://relay2.example&amp;to=&#123;platform x-only pubkey hex&#125;</code></pre>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The wallet then publishes the response as an ephemeral Nostr event to
+      the listed relays instead of an HTTPS call — the event itself is the
+      signed artifact (a NIP-01 event's id and signature already authenticate
+      the pubkey). The event reuses the
+      <a
+        href="https://github.com/nostr-protocol/nips/blob/master/42.md"
+        class="text-ecash-300 underline hover:text-ecash-200">NIP-42</a
+      >
+      client-authentication kind with eCash Connect tags:
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>&#123;
+  "kind": 22242,
+  "tags": [
+    ["domain",   "&#123;offer domain&#125;"],
+    ["challenge", "&#123;offer chal&#125;"],
+    ["cookie",   "&#123;offer cookie&#125;"],
+    ["p",        "&#123;platform pubkey hex&#125;"]
+  ],
+  "content": ""
+&#125;
+  — signed like any Nostr event; relays MUST NOT broadcast kind 22242 (per NIP-42)</code></pre>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The platform verifies the event with the same §5 rules (domain bound,
+      challenge match, cookie valid). Reg/info payloads MAY ride the event's
+      <code class="text-ecash-300">content</code> as JSON. The
+      <code class="text-ecash-300">p</code>-tag is required so platforms can
+      filter for their own traffic. This transport trades the direct-HTTPS
+      "the browser never touches it" property for relay-native discoverability
+      — platforms choose; wallets support whichever the offer carries.
+    </p>
+  </section>
+
+  <!-- 7 Responses -->
+  <section id="responses" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">7 · Platform responses</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The platform replies to the wallet's response (NexID's code table,
+      adapted):
+    </p>
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full border-collapse text-sm">
+        <thead>
+          <tr class="border-b border-gray-800 text-left text-gray-400">
+            <th class="py-2 pr-3 font-semibold">Code</th>
+            <th class="py-2 pr-3 font-semibold">Body</th>
+            <th class="py-2 font-semibold">Meaning</th>
+          </tr>
+        </thead>
+        <tbody class="align-top text-gray-300">
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">200</td>
+            <td class="py-2 pr-3 font-mono">accepted</td>
+            <td class="py-2">
+              Success. Alongside answering the wallet, the platform SHOULD
+              move the waiting browser session forward (redirect, poll
+              result, or live update).
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">200</td>
+            <td class="py-2 pr-3 font-mono">bad signature</td>
+            <td class="py-2">The signature failed verification.</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">301 / 302</td>
+            <td class="py-2 pr-3 font-mono">redirect</td>
+            <td class="py-2">
+              Wallets follow redirects normally (e.g. http → https
+              corrections).
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">404</td>
+            <td class="py-2 pr-3 font-mono">unknown session</td>
+            <td class="py-2">
+              The cookie matches no live session — expired; the user reloads
+              the page for a fresh offer.
+            </td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">404</td>
+            <td class="py-2 pr-3 font-mono">unknown operation</td>
+            <td class="py-2">The op is not supported by this platform.</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">401</td>
+            <td class="py-2 pr-3 font-mono">unknown identity</td>
+            <td class="py-2">
+              connect: the platform requires pre-registration instead of
+              first-connect account creation (its choice); it MAY send the
+              browser to a signup step.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="mt-4 text-sm leading-6 text-gray-300">
+      <strong class="text-white">Wallet-to-platform error responses</strong>
+      (advisory, never contain <code class="text-ecash-300">pub</code> or
+      <code class="text-ecash-300">sig</code>): if the user declines, or a
+      <code class="text-ecash-300">sigalg</code> is unsupported, the wallet
+      SHOULD send the normal response with
+      <code class="text-ecash-300">error=user_rejected</code> or
+      <code class="text-ecash-300">error=unsupported_sigalg</code> in place of
+      the signature fields. Platforms MUST tolerate both the absence of any
+      response and unrecognized error strings.
+    </p>
+  </section>
+
+  <!-- 8 Test vectors -->
+  <section id="vectors" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">8 · Test vectors</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      The identity vector is NIP-06's own published test mnemonic, so any
+      NIP-06 implementation reproduces the key independently. The signature
+      uses the §5 construction; the challenge is the example offer's:
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>mnemonic:  leader monkey parrot ring guide accident before fence cannon height naive bean
+path:      m/44'/1237'/0'/0/0
+privkey:   7f7ff03d123792d6ac594bfa67bf6d0c0ab55b6b1fdb6249303fe861f1ccba9a
+pubkey:    17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917
+npub:      npub1zutzeysacnf9rru6zqwmxd54mud0k44tst6l70ja5mhv8jjumytsd2x7nu
+
+op:        connect
+domain:    sidecoin.app
+challenge: Xk3vLpQ7RdN2mWz9YbTfHcJ5sGaEuVi1
+message:   sidecoin.app_ecashconnect_connect_Xk3vLpQ7RdN2mWz9YbTfHcJ5sGaEuVi1
+tagHash:   c82285b925bdcd8827d965b24b389102c6b06bbb2258cdaaa65b6b17abee3469
+digest:    ef4f2841d5583323120ba66654b5480f26c7234547aefbb2da7dc9e42cb35add
+signature: 7c784cef0c4eb4a729168c35d9dee34b03c5d0e27ff39c356e7dfae9e52a4072
+           a2d538e2abf1abd1879e07933285955ff21780e4e954fed214663d490ac793e6
+sig(b64):  fHhM7wxOtKcpFow12d7jSwPF0OJ/85w1bn366eUqQHKi1Tjiq/Gr0YeeB5MyhZVf8heA5OlU/tIUZj1JCseT5g==</code></pre>
+    <p class="mt-4 text-sm leading-6 text-gray-300">
+      Verification: check the BIP-340 signature over
+      <code class="text-ecash-300">digest</code> against the x-only
+      <code class="text-ecash-300">pubkey</code>. The same construction with
+      <code class="text-ecash-300">op=sign</code> and a message in the
+      challenge slot (and <code class="text-ecash-300">op=reg</code>/<code class="text-ecash-300">info</code>
+      with a challenge) applies unchanged.
+    </p>
+  </section>
+
+  <!-- 9 Security -->
+  <section id="security" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">9 · Security considerations</h2>
+    <ul class="mt-4 space-y-4 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">QR homograph / MITM (NexID's Alice–Mallory
+        scenario).</strong>
+        A malicious page can display an offer QR that actually targets a
+        legitimate platform, riding the victim's session. Mitigations, in
+        order of importance: the wallet consent screen MUST show the
+        <code class="text-ecash-300">domain</code> prominently (the
+        <code class="text-ecash-300">name</code> field is untrusted sugar);
+        the signature binds exactly the domain the response is sent to, so a
+        Mallory cannot redirect the credential to himself; and the residual
+        risk matches NexID's — an attacker may obtain a session
+        <em>on the targeted platform</em> as the user, but never obtains the
+        identity key or a reusable credential. Users should not approve
+        connects whose origin page they don't recognize.
+      </li>
+      <li>
+        <strong class="text-white">Challenge hygiene.</strong> Challenges are
+        single-use, high-entropy, and die with the session. A captured
+        signature is worthless once the cookie is consumed.
+      </li>
+      <li>
+        <strong class="text-white">Domain separation.</strong> The
+        <code class="text-ecash-300">"ecc1"</code> tag, the
+        <code class="text-ecash-300">_ecashconnect_</code> protocol token,
+        the op, and the domain all live inside the signed string — removing
+        any one of them would enable the replay class NexID designed its
+        message format to prevent.
+      </li>
+      <li>
+        <strong class="text-white">One device, one seed.</strong> The same
+        device (and mnemonic) holds funds and identity — NexID's
+        concentration caveat applies. Physical access to an unlocked phone
+        is a compromise of both.
+      </li>
+      <li>
+        <strong class="text-white">NIP-06 status.</strong> Deriving the
+        identity from the seed is deliberate (recovery is the feature) but
+        means seed compromise compromises the identity too. Wallets that
+        support this should treat the identity key exactly as the spending
+        keys: never log, persist only under the keystore's protections,
+        expose only the public half.
+      </li>
+      <li>
+        <strong class="text-white">The npub is public.</strong> By design it
+        cross-links a user across every platform they connect to — that is
+        what the single common identity is <em>for</em> (leaderboards,
+        entitlements). Users who need per-platform unlinkability should not
+        use the common identity model; v1 does not define unique-per-platform
+        identities.
+      </li>
+    </ul>
+  </section>
+
+  <!-- 10 Differences from NexID -->
+  <section id="differences" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">10 · Differences from NexID</h2>
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full border-collapse text-xs">
+        <thead>
+          <tr class="border-b border-gray-800 text-left text-gray-400">
+            <th class="py-2 pr-3 font-semibold">Aspect</th>
+            <th class="py-2 pr-3 font-semibold">NexID</th>
+            <th class="py-2 font-semibold">eCash Connect</th>
+          </tr>
+        </thead>
+        <tbody class="align-top text-gray-300">
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Scheme</td>
+            <td class="py-2 pr-3 font-mono">nexid://domain/path?op=…</td>
+            <td class="py-2 font-mono">ecashconnect://op?v=1&amp;domain=…</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Identity</td>
+            <td class="py-2 pr-3">Nexa P2PKH address, m/44'/0x1c3b1c3b'/0'/0/i</td>
+            <td class="py-2">NIP-06 Nostr key, m/44'/1237'/0'/0/0</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Identity model</td>
+            <td class="py-2 pr-3">32 common indices + per-domain unique</td>
+            <td class="py-2">One common npub per seed</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Signature</td>
+            <td class="py-2 pr-3">Recoverable ECDSA ("Bitcoin Signed Message") or ecdsv Schnorr, tag "nid1"</td>
+            <td class="py-2">BIP-340 Schnorr, tag "ecc1" (the ecdsv construction)</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Wire identity field</td>
+            <td class="py-2 pr-3 font-mono">addr= (P2PKH)</td>
+            <td class="py-2 font-mono">pub= (x-only hex)</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Versioning</td>
+            <td class="py-2 pr-3">proto= only</td>
+            <td class="py-2">Explicit v=1</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Platform display label</td>
+            <td class="py-2 pr-3">—</td>
+            <td class="py-2 font-mono">name= (display-only)</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Relay transport</td>
+            <td class="py-2 pr-3">—</td>
+            <td class="py-2">OPTIONAL kind-22242 event response</td>
+          </tr>
+          <tr>
+            <td class="py-2 pr-3">Recovery rule</td>
+            <td class="py-2 pr-3">Server tolerates ~33 identity attempts</td>
+            <td class="py-2">Unnecessary — one deterministic key per seed</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 11 Nostr -->
+  <section id="nostr" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">11 · Relationship to Nostr</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      eCash Connect is deliberately Nostr-native where it counts and
+      NexID-shaped where it counts:
+    </p>
+    <ul class="mt-4 space-y-3 text-sm leading-6 text-gray-300">
+      <li>
+        <a
+          href="https://github.com/nostr-protocol/nips/blob/master/01.md"
+          class="text-ecash-300 underline hover:text-ecash-200">NIP-01</a
+        >
+        — the identity uses Nostr's key format and Schnorr conventions.
+      </li>
+      <li>
+        <a
+          href="https://github.com/nostr-protocol/nips/blob/master/06.md"
+          class="text-ecash-300 underline hover:text-ecash-200">NIP-06</a
+        >
+        — the derivation path (mnemonic → identity key).
+      </li>
+      <li>
+        <a
+          href="https://github.com/nostr-protocol/nips/blob/master/19.md"
+          class="text-ecash-300 underline hover:text-ecash-200">NIP-19</a
+        >
+        — npub for display; hex on the wire, exactly as NIP-19 prescribes.
+      </li>
+      <li>
+        <a
+          href="https://github.com/nostr-protocol/nips/blob/master/42.md"
+          class="text-ecash-300 underline hover:text-ecash-200">NIP-42</a
+        >
+        — the optional relay transport reuses the client-auth event kind
+        (22242) with eCash Connect tags.
+      </li>
+      <li>
+        <a
+          href="https://github.com/nostr-protocol/nips/blob/master/46.md"
+          class="text-ecash-300 underline hover:text-ecash-200">NIP-46</a
+        >
+        — kinship of UX (QR-initiated pairing flows), not of mechanics: NIP-46
+        establishes a <em>signing session</em> over relays; eCash Connect
+        establishes a <em>platform session</em> with a domain-bound
+        challenge.
+      </li>
+      <li>
+        <a
+          href="https://github.com/nostr-protocol/nips/blob/master/98.md"
+          class="text-ecash-300 underline hover:text-ecash-200">NIP-98</a
+        >
+        — the natural follow-up, out of v1's scope: once connected, subsequent
+        API calls MAY carry <code class="text-ecash-300">Authorization: Nostr</code>
+        headers. A platform that has verified a connect signature can verify
+        NIP-98 events with the same key.
+      </li>
+    </ul>
+    <p class="mt-4 text-sm leading-6 text-gray-300">
+      <strong class="text-white">Why not Nostr events for the core flow?</strong>
+      The core response is a bare signature over a domain-bound string, not a
+      kind-27235 event, because v1 prioritizes NexID's most valuable property:
+      a deterministic, relay-free, one-round-trip response that any HTTPS
+      platform can implement in an afternoon. Events arrive with the optional
+      relay transport (§6.2) for platforms that want them.
+    </p>
+  </section>
+
+  <!-- 12 Testbed -->
+  <section id="testbed" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">12 · Testbed: sidecoin.app</h2>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      sidecoin.app is the first platform implementation. The header's
+      <strong class="text-white">Connect Wallet</strong> button opens
+      <a href="/connect" class="text-ecash-300 underline">/connect</a>, which
+      displays a live offer QR. The PRO checkout binds the connected identity
+      instead of asking for a pasted key.
+    </p>
+    <p class="mt-3 text-sm leading-6 text-gray-300">
+      Platform-side endpoint contract (what any platform implementing
+      eCash Connect needs, concretely):
+    </p>
+    <pre
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>GET  /v1/connect/offer
+   -> 200 &#123; "uri": "ecashconnect://connect?v=1&amp;domain=…&amp;path=…&amp;proto=https&amp;chal=…&amp;cookie=…&amp;name=…",
+            "cookie": "…", "expiresAt": "ISO-8601" &#125;
+     (page-facing: mint the challenge + session cookie, return the offer URI)
+
+GET  /v1/connect/status?cookie=…
+   -> 200 &#123; "status": "pending" &#125;
+   -> 200 &#123; "status": "connected", "pubkey": "&lt;hex&gt;", "npub": "&lt;npub&gt;" &#125;
+   -> 200 &#123; "status": "expired" &#125;
+     (page-facing: let the browser poll for the wallet's response)
+
+GET  /v1/connect?op=connect&amp;v=1&amp;pub=&lt;hex&gt;&amp;sig=&lt;sig&gt;&amp;cookie=&lt;cookie&gt;
+   -> 200 "accepted"   (wallet-facing: verify §5, bind cookie session -> pubkey)</code></pre>
+  </section>
+
+  <!-- Changelog + references -->
+  <section id="changelog" class="mx-auto max-w-3xl px-6 pb-24 pt-12">
+    <h2 class="text-2xl font-bold text-white">Changelog</h2>
+    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">v0.1</strong> — 2026-11-30 — initial draft
+        for community review: NIP-06 single common identity; operations
+        connect / sign / reg / info; direct-HTTPS response (REQUIRED) plus
+        optional Nostr relay transport (kind 22242); normative test vectors.
+      </li>
+    </ul>
+
+    <h2 class="mt-10 text-2xl font-bold text-white">References</h2>
+    <ul class="mt-3 space-y-2 text-xs leading-6 text-gray-400">
+      <li>
+        NexID — Nexa Identity Protocol (Login), Andrew Stone, Bitcoin
+        Unlimited:
+        <a
+          href="https://spec.nexa.org/nexid/"
+          class="text-ecash-300 underline hover:text-ecash-200">spec.nexa.org/nexid</a
+        >
+      </li>
+      <li>
+        NIP-01 (events &amp; keys) · NIP-06 (key derivation) · NIP-19 (bech32
+        entities) · NIP-42 (relay auth) · NIP-46 (remote signing) · NIP-98
+        (HTTP auth):
+        <a
+          href="https://github.com/nostr-protocol/nips"
+          class="text-ecash-300 underline hover:text-ecash-200">github.com/nostr-protocol/nips</a
+        >
+      </li>
+      <li>
+        BIP-32 (HD wallets) · BIP-39 (mnemonics) · BIP-340 (Schnorr):
+        <a
+          href="https://github.com/bitcoin/bips"
+          class="text-ecash-300 underline hover:text-ecash-200">github.com/bitcoin/bips</a
+        >
+      </li>
+      <li>
+        SLIP-44 (coin type 1237 = Nostr):
+        <a
+          href="https://github.com/satoshilabs/slips/blob/master/slip-0044.md"
+          class="text-ecash-300 underline hover:text-ecash-200">slip-0044</a
+        >
+      </li>
+    </ul>
+
+    <div class="mt-10 rounded-xl border border-ecash-600/40 bg-ecash-950/30 p-6 text-center">
+      <p class="text-sm font-semibold text-white">
+        This is a draft. Rip it apart.
+      </p>
+      <p class="mt-1 text-xs leading-5 text-gray-400">
+        Builders: implement it, break it, and tell us. Review at
+        <a
+          href="https://github.com/APECSdev/sidecoin/issues"
+          class="text-ecash-300 underline hover:text-ecash-200">GitHub issues</a
+        >
+        or <a
+          href="https://x.com/SidecoinApp"
+          class="text-ecash-300 underline hover:text-ecash-200">@SidecoinApp</a
+        >.
+      </p>
+    </div>
+  </section>
+</BaseLayout>
