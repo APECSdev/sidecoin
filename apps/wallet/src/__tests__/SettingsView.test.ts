@@ -32,12 +32,6 @@ vi.mock("../keystore", () => ({
   WALLET_NETWORK_EVENT: "sidecoin:wallet-network-changed",
 }));
 
-vi.mock("@sidecoin/shared", () => ({
-  deriveNostrIdentityKey: vi.fn(() => ({
-    publicKeyHex: "abc123",
-  })),
-}));
-
 import { getApiBaseUrl, setApiBaseUrl } from "../api";
 import { loadWallet, lockWallet, setWalletNetwork } from "../keystore";
 
@@ -57,7 +51,7 @@ describe("SettingsView.vue", () => {
     vi.useFakeTimers();
     localStorage.clear();
     mockGetApiBaseUrl.mockReturnValue("");
-    // Default: a signet wallet exists so identity-key derivation succeeds.
+    // Default: a signet wallet exists so the network selector initializes.
     mockLoadWallet.mockReturnValue({
       version: 1,
       network: "signet",
