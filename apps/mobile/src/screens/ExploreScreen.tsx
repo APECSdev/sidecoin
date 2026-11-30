@@ -44,8 +44,8 @@ interface Bookmark {
  */
 const BOOKMARKS: Bookmark[] = [
   { label: "eCash", url: "https://ecash.com" },
-  { label: "Sidechain.fun", url: "https://sidechain.fun" },
-  { label: "Sidepot.cash", url: "https://sidepot.cash" },
+  { label: "Sidechain Fun", url: "https://sidechain.fun" },
+  { label: "Sidepot", url: "https://sidepot.cash" },
 ];
 
 /**
