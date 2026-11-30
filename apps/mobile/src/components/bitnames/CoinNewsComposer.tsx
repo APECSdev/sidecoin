@@ -201,13 +201,9 @@ export function CoinNewsComposer(): React.JSX.Element {
           <SectionTitle style={styles.title}>Compose Coin News</SectionTitle>
           <Text style={styles.bodyText}>
             Build a v2 Coin News OP_RETURN transaction locally, review the signed
-            hex, then broadcast explicitly. SupaQt only indexes the post after
-            the wallet broadcasts it.
+            hex, then broadcast explicitly. The indexer only picks the post up
+            after the wallet broadcasts it.
           </Text>
-        </View>
-
-        <View style={styles.networkPill}>
-          <Text style={styles.networkPillText}>Signet</Text>
         </View>
       </View>
 
@@ -456,21 +452,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 22,
     color: GRAY[400],
-  },
-  networkPill: {
-    borderWidth: 1,
-    borderColor: "#ea580c4d",
-    backgroundColor: "#43140766",
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-  },
-  networkPillText: {
-    fontSize: 11,
-    fontWeight: "900",
-    textTransform: "uppercase",
-    letterSpacing: 1,
-    color: ECASH[300],
   },
   errorText: {
     marginTop: 20,

@@ -3,10 +3,12 @@
 // Ported from apps/wallet/src/views/DashboardView.vue.
 //
 // Ported 1:1. The live mainnet drivechain index rows (getMainnetSidechains
-// — real treasuries; owner order 2026-11-29), the L1 wallet balance card
+// — real treasuries; owner order 2026-11-29) feed the tappable Platforms
+// summary card (owner order 2026-11-30: the home tab no longer lists every
+// sidechain — one card, tap-through to the Platforms tab; the per-platform
+// grid with its PRO badges was removed), the L1 wallet balance card
 // (deriveReceiveAddress +
-// getL1Balance), the live ECX market price (eCash Farm), the per-platform
-// portfolio grid with the Basic/PRO treatment,
+// getL1Balance), the live ECX market price (eCash Farm),
 // and the Coin News preview are all carried over with their exact copy.
 //
 // Platform substitutions, no logic loss:
@@ -44,13 +46,8 @@ import {
 } from "../api";
 import { deriveReceiveAddress } from "@sidecoin/shared";
 import { loadWallet } from "../keystore";
-import {
-  isProPlatform,
-  useEntitlements,
-} from "../entitlements";
-import { canUseProPlatform, claimAlphaGrant, useAlpha } from "../alpha";
+import { claimAlphaGrant } from "../alpha";
 import { AlphaMeter } from "../components/AlphaMeter";
-import { getPlatformById } from "../data/platforms";
 import { CoinNewsPreview } from "../components/bitnames/CoinNewsPreview";
 import { ECASH, GRAY } from "../theme/colors";
 import { Badge, Button, Card, Eyebrow, Muted, Skeleton, Title } from "../components/ui";
@@ -250,39 +247,12 @@ export function DashboardScreen(): React.JSX.Element {
     }, [loadL1Balance]),
   );
 
-  // Live entitlement state: activating/removing a PRO key in Settings
-  // re-locks/unlocks platform cards on this screen without a restart.
-  const entitlements = useEntitlements();
-  // Subscribe to the Alpha meter so PRO cards re-lock the moment a metered
-  // user's tank hits 0, without leaving the screen.
-  useAlpha();
-
-  function isDashboardPlatformLocked(platformId: string): boolean {
-    return isProPlatform(platformId) && !canUseProPlatform(platformId, entitlements);
-  }
-
-  function platformTagline(platformId: string): string {
-    return getPlatformById(platformId)?.tagline ?? "Platform analytics";
-  }
-
-  function platformUseCase(platformId: string): string {
-    return getPlatformById(platformId)?.primaryUseCase ?? "Platform";
-  }
-
   function openSettings(): void {
     navigation.navigate("settings");
   }
 
   function openPlatforms(): void {
     navigation.navigate("main", { screen: "platforms" });
-  }
-
-  function openPlatform(platformId: string): void {
-    navigation.navigate("platform-detail", { platformId });
-  }
-
-  function openPro(): void {
-    navigation.navigate("pro");
   }
 
   return (
@@ -418,114 +388,33 @@ export function DashboardScreen(): React.JSX.Element {
               />
             </View>
           ) : (
-            <Card style={styles.balanceCard}>
-              <Text style={styles.smallLabel}>Network Activity</Text>
-              <Text style={styles.balanceValue}>
-                {formatSats(totalSats)}{" "}
-                <Text style={styles.balanceUnit}>eCash</Text>
-              </Text>
-              <Muted style={styles.activitySub}>
-                {fundedCount} {platformCountLabel} live on mainnet
-              </Muted>
-              <Text style={styles.activityNote}>
-                Live drivechain treasuries held on the eCash mainnet, indexed
-                on-chain. Slots still in voting show no treasury yet.
-              </Text>
-            </Card>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open the Platforms tab"
+              testID="dashboard-platforms-card"
+              onPress={openPlatforms}
+            >
+              <Card style={styles.balanceCard}>
+                <Text style={styles.smallLabel}>Platforms</Text>
+                <Text style={styles.balanceValue}>
+                  {formatSats(totalSats)}{" "}
+                  <Text style={styles.balanceUnit}>eCash</Text>
+                </Text>
+                <Muted style={styles.activitySub}>
+                  {fundedCount} {platformCountLabel} live on mainnet
+                </Muted>
+                <Text style={styles.activityNote}>
+                  Live drivechain treasuries held on the eCash mainnet, indexed
+                  on-chain. Tap to open the Platforms tab.
+                </Text>
+              </Card>
+            </Pressable>
           )}
         </View>
 
         <CoinNewsPreview dashboard showHero showJapanFeed={false} />
       </View>
 
-      {/* Loaded state */}
-      {!loading && !error ? (
-        <View style={styles.loaded}>
-          {/* Per-platform breakdown */}
-          <View>
-            <View style={styles.portfolioHeader}>
-              <Text style={styles.portfolioTitle}>Platform Portfolio</Text>
-              <Pressable accessibilityRole="link" onPress={openPlatforms}>
-                <Text style={styles.linkText}>Explore platforms →</Text>
-              </Pressable>
-            </View>
-
-            <View style={styles.grid}>
-              {rows.map((row) => {
-                const id = rowPlatformId(row);
-                const locked = isDashboardPlatformLocked(id);
-                const funded = row.treasurySats !== null;
-                return (
-                  <Card key={row.slot} style={styles.platformCard}>
-                    <View style={styles.platformHead}>
-                      <View style={styles.growShrink}>
-                        <Text style={styles.platformName}>{row.title}</Text>
-                        <Muted style={styles.platformTagline}>
-                          {row.description || platformTagline(id)}
-                        </Muted>
-                      </View>
-
-                      <View style={styles.platformBadges}>
-                        {locked ? <Badge label="PRO" tone="proposed" /> : null}
-                        <Badge
-                          label={funded ? "Live" : "Pending"}
-                          tone={funded ? "active" : "neutral"}
-                        />
-                      </View>
-                    </View>
-
-                    {locked ? (
-                      <>
-                        <Muted style={styles.lockedText}>
-                          Unlock platform analytics with Sidecoin PRO.
-                        </Muted>
-                        <Button
-                          label="Unlock analytics"
-                          variant="pro"
-                          size="sm"
-                          style={styles.lockedButton}
-                          onPress={openPro}
-                        />
-                      </>
-                    ) : (
-                      <>
-                        <Text style={styles.platformSats}>
-                          {row.treasurySats !== null
-                            ? formatSats(row.treasurySats)
-                            : "—"}
-                        </Text>
-                        <View style={styles.platformMeta}>
-                          <Muted style={styles.platformMetaText}>
-                            slot {row.slot}
-                            {row.activationHeight
-                              ? ` · activated h${row.activationHeight}`
-                              : ""}
-                          </Muted>
-                          <View style={styles.useCasePill}>
-                            <Text style={styles.useCasePillText}>
-                              {platformUseCase(id)}
-                            </Text>
-                          </View>
-                        </View>
-                        {getPlatformById(id) ? (
-                          <Button
-                            label="Open platform"
-                            variant="secondary"
-                            size="sm"
-                            style={styles.openButton}
-                            onPress={() => openPlatform(id)}
-                          />
-                        ) : null}
-                      </>
-                    )}
-                  </Card>
-                );
-              })}
-            </View>
-          </View>
-
-        </View>
-      ) : null}
     </ScrollView>
   );
 }
@@ -559,9 +448,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontSize: 28,
     fontWeight: "900",
-  },
-  growShrink: {
-    flexShrink: 1,
   },
   summaryGrid: {
     gap: 24,
@@ -689,88 +575,5 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontSize: 11,
     color: GRAY[600],
-  },
-  loaded: {
-    gap: 24,
-  },
-  portfolioHeader: {
-    marginBottom: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  portfolioTitle: {
-    fontSize: 18,
-    fontWeight: "900",
-    color: "#ffffff",
-  },
-  linkText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: ECASH[400],
-  },
-  grid: {
-    gap: 16,
-  },
-  platformCard: {
-    borderRadius: 12,
-    padding: 16,
-  },
-  platformHead: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  platformName: {
-    fontWeight: "600",
-    color: "#ffffff",
-  },
-  platformTagline: {
-    marginTop: 4,
-    fontSize: 11,
-  },
-  platformBadges: {
-    alignItems: "flex-end",
-    gap: 8,
-  },
-  lockedText: {
-    marginTop: 16,
-    fontSize: 13,
-    lineHeight: 22,
-  },
-  lockedButton: {
-    marginTop: 16,
-    alignSelf: "flex-start",
-  },
-  platformSats: {
-    marginTop: 16,
-    fontSize: 13,
-    fontFamily: "monospace",
-    color: ECASH[400],
-  },
-  platformMeta: {
-    marginTop: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  platformMetaText: {
-    fontSize: 11,
-  },
-  useCasePill: {
-    backgroundColor: GRAY[800],
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  useCasePillText: {
-    fontSize: 11,
-    color: GRAY[400],
-  },
-  openButton: {
-    marginTop: 16,
-    alignSelf: "flex-start",
   },
 });

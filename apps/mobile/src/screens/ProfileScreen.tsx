@@ -7,7 +7,7 @@
 //   • the BitNames name slot address — deriveDrivechainAddress(mnemonic, 1),
 //     the same slot-2 (bitnames) drivechain address RenderScreen/SidechainsScreen
 //     show. This is the address a BitNames registration pays to.
-//   • the Founder identity key — the NIP-06 Nostr public key
+//   • the eCash Identity — the NIP-06 Nostr public key
 //     (deriveNostrIdentityKey(mnemonic, 0).publicKeyHex), matching
 //     SettingsScreen. It is PUBLIC by design and safe to copy/share.
 //
@@ -113,8 +113,9 @@ export function ProfileScreen(): React.JSX.Element {
 
       {error ? <Alert tone="warning">{error}</Alert> : null}
 
+      <View style={styles.cards}>
       <Card tone="surface">
-        <SectionTitle>BitNames name</SectionTitle>
+        <SectionTitle>BitNames Identity</SectionTitle>
         <Muted style={styles.cardNote}>
           The address your BitNames registration pays to (sidechain slot 2).
         </Muted>
@@ -140,7 +141,7 @@ export function ProfileScreen(): React.JSX.Element {
       </Card>
 
       <Card tone="surface">
-        <SectionTitle>Founder identity key</SectionTitle>
+        <SectionTitle>eCash Identity</SectionTitle>
         <Muted style={styles.cardNote}>
           Your public Nostr identity (NIP-06). Safe to share; it cannot spend
           your funds.
@@ -153,12 +154,12 @@ export function ProfileScreen(): React.JSX.Element {
             </Mono>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Copy identity key"
+              accessibilityLabel="Copy identity"
               testID="profile-copy-identity"
               onPress={() => copy("identity", identityKey)}
               style={styles.copyButton}
             >
-              <Body style={styles.copyText}>Copy identity key</Body>
+              <Body style={styles.copyText}>Copy identity</Body>
             </Pressable>
           </>
         ) : (
@@ -188,11 +189,16 @@ export function ProfileScreen(): React.JSX.Element {
           nothing is saved and no transaction is created.
         </Muted>
       </Card>
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  cards: {
+    marginTop: 16,
+    gap: 16,
+  },
   cardNote: {
     marginTop: 4,
     fontSize: 12,

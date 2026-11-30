@@ -43,10 +43,9 @@ interface Bookmark {
  * listed; see the header note. Ordered most-relevant first.
  */
 const BOOKMARKS: Bookmark[] = [
-  { label: "SupaQt", url: "https://supaqt.com" },
   { label: "eCash", url: "https://ecash.com" },
-  { label: "Drivechain", url: "https://drivechain.dev/config" },
-  { label: "eCash Farm", url: "https://ecashfarm.com" },
+  { label: "Sidechain.fun", url: "https://sidechain.fun" },
+  { label: "Sidepot.cash", url: "https://sidepot.cash" },
 ];
 
 /**

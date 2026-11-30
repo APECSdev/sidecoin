@@ -202,8 +202,8 @@ export function CoinNewsPreview({
 
             <Title style={styles.heroTitle}>Coin News</Title>
             <Text style={styles.heroBody}>
-              Signed news posts, weekly broadcasts, and BitNames-linked messages
-              indexed from Signet by SupaQt.
+              Signed news posts, weekly broadcasts, and BitNames-linked messages,
+              indexed on-chain.
             </Text>
             {feedsError ? (
               <Text style={styles.warningText}>{feedsError}</Text>
@@ -220,7 +220,6 @@ export function CoinNewsPreview({
               label="Feeds"
               bordered
             />
-            <HeroStat value="Signet" label="Network" />
           </View>
         </Card>
       ) : null}

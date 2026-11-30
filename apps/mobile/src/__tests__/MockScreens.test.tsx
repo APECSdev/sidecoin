@@ -181,7 +181,7 @@ describe("ExploreScreen (real WebView)", () => {
 
   it("renders the verified bookmarks", () => {
     render(<ExploreScreen />);
-    for (const label of ["SupaQt", "eCash", "Drivechain", "eCash Farm"]) {
+    for (const label of ["eCash", "Sidechain.fun", "Sidepot.cash"]) {
       expect(screen.getByTestId(`explore-bookmark-${label}`)).toBeTruthy();
     }
   });

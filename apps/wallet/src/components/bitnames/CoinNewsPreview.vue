@@ -199,30 +199,26 @@ onMounted(() => {
 
           <h3 class="mt-3 text-3xl font-black text-white">Coin News</h3>
           <p class="mt-3 max-w-3xl text-sm leading-6 text-gray-400">
-            Signed news posts, weekly broadcasts, and BitNames-linked messages
-            indexed from Signet by SupaQt.
+            Signed news posts, weekly broadcasts, and BitNames-linked messages,
+            indexed on-chain.
           </p>
           <p v-if="feedsError" class="mt-3 text-sm text-yellow-500">
             {{ feedsError }}
           </p>
         </div>
 
-        <div class="grid shrink-0 grid-cols-3 gap-x-4 self-start rounded-2xl border border-gray-800 bg-gray-950/70 p-3 text-center">
+        <div class="grid shrink-0 grid-cols-2 gap-x-4 self-start rounded-2xl border border-gray-800 bg-gray-950/70 p-3 text-center">
           <div class="px-3 py-2">
             <p class="whitespace-nowrap text-lg font-black text-ecash-400">
               {{ feedsLoading ? "…" : totalPostCount }}
             </p>
             <p class="text-[10px] uppercase tracking-wide text-gray-500">Posts</p>
           </div>
-          <div class="border-x border-gray-800 px-3 py-2">
+          <div class="border-l border-gray-800 px-3 py-2">
             <p class="whitespace-nowrap text-lg font-black text-ecash-400">
               {{ feedsLoading ? "…" : enabledFeeds.length }}
             </p>
             <p class="text-[10px] uppercase tracking-wide text-gray-500">Feeds</p>
-          </div>
-          <div class="px-3 py-2">
-            <p class="whitespace-nowrap text-lg font-black text-ecash-400">Signet</p>
-            <p class="text-[10px] uppercase tracking-wide text-gray-500">Network</p>
           </div>
         </div>
       </div>

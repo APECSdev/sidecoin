@@ -82,11 +82,22 @@ export function getClient(): SidecoinClient {
 
 
 // ---------------------------------------------------------------------------
-// SupaQt live data helpers
+// Coin News live data helpers
 // ---------------------------------------------------------------------------
 
-/** Read-only SupaQt API base for Coin News and market data. */
-export const SUPAQT_BASE_URL = "https://supaqt.com/v1";
+/** Coin News base: the adapter's /v1/coin-news/* proxy (CORS-open, live).
+ *
+ * Routed through the adapter (2026-11-30) because the app's direct fetch to
+ * the deprecated supaqt.com origin fails on-device with a transport-level
+ * "Network request failed" (verified: ICMP + every other client reach the
+ * host, and every OTHER host the app fetches works from the same device).
+ * The adapter now serves the feed surface itself, so the origin's name
+ * never appears in the app — and the pending apecs.dev cutover will be a
+ * server-side change only. Follows the same base-override pattern as
+ * swapBase(): a custom adapter URL from Settings carries through. */
+function coinNewsBase(): string {
+  return `${_apiBaseUrl || DEFAULT_BASE_URL}/coin-news`;
+}
 
 /** Read-only eCash Farm API base for the live ECX/USD mainnet market price. */
 export const ECASHFARM_BASE_URL = "https://ecashfarm.com/v1";
@@ -134,8 +145,8 @@ export interface MarketPrice {
   as_of: string;
 }
 
-async function supaqtGet<T>(path: string): Promise<T> {
-  const res = await globalThis.fetch(`${SUPAQT_BASE_URL}${path}`, {
+async function coinNewsGet<T>(path: string): Promise<T> {
+  const res = await globalThis.fetch(`${coinNewsBase()}${path}`, {
     headers: { accept: "application/json" },
   });
 
@@ -146,8 +157,8 @@ async function supaqtGet<T>(path: string): Promise<T> {
     try {
       body = JSON.parse(text);
     } catch (e) {
-      console.error("[api] Failed to parse SupaQt response:", e);
-      throw new Error("SupaQt returned invalid JSON.");
+      console.error("[api] Failed to parse Coin News response:", e);
+      throw new Error("Coin News returned invalid JSON.");
     }
   }
 
@@ -161,7 +172,7 @@ async function supaqtGet<T>(path: string): Promise<T> {
       "message" in body.error &&
       typeof body.error.message === "string"
         ? body.error.message
-        : `SupaQt request failed with HTTP ${res.status}.`;
+        : `Coin News request failed with HTTP ${res.status}.`;
 
     throw new Error(message);
   }
@@ -169,9 +180,9 @@ async function supaqtGet<T>(path: string): Promise<T> {
   return body as T;
 }
 
-/** GET /coin-news/feeds — enabled Coin News feeds indexed by SupaQt. */
+/** GET /coin-news/feeds — enabled Coin News feeds. */
 export async function getCoinNewsFeeds(): Promise<CoinNewsFeed[]> {
-  const page = await supaqtGet<{ feeds: CoinNewsFeed[] }>("/coin-news/feeds");
+  const page = await coinNewsGet<{ feeds: CoinNewsFeed[] }>("/feeds");
   return Array.isArray(page.feeds) ? page.feeds : [];
 }
 
@@ -191,8 +202,8 @@ export async function getCoinNewsPosts(
   }
 
   const query = qs.toString();
-  return supaqtGet<CoinNewsPostsPage>(
-    `/coin-news/feeds/${encodeURIComponent(feedId)}/posts${query ? `?${query}` : ""}`,
+  return coinNewsGet<CoinNewsPostsPage>(
+    `/feeds/${encodeURIComponent(feedId)}/posts${query ? `?${query}` : ""}`,
   );
 }
 

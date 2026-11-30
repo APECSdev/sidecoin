@@ -188,14 +188,10 @@ function resetComposer() {
         </h3>
         <p class="mt-2 max-w-3xl text-sm leading-6 text-gray-400">
           Build a v2 Coin News OP_RETURN transaction locally, review the signed
-          hex, then broadcast explicitly. SupaQt only indexes the post after
-          the wallet broadcasts it.
+          hex, then broadcast explicitly. The indexer only picks the post up
+          after the wallet broadcasts it.
         </p>
       </div>
-
-      <span class="w-fit rounded-full border border-ecash-500/30 bg-ecash-950/40 px-3 py-1 text-xs font-black uppercase tracking-wide text-ecash-300">
-        Signet
-      </span>
     </div>
 
     <div

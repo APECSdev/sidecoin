@@ -7,18 +7,19 @@
 // bigint formatSats helper, and the L1 wallet balance card.
 
 import React from "react";
-import { act, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 import { DashboardScreen } from "../screens/DashboardScreen";
-import { beginProSession, endProSession, getAlphaBalance } from "../alpha";
+import { getAlphaBalance } from "../alpha";
 
 // ---------------------------------------------------------------------------
 // Navigation — the dashboard navigates on its links and re-fetches the L1
 // balance on focus. Both are no-ops here; useFocusEffect is turned into a
 // plain mount effect so the focus refetch still runs.
 // ---------------------------------------------------------------------------
+const mockNavigate = jest.fn();
 jest.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ navigate: jest.fn() }),
+  useNavigation: () => ({ navigate: mockNavigate }),
   useFocusEffect: (cb: () => void | (() => void)) => {
     const React = require("react");
     React.useEffect(cb, [cb]);
@@ -159,19 +160,8 @@ function chainBalance(totalSats: bigint, seen: boolean) {
   };
 }
 
-// Alpha meter control for the gating tests. Draining runs the real engine
-// (begin/end session over mocked time); refilling runs the real regen so no
-// later test inherits an empty tank from a drained one.
-function drainAlphaToZero(): void {
-  const realNow = Date.now();
-  let fakeNow = realNow;
-  const spy = jest.spyOn(Date, "now").mockImplementation(() => fakeNow);
-  act(() => beginProSession("platform:zside"));
-  fakeNow = realNow + 600 * 60_000; // 10 hours: any tank empties
-  act(() => endProSession());
-  spy.mockRestore();
-}
-
+// Alpha meter control: refilling runs the real regen so no later test
+// inherits an empty tank from a drained one.
 function refillAlpha(): void {
   const realNow = Date.now();
   const spy = jest
@@ -182,6 +172,7 @@ function refillAlpha(): void {
 }
 
 afterEach(() => {
+  mockNavigate.mockClear();
   refillAlpha();
 });
 
@@ -261,11 +252,34 @@ describe("DashboardScreen", () => {
     });
   });
 
-  it("should display the platform activity label", async () => {
+  it("should display the Platforms summary card label", async () => {
     render(<DashboardScreen />);
     await waitFor(() => {
-      expect(screen.getByText("Network Activity")).toBeTruthy();
+      expect(screen.getByText("Platforms")).toBeTruthy();
     });
+  });
+
+  it("should open the Platforms tab when the summary card is tapped", async () => {
+    render(<DashboardScreen />);
+    await waitFor(() => {
+      expect(mockGetMainnetSidechains).toHaveBeenCalled();
+    });
+    fireEvent.press(screen.getByTestId("dashboard-platforms-card"));
+    expect(mockNavigate).toHaveBeenCalledWith("main", { screen: "platforms" });
+  });
+
+  it("should NOT list every sidechain on the home tab", async () => {
+    // Owner order 2026-11-30: the home tab is a single summary card; the
+    // per-platform grid is gone, so no platform titles render here.
+    render(<DashboardScreen />);
+    await waitFor(() => {
+      expect(mockGetMainnetSidechains).toHaveBeenCalled();
+    });
+    expect(screen.queryByText("Thunder")).toBeNull();
+    expect(screen.queryByText("Elements+")).toBeNull();
+    expect(screen.queryByText("Shuttle")).toBeNull();
+    expect(screen.queryByText("zSide")).toBeNull();
+    expect(screen.queryByText("Unlock platform analytics with Sidecoin PRO.")).toBeNull();
   });
 
   it("should sum the live mainnet treasuries and format it", async () => {
@@ -294,68 +308,6 @@ describe("DashboardScreen", () => {
         ),
       ).toBeTruthy();
     });
-  });
-
-  it("should render each mainnet platform title", async () => {
-    render(<DashboardScreen />);
-    await waitFor(() => {
-      expect(screen.getByText("Thunder")).toBeTruthy();
-    });
-    expect(screen.getByText("Elements+")).toBeTruthy();
-    expect(screen.getByText("Shuttle")).toBeTruthy();
-    expect(screen.getByText("zSide")).toBeTruthy();
-  });
-
-  it("should badge funded rows Live and pending rows Pending", async () => {
-    render(<DashboardScreen />);
-    await waitFor(() => {
-      expect(screen.getAllByText("Live").length).toBeGreaterThan(0);
-    });
-    expect(screen.getAllByText("Pending").length).toBeGreaterThan(0);
-  });
-
-  it("should display open Basic platform activity and slot data", async () => {
-    render(<DashboardScreen />);
-    await waitFor(() => {
-      // The activity feed AND the portfolio card both render the slot row
-      // once Alpha-metered access opens the PRO platform cards.
-      expect(
-        screen.getAllByText(/slot 9 · activated h978324/).length,
-      ).toBeGreaterThan(0);
-    });
-    expect(screen.getAllByText(/slot 47/).length).toBeGreaterThan(0);
-  });
-
-  it("should open premium platform analytics while Alpha remains", async () => {
-    // Fresh tank (100 Alpha): the free tier rides the meter instead of a
-    // hard lock, so PRO platform cards show live analytics, not a gate.
-    render(<DashboardScreen />);
-    await waitFor(() => {
-      expect(mockGetMainnetSidechains).toHaveBeenCalled();
-    });
-    expect(getAlphaBalance()).toBeGreaterThan(0);
-    expect(
-      screen.queryByText("Unlock platform analytics with Sidecoin PRO."),
-    ).toBeNull();
-    expect(screen.getAllByText(/slot 9/).length).toBeGreaterThan(0);
-  });
-
-  it("should show PRO treatment for premium platform analytics at 0 Alpha", async () => {
-    // Render FIRST so the one-time first-L1-deposit grant (fired by the
-    // positive mocked balance) is already claimed, then drain the tank:
-    // the useAlpha subscription flips the cards to the locked treatment.
-    render(<DashboardScreen />);
-    await waitFor(() => {
-      expect(mockGetMainnetSidechains).toHaveBeenCalled();
-    });
-    drainAlphaToZero();
-    await waitFor(() => {
-      expect(
-        screen.getAllByText("Unlock platform analytics with Sidecoin PRO.").length,
-      ).toBeGreaterThan(0);
-    });
-    expect(Math.floor(getAlphaBalance())).toBe(0);
-    expect(screen.getAllByText("Unlock analytics").length).toBeGreaterThan(0);
   });
 
   it("should not render the broad historical analysis upsell on first landing", async () => {

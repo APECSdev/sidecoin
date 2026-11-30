@@ -3,8 +3,9 @@
 // The "Feed" bottom tab.
 //
 // The feed is purely REAL Coin News: individual posts fetched from the same
-// SupaQt-backed endpoints the dashboard uses (getCoinNewsPosts for the US
-// Weekly and Japan Weekly feeds), rendered as one timeline.
+// Coin News endpoints the dashboard uses (getCoinNewsPosts for the US
+// Weekly and Japan Weekly feeds, served by the Sidecoin adapter's
+// /v1/coin-news/* proxy), rendered as one timeline.
 //
 // There is NO mock data on this screen. The previous revision interleaved
 // sample Nostr notes and fake encrypted DMs (badged "Mock"); that sample

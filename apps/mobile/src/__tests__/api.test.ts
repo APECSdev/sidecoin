@@ -18,7 +18,6 @@ import {
   getL1Utxos,
   broadcastTransaction,
   getRawTransaction,
-  SUPAQT_BASE_URL,
   ApiError,
 } from "../api";
 import { DEFAULT_BASE_URL, SidecoinClient } from "@sidecoin/api-client";
@@ -413,7 +412,7 @@ describe("SupaQt live data helpers", () => {
     const feeds = await getCoinNewsFeeds();
 
     expect(fetchSpy).toHaveBeenCalledWith(
-      `${SUPAQT_BASE_URL}/coin-news/feeds`,
+      `${DEFAULT_BASE_URL}/coin-news/feeds`,
       expect.objectContaining({ headers: { accept: "application/json" } }),
     );
     expect(feeds).toEqual([
@@ -455,7 +454,7 @@ describe("SupaQt live data helpers", () => {
     });
 
     expect(fetchSpy).toHaveBeenCalledWith(
-      `${SUPAQT_BASE_URL}/coin-news/feeds/us-weekly/posts?limit=5&cursor=abc`,
+      `${DEFAULT_BASE_URL}/coin-news/feeds/us-weekly/posts?limit=5&cursor=abc`,
       expect.objectContaining({ headers: { accept: "application/json" } }),
     );
     expect(page.posts[0].title).toBe("Live API wallet post");
