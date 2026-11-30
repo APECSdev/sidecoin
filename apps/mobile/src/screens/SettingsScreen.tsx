@@ -3,7 +3,7 @@
 // Ported from apps/wallet/src/views/SettingsView.vue.
 //
 // Ported 1:1. The L1 network selector (persisted to the keystore), the adapter
-// base URL form, the appearance/theme selector, the Founder identity key
+// base URL form, the appearance/theme selector, the eCash Identity
 // (NIP-06), and the collapsed debug info are all carried over. All sections
 // keep their exact copy and behaviour.
 //
@@ -191,10 +191,10 @@ export function SettingsScreen(): React.JSX.Element {
     }
   }, [proBusy]);
 
-  // ─── Founder Identity Key (NIP-06 Nostr key) ────────────────
-  // Derived locally from the wallet mnemonic at m/44'/1237'/0'/0/0. This is the
-  // canonical Founder identity: copy it here and paste it at sidecoin.app/pro.
-  // Only the PUBLIC key is ever shown; the private half never leaves derivation.
+  // ─── eCash Identity (NIP-06 Nostr key) ────────────────
+  // Derived locally from the wallet mnemonic at m/44'/1237'/0'/0/0. This is
+  // the public identity used across platforms (eCash Connect). Only the
+  // PUBLIC key is ever shown; the private half never leaves derivation.
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [identityError, setIdentityError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -541,11 +541,11 @@ export function SettingsScreen(): React.JSX.Element {
           anywhere in the UI (fdroiddata!50457 note 4064134145). */}
       {!IS_FDROID_BUILD ? (
         <Card style={styles.section}>
-          <Text style={styles.labelStrong}>Founder Identity Key</Text>
+          <Text style={styles.labelStrong}>eCash Identity</Text>
           <Muted style={styles.hint}>
-            Paste this at <Text style={styles.ecashText}>sidecoin.app/pro</Text>{" "}
-            to claim your Founder profile. It's your public Nostr identity —
-            safe to share.
+            Your public Nostr identity (NIP-06). Safe to share; it cannot spend
+            your funds. Connect it at{" "}
+            <Text style={styles.ecashText}>sidecoin.app/connect</Text>.
           </Muted>
 
           {identityKey ? (
