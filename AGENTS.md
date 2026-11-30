@@ -666,18 +666,31 @@ six-phase CoinShuffle machine + blame set, Nostr relay transport kinds
 pools, nLockTime 499999998, P2WPKH-only v0.1). Standing orders: (1) the
 web AND mobile wallets get FULL shuffle support with TWO separate balances
 (Shuffled / Unshuffled) + per-coin shuffle badges — a user always knows
-which coins carry round provenance; (2) a fixed Sidecoin liquidity node on
-orch-1: one default relay (Cloudflare-fronted hostname so the host IP is
-never exposed; needs owner go on hostname + ufw port — box is 22-only) plus
-an always-on liquidity player, hot wallet per denomination tier, an
-ORDINARY player (liveness, never trust; no custody of anyone else's
-funds); (3) the /shuffle hero dashboard is MOCK sample data (SAMPLE_STATS +
-SAMPLE_ROUNDS in pages/shuffle.astro) pending the sidecoin-api indexer
-(`GET /v1/shuffle/stats`, `GET /v1/shuffle/rounds`) — swap the constants
-for live fetch, keep the markup + explorer links. Build order: protocol
-core in packages/shared (state machine + test vectors) → liquidity bot →
-relay deployment. The 14px font floor (Key conventions #17) is the same
-owner session's order.
+which coins carry round provenance; (2) a fixed Sidecoin LIQUIDITY PLAYER on
+orch-1 — a bot process on existing compute, NO new public surface: hot
+wallet per denomination tier, an ORDINARY player (liveness, never trust; no
+custody of anyone else's funds). It connects to the same PUBLIC relays as
+everyone — owner order: NO Sidecoin-operated relay (no budget). Default
+relay set = the three live-verified public relays (nos.lol /
+relay.snort.social / nostr.mom; probe tool apps/web/scripts/probe-relays.mjs
+— re-run before changing the shipped default list); (3) the /shuffle hero
+dashboard is MOCK sample data (SAMPLE_STATS + SAMPLE_ROUNDS in
+pages/shuffle.astro) pending the sidecoin-api indexer (`GET
+/v1/shuffle/stats`, `GET /v1/shuffle/rounds`) — swap the constants for
+live fetch, keep the markup + explorer links; (4) denominations FIXED at
+five tiers (owner order): 10 / 1 / 0.1 / 0.01 / 0.001 ECX = 1e9/1e8/1e7/
+1e6/1e5 sats — and the round amount is DYNAMIC, confirmed from the deployed
+v300 sources (the owner's recollection was verified): tier floor raised to
+min(inputValue) − feeShare (“shuffle amount gets raised to match lowest
+UTXO in shuffle”, protocol v200+, Electron Cash round.py
+compute_shuffle_amount; dust change folds into the fee, did_use_change).
+CashShuffle pools bucket by IDENTICAL registered tier; do not redesign
+this without a new owner order. Build order: protocol core in
+packages/shared (state machine + test vectors) → liquidity bot (public
+relays). OG posters for new pages: use the og-banner skill
+(.agents/skills/og-banner) — the flux-1-schnell + Inter recipe is scripted
+and reusable. The 14px font floor (Key conventions #17) is the same owner
+session's order.
 
 **Still queued:** BitNames signet (L2L outreach; check orch-1 watchtower
 first), Toolbox split tool + Send coin-control real UTXOs, the wallet
