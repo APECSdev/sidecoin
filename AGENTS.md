@@ -583,14 +583,42 @@ REMOVED from the registry entirely** (project on hold; slot 88 is
 Sidepot's): registry 16 → 15. NOTE: Flush's full deposit flow is now a PRO
 feature — the strongest concrete PRO surface.
 
-**UX restructure IN FLIGHT (owner order 2026-11-30):** on platform detail
-screens the MONEY actions (Payments/Send, Receive, Swap where available)
-must sit on the MAIN screen; Thunder's Payments must NOT be behind a tab.
-Everything else (records, liquidity, assets, messages/news, contacts,
-workflows) moves behind a hamburger menu. Mobile first (the owner reviews
-on the Pixel 5 `0C151FDD400648`), wallet second. NO release builds during
-update work: fdroid APK + `adb install -r` + launch, owner review, then a
-new version/tag/asset/recipe in that order.
+**UX restructure SHIPPED (commits fcbcefe mobile + abc6bbe wallet):** money
+actions live on the MAIN screen of every platform detail (Thunder's full
+Send/Receive forms render on main — no payments tab), all other sections
+(Overview, Channels, Liquidity, Records, Contacts, Messages, Status,
+Parent Chain, Activity) sit behind a hamburger (☰) menu, and both
+overview grids gained Swap quick-cards. Built fdroid + installed +
+launched on the Pixel 5 (26.11.30, APK 20,363,904 bytes, 2026-11-29
+20:02) — OWNER DEVICE REVIEW PENDING. NO release builds during update
+work: fdroid APK + `adb install -r` + launch, owner review, then a new
+version/tag/asset/recipe in that order.
+
+**SIDECHAIN INFRA REVIEW (owner ask 2026-11-30) — send / receive /
+create tokens-assets (Flush-only) via OUR OWN infra on orch-1:**
+- THUNDER: receive needs ZERO infra (pure seed derivation, thunder-v19);
+  send works TODAY via the third-party index `seed.ecash.eu.com/thunder`
+  (signing is 100% client-side). SELF-HOST IS ARCHITECTURALLY SIMPLE:
+  the app's wire contract is open-source MIT —
+  github.com/octobocto/drivechain-esplora (Go+Postgres, pushed 2026-11-11)
+  over github.com/LayerTwo-Labs/thunder-rust (`--headless` JSON-RPC,
+  Dockerfile present). Repoint ONE constant (`thunderEsploraBaseUrl`,
+  shared networks.ts). orch-1 (2 vCPU / 1.9G RAM / 32G free disk / Docker,
+  ufw 22-only) FITS thunder-rust + Postgres + the index; serve via a
+  Cloudflare tunnel (no inbound ports on the hardened box).
+- FLUSH: receive + the L1 deposit leg work TODAY (flush-v1 derivation +
+  adapter proxies). Send + create-tokens are a BUILD, not a blocker on
+  block-fabric: the full node is public (block-fabric/backbone-flush,
+  C++, RPC 8254, P2R 8255, DNS seed seed.mainnet.flush.markets, docs in
+  doc/{layers,fastblocks,bitassets}.md, "anyone can create tokens") and
+  carries its OWN wallet. Two routes: (a) node-wallet via RPC — fast but
+  custody leaves the user's seed; (b) THIN-CLIENT like Thunder —
+  client-side flush tx building + signing from the open specs, seed-
+  derived flx keys, our own balance index over our own node. (b) is the
+  Sidecoin-native path; multi-session engineering. RAM: both full nodes
+  on orch-1 likely exceed 1.9G — add RAM or a second small box.
+- Open external dependency: zSide derivation spec (owner getting it from
+  L2L/zSide).
 
 **Flush balance:** flush.markets has NO per-address balance endpoint
 (exhaustively probed 2026-11-29; status/assets/stats/launches only).
