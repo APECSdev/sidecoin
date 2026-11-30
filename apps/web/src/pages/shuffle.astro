@@ -82,14 +82,16 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
 <BaseLayout
-  title="eCash Shuffle — CoinShuffle for eCash over Nostr (Draft v0.1)"
-  description="eCash Shuffle: fixed-denomination CoinJoin mixing for eCash (ECX), adapted from the Bitcoin Cash CashShuffle protocol with Nostr relays as the blind coordination transport. Open draft specification for community review."
+  title="eCash Shuffle — CoinShuffle for eCash over Nostr (Draft v0.3)"
+  description="eCash Shuffle: tier-floored CoinJoin mixing for eCash (ECX), adapted from the Bitcoin Cash CashShuffle protocol with Nostr relays as the blind coordination transport. Open draft specification for community review."
+  ogImage="/images/og-shuffle.png"
+  ogImageAlt="eCash Shuffle — CoinShuffle for eCash, coordinated over Nostr. Open draft specification."
 >
   <!-- Status banner -->
   <section class="border-b border-gray-800 bg-ecash-950/30">
     <div class="mx-auto max-w-3xl px-6 py-3 text-center">
       <p class="text-sm font-semibold uppercase tracking-[0.2em] text-ecash-300">
-        Draft v0.1 · 2026-11-30 · Open for community review
+        Draft v0.3 · 2026-11-30 · Open for community review
       </p>
     </div>
   </section>
@@ -217,9 +219,12 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     <h2 class="text-2xl font-bold text-white">Abstract</h2>
     <p class="mt-3 text-base leading-6 text-gray-300">
       A shuffle round assembles a single eCash transaction with exactly one
-      input of a fixed denomination from each of
-      <code class="text-ecash-300">N</code> players, and one fresh output of
-      the same denomination to each player. Because every output has the same
+      input from each of <code class="text-ecash-300">N</code> players, and
+      one fresh output of the round amount to each player. Players register
+      at one of five fixed tiers — the floor — and the round amount is
+      raised from that floor to the largest value the smallest participating
+      input can cover (the v300 “match lowest UTXO” rule, verified from the
+      deployed Bitcoin Cash client). Because every output has the same
       value and script type, and because each player's output address travels
       to the round inside a layered onion, no one — not the other players, not
       the coordination infrastructure, not a chain analyst — learns which
@@ -327,8 +332,8 @@ import BaseLayout from "../layouts/BaseLayout.astro";
           <tr class="border-b border-gray-800">
             <td class="py-3 pr-4 font-semibold text-white">What it does</td>
             <td class="py-3 text-gray-300">
-              Fixed-denomination CoinJoin: N same-value inputs in, N
-              indistinguishable outputs out, one transaction.
+              Tier-floored CoinJoin: N inputs in, N uniform outputs out at
+              the round amount, one transaction.
             </td>
           </tr>
           <tr class="border-b border-gray-800">
@@ -468,7 +473,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
           <tr>
             <td class="py-2 pr-3 font-semibold text-white">Chain analysts</td>
             <td class="py-2">
-              A transaction with N equal inputs and N equal outputs —
+              A transaction with N inputs and N equal outputs —
               recognizable as a shuffle by design (that uniformity is the
               point), but with no linkage inside it. The residual leak is
               change outputs (§7).
@@ -558,38 +563,106 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       ECX transaction.
     </p>
 
-    <h3 class="mt-8 text-lg font-bold text-white">2.1 · Inputs, outputs, change</h3>
+    <h3 class="mt-8 text-lg font-bold text-white">2.1 · Denominations, inputs, outputs, change</h3>
+    <p class="mt-3 text-base leading-6 text-gray-300">
+      <strong class="text-white">Five fixed tiers (owner order 2026-11-30).</strong>
+      Players register at one of five tiers — powers of ten, spanning
+      roughly three cents to three hundred dollars at draft-time prices.
+      The sats value is the canonical registration amount (the
+      <code class="text-ecash-300">denom</code> tag, §4.2); the ECX value
+      is the display form:
+    </p>
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full border-collapse text-sm">
+        <thead>
+          <tr class="border-b border-gray-800 text-left text-gray-400">
+            <th class="py-2 pr-3 font-semibold">Tier (registration amount, sats)</th>
+            <th class="py-2 pr-3 font-semibold">Display</th>
+            <th class="py-2 font-semibold">Approx. USD (draft-time)</th>
+          </tr>
+        </thead>
+        <tbody class="align-top">
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">1,000,000,000</td>
+            <td class="py-2 pr-3 text-gray-300">10 ECX</td>
+            <td class="py-2 text-gray-300">≈ $300</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">100,000,000</td>
+            <td class="py-2 pr-3 text-gray-300">1 ECX</td>
+            <td class="py-2 text-gray-300">≈ $30</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">10,000,000</td>
+            <td class="py-2 pr-3 text-gray-300">0.1 ECX</td>
+            <td class="py-2 text-gray-300">≈ $3</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3 font-mono text-ecash-300">1,000,000</td>
+            <td class="py-2 pr-3 text-gray-300">0.01 ECX</td>
+            <td class="py-2 text-gray-300">≈ $0.30</td>
+          </tr>
+          <tr>
+            <td class="py-2 pr-3 font-mono text-ecash-300">100,000</td>
+            <td class="py-2 pr-3 text-gray-300">0.001 ECX</td>
+            <td class="py-2 text-gray-300">≈ $0.03</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="mt-4 rounded-lg border border-gray-800 bg-gray-900 p-4 text-sm leading-5 text-gray-400">
+      <strong class="text-gray-200">The tier is the floor, not the amount —
+      the v300 “match lowest” rule (verified against the sources).</strong>
+      The owner's recollection was checked against the deployed Bitcoin Cash
+      client and it is correct: the shuffle amount “grows to be the largest
+      amount possible based on the smallest player participating”
+      (<code>round.py</code>) — introduced at protocol version 200 as
+      “shuffle amount gets raised to match lowest UTXO in shuffle” and
+      retained in version 300. Concretely, after the pool assembles every
+      player computes the round amount identically:
+      <code class="text-ecash-300">roundAmount = min(inputValue over
+      players) − feeShare</code>, floored at the tier by the sufficiency
+      rule below. All N uniform outputs pay the round amount, so a round
+      shuffles more than the tier floor whenever the smallest input allows.
+    </p>
     <ul class="mt-3 space-y-2 text-base leading-6 text-gray-300">
       <li>
         <strong class="text-white">One input per player.</strong> Each player
-        commits exactly one UTXO of value strictly greater than
-        <em>denomination + fee share + dust limit</em>. Inputs are ordered
-        deterministically in the transaction (lexicographic by outpoint), so
-        every player assembles the identical unsigned transaction.
+        commits exactly one UTXO of value at least
+        <em>tier + fee share</em> — the sufficiency check that backs the
+        INSUFFICIENT_FUNDS blame; the original client drops offenders and
+        continues with the rest if at least 3 players remain. Inputs are
+        ordered deterministically in the transaction (lexicographic by
+        outpoint), so every player assembles the identical unsigned
+        transaction.
       </li>
       <li>
         <strong class="text-white">Uniform shuffle outputs.</strong> All N
         shuffle outputs MUST be P2WPKH paying fresh addresses on the wallet's
         BIP-84 receive path
         (<code class="text-ecash-300">m/84'/0'/0'/0/&#123;index&#125;</code> on
-        mainnet) and MUST carry exactly the denomination. Mixed script types
+        mainnet) and MUST carry exactly the round amount. Mixed script types
         break the uniformity the shuffle exists to create; v0.1 allows
         P2WPKH only.
       </li>
       <li>
         <strong class="text-white">Change outputs.</strong> Each player takes
-        one change output of <em>input − denomination − fee share</em> to its
-        own wallet. Change outputs are inherently distinguishable (unequal
+        one change output of <em>input − roundAmount − fee share</em> to its
+        own wallet; a change below the dust threshold is not paid out — it
+        folds into that player's fee share instead (the original client's
+        <code>did_use_change</code> rule: “the leftover dust amount will go
+        to fee”). Change outputs are inherently distinguishable (unequal
         values, known ownership class) — that is the protocol's honest
         residual leak, inherited from CashShuffle and addressed properly by
         CashFusion (§8).
       </li>
       <li>
-        <strong class="text-white">Fees.</strong> The total fee is
-        <code class="text-ecash-300">ceil(vsize × feeRate)</code> for the
-        assembled transaction, split evenly: every player's change pays
-        <code class="text-ecash-300">ceil(total / N)</code>. The reference
-        deployment uses the Sidecoin wallet's flat rate of 2 szats/vB.
+        <strong class="text-white">Fees.</strong> The fee share is a fixed
+        per-player amount for the round, computed identically by everyone at
+        pool assembly from N and the rate (the original used a static 270
+        sats per player; the reference deployment uses the Sidecoin wallet's
+        flat rate of 2 szats/vB). A folded dust change adds to that player's
+        fee, exactly as in the original.
       </li>
     </ul>
   </section>
@@ -598,8 +671,11 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   <section id="phases" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">3 · The round lifecycle</h2>
     <p class="mt-3 text-base leading-6 text-gray-300">
-      Registration forms the pool (§4); the shuffle itself is the six-phase
-      CoinShuffle state machine the Electron Cash client defined. Each player
+      Registration forms the pool (§4); before the phases start, every
+      player derives the round amount from the registered inputs and
+      INSUFFICIENT_FUNDS offenders are dropped (§2.1); the shuffle itself is
+      the six-phase CoinShuffle state machine the Electron Cash client
+      defined. Each player
       buffers the messages it receives into a per-phase inbox and advances
       only when the inbox is complete — the same
       <em>inbox-completeness</em> discipline the original client uses, which
@@ -749,6 +825,17 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
   "content": "&#123; \"v\": 0, \"feeRate\": 2, \"input\": \"&lt;outpoint&gt;\" &#125;"
 &#125;</code></pre>
     <p class="mt-3 text-base leading-6 text-gray-300">
+      The <code class="text-ecash-300">denom</code> tag MUST be one of the
+      five tier values (§2.1), in sats — pools bucket by identical tier,
+      exactly as the original server pooled identical registration amounts.
+      Because the registration also carries the input outpoint, every player
+      fetches the input values (Esplora), derives the round amount
+      identically (§2.1), and blames INSUFFICIENT_FUNDS on any input below
+      tier + fee share before phase 1 begins. The phase-4 output-list hash
+      pins universal agreement on the amount, exactly as it pins everything
+      else.
+    </p>
+    <p class="mt-3 text-base leading-6 text-gray-300">
       <strong class="text-white">Deterministic pools.</strong> At the epoch
       boundary plus a grace window (10 s proposed, for relay propagation
       skew), every client selects the pool independently: order all
@@ -829,8 +916,8 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
       </li>
       <li>
         <strong class="text-white">Multiple relays.</strong> A client MUST
-        publish to at least 2 relays and SHOULD use 3+, from a published
-        default list plus any the user adds. Relay choice is not a trust
+        publish to at least 2 relays and SHOULD use 3+, from the verified
+        default set (§8) plus any the user adds. Relay choice is not a trust
         decision — it is a liveness and overlap decision.
       </li>
       <li>
@@ -1015,7 +1102,7 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
       </li>
       <li>
         <strong class="text-white">Rounds are recognizable on-chain — by
-        design.</strong> A transaction with N equal inputs and N equal
+        design.</strong> A transaction with N inputs and N equal
         outputs IS a shuffle; the uniformity is the privacy mechanism, and
         the CashShuffle glossary is candid that identical amounts are what
         “normalizes the uniquely identifiable characteristic which privacy
@@ -1057,10 +1144,14 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
     </p>
     <ol class="mt-4 list-decimal space-y-3 pl-5 text-base leading-6 text-gray-300">
       <li>
-        <strong class="text-white">Denomination tiers.</strong> Fixed
-        denominations are the protocol's core constraint. Which sats tiers,
-        how many, and who publishes the list (each wallet? a signed
-        kind-30078 event so all clients agree?).
+        <strong class="text-white">Denomination tiers — resolved by owner
+        order 2026-11-30.</strong> Five tiers: 10 / 1 / 0.1 / 0.01 / 0.001
+        ECX (§2.1), mirroring the powers-of-ten ladder of the original
+        deployment (whose client shipped eight tiers from 0.0001 to 1000
+        BCH). Pools bucket by tier; the round amount is the tier floor
+        raised to the smallest participating input (§2.1). The tier list
+        lives in this spec and the client config; revising it is a spec
+        revision.
       </li>
       <li>
         <strong class="text-white">Pool size N.</strong> Small pools shuffle
@@ -1073,9 +1164,18 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
         measurements.
       </li>
       <li>
-        <strong class="text-white">The default relay set.</strong> Public
-        relays, community relays, or a Sidecoin-operated relay? Spam policy
-        (NIP-13 proof of work on registration, NIP-42 auth, paid relays)?
+        <strong class="text-white">The default relay set — resolved by owner
+        order 2026-11-30.</strong> PUBLIC relays only; no Sidecoin-operated
+        relay (no budget for one). Three public relays passed the full live
+        probe (ephemeral round-trip + gift-wrap storage) and form the
+        initial default set:
+        <code class="text-ecash-300">wss://nos.lol</code>,
+        <code class="text-ecash-300">wss://relay.snort.social</code>,
+        <code class="text-ecash-300">wss://nostr.mom</code>. Relay policy
+        stays the operator's choice; clients treat rate-limits and
+        authentication as congestion. Re-probe with
+        <code class="text-ecash-300">apps/web/scripts/probe-relays.mjs</code>
+        before shipping a default-list change.
       </li>
       <li>
         <strong class="text-white">Browser exposure — resolved.</strong>
@@ -1140,8 +1240,8 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
       <code class="text-ecash-300">N</code> players register for a
       denomination, no round happens at all. Sidecoin will operate a
       <strong class="text-white">fixed shuffle node</strong> on its own
-      infrastructure — an always-on relay plus an always-on liquidity
-      player:
+      infrastructure — an always-on liquidity player (owner order
+      2026-11-30: PUBLIC relays only; the node runs no relay of its own):
     </p>
     <ul class="mt-4 space-y-2 text-base leading-6 text-gray-300">
       <li>
@@ -1154,10 +1254,11 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
         <em>liveness</em>, not trust.
       </li>
       <li>
-        <strong class="text-white">The relay is one of the default
-        set.</strong> The node also runs one of the relays in the default
-        list, fronted by the same CDN as the rest of sidecoin.app so the
-        host's address stays private.
+        <strong class="text-white">It rides the public relays.</strong> The
+        node connects to the same verified public relays as everyone else
+        (§8) — coordination infrastructure with nothing to seize: a bot
+        process on existing Sidecoin compute, no new public surface, no new
+        monthly cost.
       </li>
       <li>
         <strong class="text-white">Privacy accounting, honestly.</strong>
@@ -1180,6 +1281,16 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
   <section id="changelog" class="mx-auto max-w-3xl px-6 pb-24 pt-12">
     <h2 class="text-2xl font-bold text-white">Changelog</h2>
     <ul class="mt-3 space-y-2 text-base leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">v0.3</strong> — 2026-11-30 — denominations
+        set to five tiers (owner order: 10 / 1 / 0.1 / 0.01 / 0.001 ECX);
+        round amount confirmed DYNAMIC against the deployed v300 sources and
+        adopted — tier floor raised to the smallest participating input
+        (“match lowest UTXO”, Electron Cash round.py / client.py); default
+        relay set = three live-verified public relays, no Sidecoin-operated
+        relay (owner order); liquidity node scoped to the liquidity player
+        only; OpenGraph poster.
+      </li>
       <li>
         <strong class="text-white">v0.2</strong> — 2026-11-30 — hero network
         dashboard (sample data until the indexer ships); §10 the Sidecoin
