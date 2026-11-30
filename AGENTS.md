@@ -596,7 +596,21 @@ version/tag/asset/recipe in that order.
 
 **SIDECHAIN INFRA REVIEW (owner ask 2026-11-30) — send / receive /
 create tokens-assets (Flush-only) via OUR OWN infra on orch-1:**
-- THUNDER: receive needs ZERO infra (pure seed derivation, thunder-v19);
+- THUNDER: the adapter `/v1/thunder/*` proxy is LIVE (sidecoin-api fb3f016,
+  deployed 51a4812a, live-verified 2026-11-30: tip height + slot-9 CTIP +
+  CORS *): address reads, tx reads, POST /tx broadcast, and the CTIP now
+  answer under OUR origin with ONE server-side constant
+  (THUNDER_ESPLORA_BASE_URL) to repoint at the self-hosted index later.
+  orch-1 `~/thunder-selfhost/` carries the STAGED full stack
+  (docker-compose: postgres + drivechain-esplora + thunder-node, both
+  repos cloned, mem-limited to fit the 1.9G box) — it flips on when a
+  reachable bip300301_enforcer gRPC endpoint exists. NONE is public today
+  (the seed exposes only HTTPS; raw ports closed, probed 2026-11-30) and
+  the enforcer refuses pruned eCash nodes (~700GB class — does not fit
+  orch-1). THE L2L ASK (bundled with the zSide derivation spec):
+  (1) a reachable enforcer gRPC endpoint for our node's
+  --mainchain-grpc-url, or (2) an existing public one documented.
+  receive needs ZERO infra (pure seed derivation, thunder-v19);
   send works TODAY via the third-party index `seed.ecash.eu.com/thunder`
   (signing is 100% client-side). SELF-HOST IS ARCHITECTURALLY SIMPLE:
   the app's wire contract is open-source MIT —
@@ -619,6 +633,13 @@ create tokens-assets (Flush-only) via OUR OWN infra on orch-1:**
   on orch-1 likely exceed 1.9G — add RAM or a second small box.
 - Open external dependency: zSide derivation spec (owner getting it from
   L2L/zSide).
+- HARDWARE (owner 2026-11-30): funds-constrained — orch-1 stays 2 vCPU /
+  1.9G RAM / 40G disk (32G free) until funds allow; agreed target at the
+  bump: 4 vCPU / 8 GB RAM / 200 GB NVMe (RAM is the first wall — the
+  flush node sync; the thunder stack fits today). The flush node on
+  orch-1 is DEFERRED to the bump; the Flush thin-client workstream starts
+  with the spec study (doc/{layers,fastblocks,bitassets}.md + the C++
+  source) — no infra needed for that part. Both GOs stand.
 
 **Flush balance:** flush.markets has NO per-address balance endpoint
 (exhaustively probed 2026-11-29; status/assets/stats/launches only).
