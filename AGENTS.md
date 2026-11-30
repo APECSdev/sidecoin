@@ -638,10 +638,31 @@ repins. Baselines: shared 348 (+1 skip) · wallet 427 · mobile 338 + tsc ·
 web 120 · explorer 43 · desktop 69 · smarthub 5 · api-client 12 ·
 observability 17 · sidecoin-api 77.
 
+**eCash Shuffle (owner orders 2026-11-30, session start):** the /shuffle
+spec draft is LIVE (commit 442b0e1: CashShuffle v300 adapted to eCash —
+six-phase CoinShuffle machine + blame set, Nostr relay transport kinds
+20010/20011 + NIP-59 gift-wrapped unicast, deterministic time-slotted
+pools, nLockTime 499999998, P2WPKH-only v0.1). Standing orders: (1) the
+web AND mobile wallets get FULL shuffle support with TWO separate balances
+(Shuffled / Unshuffled) + per-coin shuffle badges — a user always knows
+which coins carry round provenance; (2) a fixed Sidecoin liquidity node on
+orch-1: one default relay (Cloudflare-fronted hostname so the host IP is
+never exposed; needs owner go on hostname + ufw port — box is 22-only) plus
+an always-on liquidity player, hot wallet per denomination tier, an
+ORDINARY player (liveness, never trust; no custody of anyone else's
+funds); (3) the /shuffle hero dashboard is MOCK sample data (SAMPLE_STATS +
+SAMPLE_ROUNDS in pages/shuffle.astro) pending the sidecoin-api indexer
+(`GET /v1/shuffle/stats`, `GET /v1/shuffle/rounds`) — swap the constants
+for live fetch, keep the markup + explorer links. Build order: protocol
+core in packages/shared (state machine + test vectors) → liquidity bot →
+relay deployment. The 14px font floor (Key conventions #17) is the same
+owner session's order.
+
 **Still queued:** BitNames signet (L2L outreach; check orch-1 watchtower
 first), Toolbox split tool + Send coin-control real UTXOs, the wallet
 platforms.ts FreeBank scaffold gap, apecs.dev cutover (blocked on Worker
-secrets), MR !59757 reopen ONLY on owner sign-off.
+secrets), MR !59757 reopen ONLY on owner sign-off, font-floor audits of
+legacy surfaces outside apps/web (wallet / explorer / smarthub / mobile).
 
 ## Commands
 
@@ -867,6 +888,20 @@ load-13 produce starvation flakes that all pass in isolation.
     remaining reference and went with them; `packages/shared`'s unused
     `bip39` 3.1.0 (Node-crypto-dependent) was dropped too. Device-verified:
     one send before and one after removal with identical timing.
+17. **MINIMUM FONT SIZE: 14px — owner order 2026-11-30, do not make the
+    owner repeat it.** All user-visible text in every app is at least
+    14px: Tailwind `text-sm` or larger on web surfaces (apps/web,
+    wallet, explorer, smarthub), `fontSize >= 14` in React Native.
+    `text-xs` (12px) and arbitrary smaller sizes (`text-[10px]`, …) are
+    BANNED for user-visible strings; reading prose on marketing/spec
+    pages is `text-base` (16px). The owner has had to raise this to more
+    than one team (the `/ecash-connect` legibility fix `888910c` answered
+    the same complaint before the order was generalized). When you touch
+    a surface still below the floor, bump it one step in the same change
+    (`text-xs` → `text-sm`, prose `text-sm` → `text-base`) — the way
+    `888910c` did it. apps/web was swept to the floor in full on
+    2026-11-30; audits of legacy surfaces in the other apps are queued in
+    the mission block.
 
 ## Versioning (apps/mobile)
 
