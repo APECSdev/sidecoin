@@ -323,7 +323,7 @@ pushing a recipe update.
     Verify with a scripted sweep over `src/screens/` + `src/components/` —
     grep for `<Pressable` opening tags lacking `onPress`, then confirm each
     is `disabled` and carries a `soonNote` explaining the state.
-12. **Reproducible-build pre-flight — run `fdroid build app.sidecoin`
+11. **Reproducible-build pre-flight — run `fdroid build app.sidecoin`
     locally BEFORE any MR.** The 26.11.30 pipeline failed ONLY on this:
     F-Droid's clean build of the tag produced a byte-different
     `index.android.bundle` than our released APK (Metro module-ordering
@@ -332,7 +332,7 @@ pushing a recipe update.
     `fdroid build` runs the exact comparison F-Droid's CI runs — catch it
     before the ~25-minute pipeline round does. Recipe/lint/rewritemeta
     were all green; only the bundle comparison failed.
-11. **Release sequencing — push the fdroiddata recipe LAST, and ONLY after
+12. **Release sequencing — push the fdroiddata recipe LAST, and ONLY after
     the OWNER'S on-device review (standing order, 2026-11-30).** Pushing
     the recipe branch triggers the MR pipeline immediately, and the `fdroid
     build` job downloads `Binaries:` at the END of an otherwise successful
