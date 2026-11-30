@@ -323,6 +323,15 @@ pushing a recipe update.
     Verify with a scripted sweep over `src/screens/` + `src/components/` —
     grep for `<Pressable` opening tags lacking `onPress`, then confirm each
     is `disabled` and carries a `soonNote` explaining the state.
+12. **Reproducible-build pre-flight — run `fdroid build app.sidecoin`
+    locally BEFORE any MR.** The 26.11.30 pipeline failed ONLY on this:
+    F-Droid's clean build of the tag produced a byte-different
+    `index.android.bundle` than our released APK (Metro module-ordering
+    nondeterminism; first divergence at the Hermes sourceHash, byte 13 —
+    same strings, +84 bytes, everything else byte-identical). The local
+    `fdroid build` runs the exact comparison F-Droid's CI runs — catch it
+    before the ~25-minute pipeline round does. Recipe/lint/rewritemeta
+    were all green; only the bundle comparison failed.
 11. **Release sequencing — push the fdroiddata recipe LAST, and ONLY after
     the OWNER'S on-device review (standing order, 2026-11-30).** Pushing
     the recipe branch triggers the MR pipeline immediately, and the `fdroid
@@ -538,59 +547,73 @@ adb -s <serial> shell am start -n app.sidecoin/.MainActivity
     header showed 98 while the engine had already drained to 92. Regression-
     pinned by `AlphaMeter.test.tsx`'s fake-timer countdown test.
 
-## NEXT SESSION MISSION (handoff 2026-11-30, session end — owner: ANDROID on the Pixel 5 next)
+## NEXT SESSION MISSION (live, 2026-11-30 — mid-batch)
 
-Flush (slot 46) is now SHIPPED ON ALL SURFACES: shared flush-v1 module +
-the s46_ wrapper, the mobile service + platform screen, the adapter
-`/v1/flush/*` proxy (deployed, live-verified), the web-wallet
-PlatformDetailView flush branch (receive + two-step M5 deposit + asset
-registry — the whole deposit flow IS browser-capable, CTIP from the
-CORS-open drivechain proxy), Basic-tier entitlements — plus a LIVE mainnet
-slot-46 M5 deposit receipt (tx `776c7ad4…`, 100k sats; confirm-on-chain
-was still pending at session end — when it lands, the slot-46 treasury on
-`curl -s https://sidecoin.app/v1/drivechain/sidechain/46` BECOMES that
-txid: the definitive receipt). The 2026-11-29 session's two missed
-explorer gates were also repaired (`e18dece`: derivation.ts Buffer-free
-after f6f64c5 pulled it into the browser type graph; explorer chain tests
-re-pinned to the real registry after dc33b18) — master CI is green again
-except the long-known desktop-client ubuntu job. The queue (owner order,
-2026-11-30):
+**A SECOND TEAM now works in this repo.** Their changes are expected NOT to
+overlap ours, but they write to THIS CHECKOUT — uncommitted files can
+materialize mid-session (three of their in-flight web images landed in a
+sidecoin commit via `git add -A` at 19:45, commit `24a4831`). STANDING
+DISCIPLINE: stage EXPLICIT PATHS only (never `git add -A`), `git fetch` +
+status check immediately before every commit, and keep commits small.
 
-1. **THE ANDROID RELEASE — SHIPPED 2026-11-30, follow through.** v26.11.30
-   (versionCode 20261130, source commit `ec2a8471`) is released: GitHub
-   release + verified asset up, maintenance copy + listing + release notes
-   rewritten against the current app, recipe pushed as fdroiddata MR
-   **!59757** (pipeline running at session end). Full checklist was run —
-   the one NEW finding it caught: FreeBank was listed by the registry but
-   had no scaffold entry (tapped into "Platform not found") — fixed in
-   mobile `src/data/platforms.ts`; **the wallet's platforms.ts has the
-   SAME gap (open follow-up)**. NEXT ACTIONS: watch !59757 (reviews +
-   pipeline; the Binaries asset is already live so no 404 risk), answer
-   any review rounds same-day; after merge, the F-Droid buildbot publishes
-   — verify with
-   `curl -s https://f-droid.org/api/v1/packages/app.sidecoin` (JSON when
-   live). 26.11.30 (fdroid flavor) is INSTALLED + LAUNCHED on the Pixel 5
-   (`0C151FDD400648`, Android 14) — walk the newly-reachable screens
-   in-app (deposits, swap, feed, platform list) and confirm the fdroid
-   all-unlocked state; Pixel 5 was ROOTED + wiped 2026-11, no
-   VPN/PCAPdroid assumptions.
-2. **BitNames integration** — owner-ordered INSTEAD of Elements+; the
-   owner is reaching out to L2L about signet. STILL blocked on the signet
-   CTIP: the signet enforcer answers GetCtip slot 2 with `{}` (no
-   treasury; slot 9/Thunder answers live), no public RPC (:6002), no
-   public repo/API. FIRST ACTION when unblocked: `ssh orch-1`, check
-   `/root/watchtower/events.log` for `BITNAMES_SIGNET_UNBLOCKED`, then
-   wire the Thunder-pattern flows (the s2_ wrapper is the same shared
-   code; both apps already carry the BitNames tabs).
-3. **Toolbox split tool completion** (owner: keep + complete) + the
-   SendView/SendScreen coin-control sample-coin rows → REAL UTXOs (the
-   remaining de-mock items).
-4. RISCy → Basic entitlements when the owner proposes it for slot 3
-   (comment already in all three entitlement sources).
-5. SupaQt→apecs.dev sweep — still blocked on apecs.dev's Worker
-   upstream secrets (NOT_CONFIGURED).
+**FDROIDDATA MR !59757 is CLOSED and its 26.11.30 pipeline FAILED** (the
+owner's email): `fdroid build` ran the reproducible-build comparison and our
+released APK's `index.android.bundle` does NOT byte-match F-Droid's clean
+build of tag ec2a847 — everything else (recipe, lint, rewritemeta, native
+libs, signature) passed. Bundle diff: same strings, +84 bytes, first
+divergence at byte 13 = the Hermes sourceHash (SHA-1 of pre-compile JS) —
+Metro module-ordering nondeterminism between machines, introduced somewhere
+in the 26.10.29→26.11.30 delta (26.10.29 passed the identical check).
+Nothing was published (live index still serves 26.10.29 only). FIX PATH:
+the next release MUST run `fdroid build app.sidecoin` locally as a
+pre-flight (it runs the exact comparison); root-causing the Metro ordering
+is its own workstream. The 26.11.30 tag/asset/recipe are superseded — the
+current fix batch ships as a NEW version after owner device review.
 
-Full narrative + receipts: docs/HANDOFF-SIDECOIN-20261130-SESSIONEND.md.
+**FINAL TIER MAP (owner order 2026-11-30, supersedes ALL earlier rules —
+applied in all three sources, adapter deployed `56163cec`):** every L2L
+sidechain is FREE (Basic): thunder, zside, bitnames, bitassets, truthcoin,
+photon, coinshift (Basic = 12 features). Every COMMUNITY sidechain is PRO:
+solana, elementsplus, flush, shuttle, sidepot, freebank, tally, riscy
+(PRO = 11, full list 23). RISCy is OUR OWN proposal (community/PRO). zSide
+is from L2L (FREE) — its M5 deposit flow waits on the derivation spec the
+owner is getting from L2L/zSide (their credit addresses are opaque
+sidechain-side strings, NOT derivable from a Sidecoin seed). **Snowside is
+REMOVED from the registry entirely** (project on hold; slot 88 is
+Sidepot's): registry 16 → 15. NOTE: Flush's full deposit flow is now a PRO
+feature — the strongest concrete PRO surface.
+
+**UX restructure IN FLIGHT (owner order 2026-11-30):** on platform detail
+screens the MONEY actions (Payments/Send, Receive, Swap where available)
+must sit on the MAIN screen; Thunder's Payments must NOT be behind a tab.
+Everything else (records, liquidity, assets, messages/news, contacts,
+workflows) moves behind a hamburger menu. Mobile first (the owner reviews
+on the Pixel 5 `0C151FDD400648`), wallet second. NO release builds during
+update work: fdroid APK + `adb install -r` + launch, owner review, then a
+new version/tag/asset/recipe in that order.
+
+**Flush balance:** flush.markets has NO per-address balance endpoint
+(exhaustively probed 2026-11-29; status/assets/stats/launches only).
+Pending: (a) recon flush.markets' own frontend JS for an undocumented
+path, (b) ask block-fabric for an endpoint, (c) if neither: our own
+backbone-flush node + indexer on orch-1 (multi-session project). Honest
+dashes remain until then.
+
+**Shipped this batch (commits b23c1eb + 24a4831):** Feed repair via the
+adapter `/v1/coin-news/*` proxy (live-verified CORS-open; supaqt.com fetch
+failed on-device at transport level — the origin name is now out of both
+wallets), CoinNewsPreview "Network: Signet" hardcoded stat removed,
+Explore bookmarks = eCash.com / Sidechain.fun / Sidepot.cash, mobile home
+tab = one tappable Platforms card (grid removed), Profile "Founder
+identity key" → "eCash Identity", tier map + Snowside removal + all test
+repins. Baselines: shared 348 (+1 skip) · wallet 427 · mobile 338 + tsc ·
+web 120 · explorer 43 · desktop 69 · smarthub 5 · api-client 12 ·
+observability 17 · sidecoin-api 77.
+
+**Still queued:** BitNames signet (L2L outreach; check orch-1 watchtower
+first), Toolbox split tool + Send coin-control real UTXOs, the wallet
+platforms.ts FreeBank scaffold gap, apecs.dev cutover (blocked on Worker
+secrets), MR !59757 reopen ONLY on owner sign-off.
 
 ## Commands
 
