@@ -12,6 +12,72 @@
 // gift-wrapped unicast), and the transaction rules adapted to eCash's
 // replay-protection marker (nLockTime 499999998 — ecash-com/fast-facts
 // docs/replay-protection-and-coin-splitting.md).
+//
+// ---------------------------------------------------------------------------
+// MOCK NETWORK STATS — hero dashboard sample data, clearly badged in the
+// UI. Replace with the shuffle indexer when it ships (sidecoin-api
+// `GET /v1/shuffle/stats` + `GET /v1/shuffle/rounds`); the markup and the
+// explorer links stay identical. Until then every figure below is
+// illustrative sample data, NOT live chain data.
+// ---------------------------------------------------------------------------
+const SAMPLE_STATS = [
+  { label: "Rounds · 24 h", value: "47" },
+  { label: "Rounds · 30 d", value: "512" },
+  { label: "ECX shuffled · 30 d", value: "214.8" },
+  { label: "Pools open now", value: "3" },
+];
+
+const SAMPLE_ROUNDS = [
+  {
+    age: "4 min",
+    txid:
+      "9f2c41a7d83b5e06c47a19d25be08f31aa62d94c70e5b28d16ca4f09bd37e842",
+    denom: "0.1 ECX",
+    players: "4",
+    shuffled: "0.4 ECX",
+  },
+  {
+    age: "23 min",
+    txid:
+      "4b7e0d92c15a83f629d0e7b48a3c61f5d92b704e6fa1c83d05e29b74c9d60138",
+    denom: "1 ECX",
+    players: "5",
+    shuffled: "5 ECX",
+  },
+  {
+    age: "58 min",
+    txid:
+      "71c9b2e04d8f36a50b52d9c18e47a3f620d94b7c5e01a893c6f2d04b7a39e518",
+    denom: "0.1 ECX",
+    players: "3",
+    shuffled: "0.3 ECX",
+  },
+  {
+    age: "1 h 46 m",
+    txid:
+      "a5d083c192e6f4b73c0a1d958b42e7f606d3c8a951b7e204f938a6d0c42b7159",
+    denom: "0.01 ECX",
+    players: "6",
+    shuffled: "0.06 ECX",
+  },
+  {
+    age: "2 h 12 m",
+    txid:
+      "6e3a97c2d0b5f81428c6e9a305f7d2b8914a03cd7be6802fd39c54a160f28d7b",
+    denom: "0.1 ECX",
+    players: "4",
+    shuffled: "0.4 ECX",
+  },
+  {
+    age: "3 h 37 m",
+    txid:
+      "08d4c6b91e7a25f3c90b68d45a2e0f7c83b19d06e45f2a89d06c73b19e4285fa",
+    denom: "1 ECX",
+    players: "3",
+    shuffled: "3 ECX",
+  },
+];
+
 import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
@@ -22,7 +88,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   <!-- Status banner -->
   <section class="border-b border-gray-800 bg-ecash-950/30">
     <div class="mx-auto max-w-3xl px-6 py-3 text-center">
-      <p class="text-xs font-semibold uppercase tracking-[0.2em] text-ecash-300">
+      <p class="text-sm font-semibold uppercase tracking-[0.2em] text-ecash-300">
         Draft v0.1 · 2026-11-30 · Open for community review
       </p>
     </div>
@@ -31,13 +97,13 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   <!-- Hero -->
   <section class="mx-auto max-w-3xl px-6 pt-14 text-center">
     <h1 class="text-4xl font-bold text-white md:text-5xl">eCash Shuffle</h1>
-    <p class="mx-auto mt-4 max-w-xl text-sm leading-6 text-gray-400">
+    <p class="mx-auto mt-4 max-w-xl text-base leading-6 text-gray-400">
       Mix ECX with strangers on a transparent chain. Fixed-denomination
       CoinJoin rounds with no coordinator to trust and no custodian to rob
       you — the CoinShuffle protocol, deployed on Bitcoin Cash as
       CashShuffle, adapted for eCash and moved onto Nostr relays.
     </p>
-    <p class="mt-4 text-xs leading-5 text-gray-500">
+    <p class="mt-4 text-sm leading-5 text-gray-500">
       By the Sidecoin team. Protocol:
       <a
         href="https://github.com/cashshuffle/spec/blob/master/SPECIFICATION.md"
@@ -60,10 +126,74 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     </p>
   </section>
 
+  <!-- Network stats dashboard (SAMPLE DATA — indexer pending) -->
+  <section id="stats" class="mx-auto max-w-3xl px-6 pt-10">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-xl font-bold text-white">Network</h2>
+      <span
+        class="rounded-full border border-amber-700/50 bg-amber-950/30 px-3 py-1 text-sm font-bold uppercase tracking-wider text-amber-400"
+      >
+        Sample data
+      </span>
+    </div>
+    <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {SAMPLE_STATS.map((s) => (
+        <div class="rounded-xl border border-gray-800 bg-gray-900 p-4">
+          <p class="text-sm font-semibold uppercase tracking-wide text-gray-400">
+            {s.label}
+          </p>
+          <p class="mt-1 text-2xl font-bold text-white">{s.value}</p>
+        </div>
+      ))}
+    </div>
+
+    <h3 class="mt-8 text-lg font-bold text-white">Recent rounds</h3>
+    <div class="mt-3 overflow-x-auto rounded-xl border border-gray-800">
+      <table class="w-full border-collapse text-sm">
+        <thead>
+          <tr class="border-b border-gray-800 text-left text-gray-400">
+            <th class="py-3 pl-4 pr-3 font-semibold">Age</th>
+            <th class="py-3 pr-3 font-semibold">Transaction</th>
+            <th class="py-3 pr-3 font-semibold">Denom</th>
+            <th class="py-3 pr-3 font-semibold">Players</th>
+            <th class="py-3 pr-3 font-semibold">Shuffled</th>
+          </tr>
+        </thead>
+        <tbody class="align-top">
+          {SAMPLE_ROUNDS.map((r) => (
+            <tr class="border-b border-gray-800/60 last:border-0">
+              <td class="whitespace-nowrap py-3 pl-4 pr-3 text-gray-400">{r.age}</td>
+              <td class="py-3 pr-3">
+                <a
+                  href={`https://explorer.ecash.ninja/tx/${r.txid}`}
+                  class="font-mono text-ecash-300 underline hover:text-ecash-200"
+                >
+                  {r.txid.slice(0, 8)}…{r.txid.slice(-6)}
+                </a>
+              </td>
+              <td class="whitespace-nowrap py-3 pr-3 text-gray-300">{r.denom}</td>
+              <td class="py-3 pr-3 text-gray-300">{r.players}</td>
+              <td class="whitespace-nowrap py-3 pr-3 text-gray-300">{r.shuffled}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="mt-3 rounded-lg border border-amber-700/40 bg-amber-950/20 p-4 text-sm leading-6 text-gray-400">
+      <strong class="text-gray-200">Honesty note.</strong> The shuffle
+      indexer isn't live yet — every figure and txid above is illustrative
+      sample data, and the explorer links will 404 until the first real
+      rounds confirm. When the Sidecoin indexer ships
+      (<code class="text-ecash-300">/v1/shuffle/*</code> on sidecoin-api),
+      this dashboard reads live rounds from the eCash chain with zero markup
+      changes.
+    </p>
+  </section>
+
   <!-- TOC -->
   <nav class="mx-auto max-w-3xl px-6 pt-10" aria-label="Specification contents">
     <div
-      class="grid gap-2 rounded-xl border border-gray-800 bg-gray-950 p-5 text-xs sm:grid-cols-2"
+      class="grid gap-2 rounded-xl border border-gray-800 bg-gray-950 p-5 text-sm sm:grid-cols-2"
     >
       <a class="text-gray-300 underline hover:text-ecash-300" href="#abstract">Abstract</a>
       <a class="text-gray-300 underline hover:text-ecash-300" href="#motivation">Motivation &amp; prior art</a>
@@ -77,6 +207,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       <a class="text-gray-300 underline hover:text-ecash-300" href="#security">7 · Security considerations</a>
       <a class="text-gray-300 underline hover:text-ecash-300" href="#questions">8 · Open questions</a>
       <a class="text-gray-300 underline hover:text-ecash-300" href="#testbed">9 · Testbed: Sidecoin</a>
+      <a class="text-gray-300 underline hover:text-ecash-300" href="#liquidity">10 · Liquidity: the Sidecoin node</a>
       <a class="text-gray-300 underline hover:text-ecash-300" href="#changelog">Changelog &amp; references</a>
     </div>
   </nav>
@@ -84,7 +215,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   <!-- Abstract -->
   <section id="abstract" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">Abstract</h2>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       A shuffle round assembles a single eCash transaction with exactly one
       input of a fixed denomination from each of
       <code class="text-ecash-300">N</code> players, and one fresh output of
@@ -96,7 +227,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       whole time: nothing is signed until every player has independently
       verified the assembled transaction.
     </p>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       eCash Shuffle is an adaptation of
       <strong class="text-white">CashShuffle</strong>, the Bitcoin Cash
       deployment of the CoinShuffle protocol, to eCash (ECX) — a Bitcoin
@@ -105,7 +236,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       the blame machinery are carried over unchanged from the published
       CashShuffle specification (version 300). Two things change:
     </p>
-    <ul class="mt-4 space-y-2 text-sm leading-6 text-gray-300">
+    <ul class="mt-4 space-y-2 text-base leading-6 text-gray-300">
       <li>
         <strong class="text-white">Transport.</strong> The original protocol
         coordinates over a TLS socket to a single shuffle server. eCash
@@ -128,7 +259,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   <!-- Motivation -->
   <section id="motivation" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">Motivation &amp; prior art</h2>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       eCash forked from Bitcoin at block
       <strong class="text-white">973,728</strong> with identical address,
       key and transaction formats. Everything that makes Bitcoin's ledger
@@ -136,7 +267,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       their history on-chain, and exchange-side or chain-analysis
       heuristics demix ordinary user behavior with ease.
     </p>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       The Bitcoin Cash community answered this with
       <strong class="text-white">CashShuffle</strong> — CoinShuffle rounds
       behind a deliberately minimal server. The
@@ -154,7 +285,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       eCash Shuffle is the same idea on the eCash chain, with the blind,
       dumb relay job taken over by Nostr's commodity infrastructure.
     </p>
-    <ul class="mt-4 space-y-2 text-sm leading-6 text-gray-300">
+    <ul class="mt-4 space-y-2 text-base leading-6 text-gray-300">
       <li>
         <a
           href="https://www.darrentapp.com/pdfs/coinshuffle.pdf"
@@ -191,7 +322,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   <section id="at-a-glance" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">Design at a glance</h2>
     <div class="mt-4 overflow-x-auto">
-      <table class="w-full border-collapse text-sm">
+      <table class="w-full border-collapse text-base">
         <tbody class="align-top">
           <tr class="border-b border-gray-800">
             <td class="py-3 pr-4 font-semibold text-white">What it does</td>
@@ -276,7 +407,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   <!-- 1 Roles -->
   <section id="roles" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">1 · Roles &amp; trust model</h2>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       The CashShuffle specification defines a
       <em>Player</em> as “the unique representation of a Client within a
       Pool… linked to its ephemeral keypair (Verification Key and Signing
@@ -284,10 +415,10 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       that role exactly: each player is a wallet with one coin, one fresh
       keypair, and a life that ends with the round.
     </p>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       The <strong class="text-white">Server</strong> role is split in two:
     </p>
-    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+    <ul class="mt-3 space-y-2 text-base leading-6 text-gray-300">
       <li>
         <strong class="text-white">Relays.</strong> The blind, dumb relay
         duties — forwarding broadcast and unicast messages between players —
@@ -305,11 +436,11 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         without anyone deciding it (§4).
       </li>
     </ul>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       What each party learns, honestly:
     </p>
     <div class="mt-4 overflow-x-auto">
-      <table class="w-full border-collapse text-xs">
+      <table class="w-full border-collapse text-sm">
         <thead>
           <tr class="border-b border-gray-800 text-left text-gray-400">
             <th class="py-2 pr-3 font-semibold">Party</th>
@@ -351,13 +482,13 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   <!-- 2 Transaction -->
   <section id="transaction" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">2 · The shuffle transaction</h2>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       The CashShuffle specification pins the transaction shape “in order to
       avoid client identification and ensure compatibility.” eCash Shuffle
       keeps every rule except the locktime:
     </p>
     <div class="mt-4 overflow-x-auto">
-      <table class="w-full border-collapse text-xs">
+      <table class="w-full border-collapse text-sm">
         <thead>
           <tr class="border-b border-gray-800 text-left text-gray-400">
             <th class="py-2 pr-3 font-semibold">Rule</th>
@@ -389,7 +520,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         </tbody>
       </table>
     </div>
-    <p class="mt-4 text-sm leading-6 text-gray-300">
+    <p class="mt-4 text-base leading-6 text-gray-300">
       <strong class="text-white">Why the locktime changes.</strong> eCash
       shares its blocks and UTXO set with Bitcoin up to block 973,727, and
       the transaction format is identical — so a plain ECX transaction can be
@@ -411,12 +542,12 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       <code class="text-ecash-300">499999999</code> MUST never be used on
       mainnet.
     </p>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       The marker is excluded from <code class="text-ecash-300">OP_CHECKLOCKTIMEVERIFY</code>
       comparisons, so CLTV-timed inputs cannot join a round. That costs
       nothing in v0.1: only standard P2WPKH inputs are allowed anyway.
     </p>
-    <p class="mt-3 rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-5 text-gray-400">
+    <p class="mt-3 rounded-lg border border-gray-800 bg-gray-900 p-4 text-sm leading-5 text-gray-400">
       <strong class="text-gray-200">Consistency with the rest of eCash.</strong>
       This is not a shuffle-only quirk: the Sidecoin wallet's own deposit
       transactions already carry
@@ -428,7 +559,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     </p>
 
     <h3 class="mt-8 text-lg font-bold text-white">2.1 · Inputs, outputs, change</h3>
-    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+    <ul class="mt-3 space-y-2 text-base leading-6 text-gray-300">
       <li>
         <strong class="text-white">One input per player.</strong> Each player
         commits exactly one UTXO of value strictly greater than
@@ -466,7 +597,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   <!-- 3 Phases -->
   <section id="phases" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">3 · The round lifecycle</h2>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       Registration forms the pool (§4); the shuffle itself is the six-phase
       CoinShuffle state machine the Electron Cash client defined. Each player
       buffers the messages it receives into a per-phase inbox and advances
@@ -475,7 +606,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       is what makes a lossy, reordered transport survivable.
     </p>
     <pre
-      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>Phase 1  ANNOUNCEMENT      all players broadcast: fresh round encryption key + change address
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-sm leading-6 text-gray-300"><code>Phase 1  ANNOUNCEMENT      all players broadcast: fresh round encryption key + change address
 Phase 2  SHUFFLING         player 1 wraps its output address as an onion (encrypted to
                            players 2..N so each layer peels in ring order) and sends to 2;
                            each player strips its layer, adds its own address wrapped the
@@ -489,7 +620,7 @@ Phase 5  SIGNING           every player broadcasts its signature over the identi
                            the completed transaction is broadcast to eCash
 Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusations exclude a
                            player, and the round restarts without them</code></pre>
-    <ul class="mt-4 space-y-2 text-sm leading-6 text-gray-300">
+    <ul class="mt-4 space-y-2 text-base leading-6 text-gray-300">
       <li>
         <strong class="text-white">Phase 1.</strong> Players broadcast the
         ephemeral encryption key used for the onion and the change address.
@@ -541,14 +672,14 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
     <h2 class="text-2xl font-bold text-white">4 · The Nostr transport</h2>
 
     <h3 class="mt-6 text-lg font-bold text-white">4.1 · Why relays fit</h3>
-    <p class="mt-2 text-sm leading-6 text-gray-300">
+    <p class="mt-2 text-base leading-6 text-gray-300">
       The original protocol's server is valuable precisely because it is
       worthless: it relays messages and forms pools, and a malicious one can
       achieve nothing beyond denial of service and observation. That is a
       <em>commodity</em> — and Nostr relays are the commodity version of it.
       The fit is close enough to be worth spelling out:
     </p>
-    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+    <ul class="mt-3 space-y-2 text-base leading-6 text-gray-300">
       <li>
         <strong class="text-white">Any client can join.</strong> The BCH
         protocol rides a TLS/TCP socket with a magic-prefixed protobuf
@@ -578,14 +709,14 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
     </ul>
 
     <h3 class="mt-8 text-lg font-bold text-white">4.2 · Rounds, keys, registration</h3>
-    <p class="mt-2 text-sm leading-6 text-gray-300">
+    <p class="mt-2 text-base leading-6 text-gray-300">
       <strong class="text-white">Round keys.</strong> Every player generates
       a fresh secp256k1 keypair per round. The public half is the
       verification key of the original specification (and the Nostr event
       key); the private half signs protocol messages. Round keys are never
       reused across rounds and never derived from the wallet seed.
     </p>
-    <p class="mt-3 rounded-lg border border-amber-700/40 bg-amber-950/20 p-4 text-xs leading-5 text-gray-400">
+    <p class="mt-3 rounded-lg border border-amber-700/40 bg-amber-950/20 p-4 text-sm leading-5 text-gray-400">
       <strong class="text-gray-200">Never the npub.</strong> eCash Connect's
       NIP-06 identity is <em>public by design</em> — one common npub per seed
       that exists to be linked across platforms. Publishing a round message
@@ -593,14 +724,14 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
       eCash Shuffle keys are one-shot randoms, exactly like the original
       specification's ephemeral keypairs that “die at the end of a Round.”
     </p>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       <strong class="text-white">Time-slotted rounds.</strong> A round is
       identified by denomination and time: rounds open every
       <code class="text-ecash-300">T</code> seconds (60 proposed), and
     </p>
     <pre
-      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>roundId = SHA-256( "ecash-shuffle-v0" || denominationSats || epochIndex )</code></pre>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-sm leading-6 text-gray-300"><code>roundId = SHA-256( "ecash-shuffle-v0" || denominationSats || epochIndex )</code></pre>
+    <p class="mt-3 text-base leading-6 text-gray-300">
       <strong class="text-white">Registration.</strong> A player joins by
       publishing a <strong class="text-white">kind 20010</strong> event
       (Nostr's ephemeral range, 20000–29999 — relays are not expected to
@@ -608,7 +739,7 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
       with the round key, tagged with the round and denomination:
     </p>
     <pre
-      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>&#123;
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-sm leading-6 text-gray-300"><code>&#123;
   "kind": 20010,
   "pubkey": "&lt;player round key — the verification key&gt;",
   "tags": [
@@ -617,7 +748,7 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
   ],
   "content": "&#123; \"v\": 0, \"feeRate\": 2, \"input\": \"&lt;outpoint&gt;\" &#125;"
 &#125;</code></pre>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       <strong class="text-white">Deterministic pools.</strong> At the epoch
       boundary plus a grace window (10 s proposed, for relay propagation
       skew), every client selects the pool independently: order all
@@ -634,11 +765,11 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
     </p>
 
     <h3 class="mt-8 text-lg font-bold text-white">4.3 · Broadcast vs unicast</h3>
-    <p class="mt-2 text-sm leading-6 text-gray-300">
+    <p class="mt-2 text-base leading-6 text-gray-300">
       The original protocol distinguishes broadcast messages (to_key null)
       from unicast (to_key set). eCash Shuffle maps them onto Nostr directly:
     </p>
-    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+    <ul class="mt-3 space-y-2 text-base leading-6 text-gray-300">
       <li>
         <strong class="text-white">Broadcast</strong> — a
         <strong class="text-white">kind 20011</strong> ephemeral event signed
@@ -663,7 +794,7 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
         recipient.
       </li>
     </ul>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       This is strictly better privacy than the BCH server model. The server
       validated and saw <code class="text-ecash-300">from_key</code> and
       <code class="text-ecash-300">to_key</code> on every unicast — both
@@ -673,12 +804,12 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
       this: every packet is signed by the sender's round key and verified by
       the recipient against the pool membership.
     </p>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       The packet inside the event is a JSON object mirroring the original
       protobuf Packet — one wire object, both delivery modes:
     </p>
     <pre
-      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-xs leading-6 text-gray-300"><code>&#123;
+      class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-sm leading-6 text-gray-300"><code>&#123;
   "round": "&lt;roundId hex&gt;",
   "from":  "&lt;sender round key hex&gt;",
   "to":    "&lt;recipient round key hex | null&gt;",   // null = broadcast
@@ -688,7 +819,7 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
 &#125;</code></pre>
 
     <h3 class="mt-8 text-lg font-bold text-white">4.4 · Timeouts &amp; relay policy</h3>
-    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+    <ul class="mt-3 space-y-2 text-base leading-6 text-gray-300">
       <li>
         <strong class="text-white">Timers are client-side.</strong> Each
         phase has a timeout; expiry means the absent player is treated as
@@ -713,7 +844,7 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
   <!-- 5 Blame -->
   <section id="blame" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">5 · Blame &amp; exclusion</h2>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       The blame machinery is inherited unchanged, including its decision
       rule: “if the server got N−1 messages from players to exclude a player
       with verification key <code class="text-ecash-300">accused_key</code>,
@@ -724,11 +855,11 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
       keys, exactly as the original client's blame handlers do (“restart the
       round with broadcasting the new key”).
     </p>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       The blame reasons are the original set:
     </p>
     <div class="mt-4 overflow-x-auto">
-      <table class="w-full border-collapse text-xs">
+      <table class="w-full border-collapse text-sm">
         <thead>
           <tr class="border-b border-gray-800 text-left text-gray-400">
             <th class="py-2 pr-3 font-semibold">Reason</th>
@@ -771,7 +902,7 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
         </tbody>
       </table>
     </div>
-    <p class="mt-4 text-sm leading-6 text-gray-300">
+    <p class="mt-4 text-base leading-6 text-gray-300">
       <strong class="text-white">No global ban list.</strong> The BCH server
       kept its own bans; on relays there is no global authority to appeal
       to, and per-key bans are nearly meaningless anyway because round keys
@@ -786,7 +917,7 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
   <section id="differences" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">6 · Differences from BCH CashShuffle</h2>
     <div class="mt-4 overflow-x-auto">
-      <table class="w-full border-collapse text-xs">
+      <table class="w-full border-collapse text-sm">
         <thead>
           <tr class="border-b border-gray-800 text-left text-gray-400">
             <th class="py-2 pr-3 font-semibold">Aspect</th>
@@ -848,7 +979,7 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
   <!-- 7 Security -->
   <section id="security" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">7 · Security considerations</h2>
-    <ul class="mt-4 space-y-4 text-sm leading-6 text-gray-300">
+    <ul class="mt-4 space-y-4 text-base leading-6 text-gray-300">
       <li>
         <strong class="text-white">Funds safety does not depend on the
         transport.</strong> No player signs until it has the same output
@@ -906,7 +1037,7 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
         quirks in change outputs.
       </li>
     </ul>
-    <p class="mt-3 rounded-lg border border-amber-700/40 bg-amber-950/20 p-4 text-xs leading-5 text-gray-400">
+    <p class="mt-3 rounded-lg border border-amber-700/40 bg-amber-950/20 p-4 text-sm leading-5 text-gray-400">
       <strong class="text-gray-200">Honesty note for reviewers — the browser
       gap.</strong> The web wallet can speak WSS to relays but cannot route
       through Tor from a browser tab. Shuffling from the browser therefore
@@ -920,11 +1051,11 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
   <!-- 8 Open questions -->
   <section id="questions" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">8 · Open questions</h2>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       Deliberately not decided in v0.1 — these are the knobs the community
       should argue about first:
     </p>
-    <ol class="mt-4 list-decimal space-y-3 pl-5 text-sm leading-6 text-gray-300">
+    <ol class="mt-4 list-decimal space-y-3 pl-5 text-base leading-6 text-gray-300">
       <li>
         <strong class="text-white">Denomination tiers.</strong> Fixed
         denominations are the protocol's core constraint. Which sats tiers,
@@ -947,9 +1078,10 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
         (NIP-13 proof of work on registration, NIP-42 auth, paid relays)?
       </li>
       <li>
-        <strong class="text-white">Browser exposure.</strong> Ship shuffle
-        in the web wallet with the IP caveat, or desktop/mobile only until
-        a Tor story exists?
+        <strong class="text-white">Browser exposure — resolved.</strong>
+        Owner order 2026-11-30: the web wallet ships FULL shuffle support
+        with the §7 IP caveat displayed in the shuffle UI; a Tor story for
+        the browser remains future work, not a blocker.
       </li>
       <li>
         <strong class="text-white">After v0.1: CashFusion.</strong> Fixed
@@ -964,11 +1096,11 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
   <!-- 9 Testbed -->
   <section id="testbed" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">9 · Testbed: Sidecoin</h2>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       Nothing on this page is implemented yet — this draft is step one. The
       intended path, in order:
     </p>
-    <ul class="mt-4 space-y-2 text-sm leading-6 text-gray-300">
+    <ul class="mt-4 space-y-2 text-base leading-6 text-gray-300">
       <li>
         <strong class="text-white">Protocol core</strong> in
         <code class="text-ecash-300">packages/shared</code> — the six-phase
@@ -977,16 +1109,21 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
         implementation can be checked against the same rounds.
       </li>
       <li>
-        <strong class="text-white">Wallet integration</strong> — a Shuffle
-        view in the desktop wallet first (Tor-capable), then mobile, then
-        the web wallet with the §7 browser-gap warning.
+        <strong class="text-white">Wallet integration — full support in the
+        web wallet AND mobile (owner order 2026-11-30)</strong>, with the
+        desktop wallet alongside. The wallet UI keeps
+        <strong class="text-white">two separate balances — Shuffled and
+        Unshuffled</strong> — plus per-coin shuffle badges, so a user always
+        knows exactly which coins carry round provenance. Shuffle flows
+        spend unshuffled coins and land in the Shuffled balance; the §7
+        browser-gap note is displayed in the web wallet's shuffle UI.
       </li>
       <li>
         <strong class="text-white">A live pilot</strong> — real rounds at a
         small denomination on eCash mainnet, results published here.
       </li>
     </ul>
-    <p class="mt-3 text-sm leading-6 text-gray-300">
+    <p class="mt-3 text-base leading-6 text-gray-300">
       The Sidecoin wallet already provides every building block a client
       needs: BIP-84 receive addresses for shuffle outputs, flat-fee
       transaction building, Esplora-based UTXO fetch and broadcast, and the
@@ -994,10 +1131,61 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
     </p>
   </section>
 
+  <!-- 10 Liquidity -->
+  <section id="liquidity" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">10 · Liquidity: the Sidecoin node</h2>
+    <p class="mt-3 text-base leading-6 text-gray-300">
+      Fixed pool sizes cut both ways: privacy wants a full table, but a
+      young protocol doesn't have one. When fewer than
+      <code class="text-ecash-300">N</code> players register for a
+      denomination, no round happens at all. Sidecoin will operate a
+      <strong class="text-white">fixed shuffle node</strong> on its own
+      infrastructure — an always-on relay plus an always-on liquidity
+      player:
+    </p>
+    <ul class="mt-4 space-y-2 text-base leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">The liquidity player is an ordinary
+        player.</strong> A hot wallet per denomination tier registers for
+        underfilled pools, joins rounds, and pays the same fee share as
+        anyone. It holds no one else's funds, has no protocol powers, and
+        is subject to the same blame rules — its only edge is that it is
+        always there. That is deliberate: the node provides
+        <em>liveness</em>, not trust.
+      </li>
+      <li>
+        <strong class="text-white">The relay is one of the default
+        set.</strong> The node also runs one of the relays in the default
+        list, fronted by the same CDN as the rest of sidecoin.app so the
+        host's address stays private.
+      </li>
+      <li>
+        <strong class="text-white">Privacy accounting, honestly.</strong>
+        The node's participation is publicly announced, so every round it
+        joins contains one known participant. That changes nothing about
+        the other players' input→output privacy (the onion does not care
+        who is in the pool), but the node's own coins are known to be
+        Sidecoin's, and observers can count how many rounds it joined.
+      </li>
+      <li>
+        <strong class="text-white">Success metric.</strong> The node should
+        get <em>bored</em>: as organic demand fills pools on its own, the
+        node's join rate should fall toward zero without round counts
+        dropping. The dashboard above will make that visible.
+      </li>
+    </ul>
+  </section>
+
   <!-- Changelog + references -->
   <section id="changelog" class="mx-auto max-w-3xl px-6 pb-24 pt-12">
     <h2 class="text-2xl font-bold text-white">Changelog</h2>
-    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-300">
+    <ul class="mt-3 space-y-2 text-base leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">v0.2</strong> — 2026-11-30 — hero network
+        dashboard (sample data until the indexer ships); §10 the Sidecoin
+        liquidity node; §9 wallet commitment: full support in web + mobile
+        with two balances (Shuffled / Unshuffled); minimum font size raised.
+      </li>
       <li>
         <strong class="text-white">v0.1</strong> — 2026-11-30 — initial draft
         for community review: CashShuffle v300 phase machine and blame set
@@ -1008,7 +1196,7 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
     </ul>
 
     <h2 class="mt-10 text-2xl font-bold text-white">References</h2>
-    <ul class="mt-3 space-y-2 text-xs leading-6 text-gray-400">
+    <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-400">
       <li>
         CashShuffle specification (v300) and CashFusion —
         <a
@@ -1075,10 +1263,10 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
     </ul>
 
     <div class="mt-10 rounded-xl border border-ecash-600/40 bg-ecash-950/30 p-6 text-center">
-      <p class="text-sm font-semibold text-white">
+      <p class="text-base font-semibold text-white">
         This is a draft. Rip it apart.
       </p>
-      <p class="mt-1 text-xs leading-5 text-gray-400">
+      <p class="mt-1 text-sm leading-5 text-gray-400">
         Builders: implement it, break it, and tell us. Review at
         <a
           href="https://github.com/APECSdev/sidecoin/issues"
