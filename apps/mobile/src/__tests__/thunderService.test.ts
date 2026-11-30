@@ -139,6 +139,18 @@ describe("thunder sync", () => {
     expect(state.sidechain?.activationHeight).toBe(968998);
   });
 
+  it("still counts an index-0 credit after the reveal pointer advanced (regression, owner report 2026-11-30)", async () => {
+    // The owner deposited while index 0 was the receive address, then
+    // pressed "New address" (reveal -> 1). The sync MUST still scan
+    // index 0 — "earlier addresses stay valid and watchable".
+    const next = await thunderReceiveAddress(MNEMONIC, ACCOUNT, true);
+    expect(next.index).toBe(1);
+
+    const state = await syncThunderAccount(MNEMONIC, ACCOUNT);
+    expect(state.balanceSats).toBe("5000");
+    expect(state.utxos).toHaveLength(2);
+  });
+
   it("maps a 404 tip (live index, no blocks) to the empty state, not an error", async () => {
     const { ThunderEsploraError, THUNDER_INDEX_EMPTY_STATUS } = jest.requireActual("../api/thunderEsplora");
     (esplora.getThunderTipHeight as jest.Mock).mockRejectedValue(

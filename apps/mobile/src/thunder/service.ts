@@ -235,7 +235,12 @@ export async function syncThunderAccount(
     return addresses;
   };
 
-  const windowStart = revealed;
+  // ALWAYS scan from index 0 (owner report 2026-11-30: a credit that
+  // landed on an EARLIER index than the current revealed pointer vanished
+  // from the balance — "earlier addresses stay valid and watchable" only
+  // holds if the window starts at 0). revealed still anchors the forward
+  // edge: the window must cover every issued index plus the gap.
+  const windowStart = 0;
   let windowEnd = revealed + THUNDER_GAP_LIMIT;
   await probe(range(windowStart, windowEnd));
   for (let round = 0; round < THUNDER_MAX_DISCOVERY_ROUNDS; round++) {
