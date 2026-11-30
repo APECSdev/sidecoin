@@ -44,7 +44,7 @@ const {
   {label && (
     <div
       class:list={[
-        "absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full px-4 py-1 text-xs font-bold uppercase tracking-wider",
+        "absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full px-4 py-1 text-sm font-bold uppercase tracking-wider",
         featured
           ? "bg-amber-500 text-gray-950"
           : "bg-gray-700 text-gray-300",
@@ -71,7 +71,7 @@ const {
 
   <!-- Per-month breakdown -->
   {priceNote && (
-    <p class="mt-2 text-center text-xs text-gray-500">
+    <p class="mt-2 text-center text-sm text-gray-500">
       {priceNote}
     </p>
   )}
@@ -88,7 +88,7 @@ const {
     >
       <p
         class:list={[
-          "text-xs font-black uppercase tracking-widest",
+          "text-sm font-black uppercase tracking-widest",
           eligibilityTone === "eligible" ? "text-amber-400" : "text-gray-500",
         ]}
       >

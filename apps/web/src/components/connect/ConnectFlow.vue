@@ -43,12 +43,12 @@
           foreground="#030712"
         />
       </div>
-      <p class="mt-4 text-xs text-gray-500">
+      <p class="mt-4 text-sm text-gray-500">
         Connecting to
         <span class="font-mono text-gray-300">sidecoin.app</span> as your
         eCash Identity. The code is single-use and expires with this session.
       </p>
-      <p v-if="errorMsg" class="mt-2 text-xs text-amber-400">{{ errorMsg }}</p>
+      <p v-if="errorMsg" class="mt-2 text-sm text-amber-400">{{ errorMsg }}</p>
     </div>
 
     <!-- ── Connected ───────────────────────────────────── -->
@@ -59,7 +59,7 @@
         This session is now bound to your eCash Identity:
       </p>
       <code
-        class="mt-3 block break-all rounded-lg border border-gray-800 bg-gray-900 px-3 py-2 font-mono text-xs text-ecash-300"
+        class="mt-3 block break-all rounded-lg border border-gray-800 bg-gray-900 px-3 py-2 font-mono text-sm text-ecash-300"
         >{{ npub ?? "" }}</code
       >
       <a
@@ -102,7 +102,7 @@
           foreground="#030712"
         />
       </div>
-      <p class="mt-4 text-xs text-gray-500">
+      <p class="mt-4 text-sm text-gray-500">
         Spec &amp; open review:
         <a
           href="/ecash-connect"

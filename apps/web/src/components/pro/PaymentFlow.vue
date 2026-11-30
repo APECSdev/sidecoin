@@ -601,7 +601,7 @@ onUnmounted(() => {
     <div class="mx-auto max-w-5xl px-6 py-16">
       <div class="mx-auto max-w-2xl rounded-2xl border border-gray-800 bg-gray-950 p-8 shadow-2xl">
         <div class="mb-6 text-center">
-          <p class="text-xs font-semibold uppercase tracking-[0.2em] text-amber-400">
+          <p class="text-sm font-semibold uppercase tracking-[0.2em] text-amber-400">
             Checkout
           </p>
           <h2 class="mt-2 text-3xl font-bold text-white">
@@ -622,7 +622,7 @@ onUnmounted(() => {
           <!-- eCash Connect — identity binds from the connected session -->
           <div class="mt-6 rounded-xl border border-ecash-600/40 bg-ecash-950/30 p-4">
             <p class="text-sm font-semibold text-white">Your eCash Identity</p>
-            <p class="mt-1 text-xs leading-5 text-gray-400">
+            <p class="mt-1 text-sm leading-5 text-gray-400">
               Connects automatically from your wallet session — tap
               <a
                 href="/connect"
@@ -639,7 +639,7 @@ onUnmounted(() => {
             <label class="block text-sm font-semibold text-white">
               Email <span class="font-normal text-gray-500">(coming later)</span>
             </label>
-            <p class="mt-1 text-xs text-gray-500">
+            <p class="mt-1 text-sm text-gray-500">
               Receipt emails will be enabled after Resend is wired in.
             </p>
             <input
@@ -674,7 +674,7 @@ onUnmounted(() => {
               <span class="text-sm text-gray-400">{{ unitLabel }}</span>
               <span class="ml-auto text-right">
                 <span class="text-2xl font-bold text-white">${{ totalUsd }}</span>
-                <span class="text-xs text-gray-500"> USD total</span>
+                <span class="text-sm text-gray-500"> USD total</span>
               </span>
             </div>
 
@@ -682,7 +682,7 @@ onUnmounted(() => {
               v-if="selectedPlan?.id === 'monthly'"
               class="mt-3 rounded-lg border border-amber-900/40 bg-amber-950/20 p-3"
             >
-              <p class="text-xs leading-5 text-amber-200">
+              <p class="text-sm leading-5 text-amber-200">
                 2-month minimum for crypto processing.
               </p>
             </div>
@@ -692,7 +692,7 @@ onUnmounted(() => {
           <div class="mt-6">
             <div class="flex items-center justify-between gap-3">
               <label class="block text-sm font-semibold text-white">Pay with</label>
-              <span v-if="currenciesLoading" class="text-xs text-gray-500">
+              <span v-if="currenciesLoading" class="text-sm text-gray-500">
                 Checking availability…
               </span>
             </div>
@@ -711,7 +711,7 @@ onUnmounted(() => {
               >
                 <span
                   v-if="selectedCurrency === cur"
-                  class="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-xs font-black text-gray-950"
+                  class="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-sm font-black text-gray-950"
                   aria-hidden="true"
                 >
                   ✓
@@ -726,12 +726,12 @@ onUnmounted(() => {
                   </span>
                   <span class="min-w-0">
                     <span class="block uppercase">{{ currencyDisplayCode(cur) }}</span>
-                    <span class="mt-0.5 block truncate text-[10px] text-gray-500">
+                    <span class="mt-0.5 block truncate text-sm text-gray-500">
                       {{ currencyLabels[cur] ?? cur.toUpperCase() }}
                     </span>
                     <span
                       v-if="currencyNetworkLabels[cur]"
-                      class="mt-1 inline-flex rounded-full border border-gray-700 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-gray-400"
+                      class="mt-1 inline-flex rounded-full border border-gray-700 px-1.5 py-0.5 text-sm uppercase tracking-wide text-gray-400"
                     >
                       {{ currencyNetworkLabels[cur] }}
                     </span>
@@ -748,7 +748,7 @@ onUnmounted(() => {
             </div>
 
             <div class="mt-5 rounded-xl border border-gray-800 bg-gray-900/50 p-4">
-              <label class="block text-xs font-semibold uppercase tracking-widest text-gray-500">
+              <label class="block text-sm font-semibold uppercase tracking-widest text-gray-500">
                 More currencies
               </label>
               <input
@@ -759,7 +759,7 @@ onUnmounted(() => {
                 placeholder="Search provider-supported currencies..."
                 class="mt-2 w-full rounded-lg border border-gray-800 bg-gray-950 px-3 py-2.5 text-sm text-gray-200 placeholder-gray-600 focus:border-amber-600 focus:outline-none"
               />
-              <p class="mt-2 text-xs leading-5 text-gray-500">
+              <p class="mt-2 text-sm leading-5 text-gray-500">
                 Additional currencies may have higher processor minimums. If one
                 fails, choose a featured option or increase duration.
               </p>
@@ -777,7 +777,7 @@ onUnmounted(() => {
                   @click="selectCurrency(cur)"
                 >
                   <span
-                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-black"
+                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-black"
                     :class="currencyLogoClass(cur)"
                     aria-hidden="true"
                   >
@@ -787,13 +787,13 @@ onUnmounted(() => {
                     <span class="block font-semibold uppercase">
                       {{ currencyDisplayCode(cur) }}
                     </span>
-                    <span class="block truncate text-xs text-gray-500">
+                    <span class="block truncate text-sm text-gray-500">
                       {{ currencyLabels[cur] ?? cur.toUpperCase() }}
                     </span>
                   </span>
                   <span
                     v-if="selectedCurrency === cur"
-                    class="rounded-full bg-amber-400 px-2 py-0.5 text-xs font-black text-gray-950"
+                    class="rounded-full bg-amber-400 px-2 py-0.5 text-sm font-black text-gray-950"
                   >
                     Selected
                   </span>
@@ -802,7 +802,7 @@ onUnmounted(() => {
 
               <p
                 v-if="currencySearch.trim().length >= 2 && searchedCurrencies.length === 0"
-                class="mt-3 text-xs text-gray-500"
+                class="mt-3 text-sm text-gray-500"
               >
                 No matching provider-supported currencies found.
               </p>
@@ -839,17 +839,17 @@ onUnmounted(() => {
             </div>
 
             <div class="text-center">
-              <p class="text-xs uppercase tracking-widest text-gray-500">Send exactly</p>
+              <p class="text-sm uppercase tracking-widest text-gray-500">Send exactly</p>
               <p class="mt-1 font-mono text-2xl font-bold text-white">
                 {{ paymentData.payAmount }}
                 <span class="text-sm uppercase text-amber-400">{{ paymentData.payCurrency }}</span>
               </p>
-              <p class="mt-1 text-xs text-gray-500">≈ ${{ paymentData.priceAmountUsd }} USD</p>
+              <p class="mt-1 text-sm text-gray-500">≈ ${{ paymentData.priceAmountUsd }} USD</p>
             </div>
 
             <div class="w-full rounded-lg border border-gray-800 bg-gray-900 p-3">
-              <p class="mb-1 text-xs text-gray-500">To address:</p>
-              <p class="select-all break-all font-mono text-xs text-gray-300">
+              <p class="mb-1 text-sm text-gray-500">To address:</p>
+              <p class="select-all break-all font-mono text-sm text-gray-300">
                 {{ paymentData.payAddress }}
               </p>
             </div>
@@ -858,20 +858,20 @@ onUnmounted(() => {
               v-if="paymentData.payinExtraId"
               class="w-full rounded-lg border border-amber-900/60 bg-amber-950/20 p-3"
             >
-              <p class="mb-1 text-xs font-semibold uppercase tracking-widest text-amber-300">
+              <p class="mb-1 text-sm font-semibold uppercase tracking-widest text-amber-300">
                 Payment ID / Memo / Tag required
               </p>
               <p class="select-all break-all font-mono text-sm font-bold text-amber-100">
                 {{ paymentData.payinExtraId }}
               </p>
-              <p class="mt-2 text-xs leading-5 text-amber-200">
+              <p class="mt-2 text-sm leading-5 text-amber-200">
                 Include this value with your payment. Missing or incorrect memo/tag
                 information can prevent the payment from being credited.
               </p>
             </div>
 
             <div v-if="priceLockCountdown" class="text-center">
-              <p class="text-xs text-gray-500">Price locked for</p>
+              <p class="text-sm text-gray-500">Price locked for</p>
               <p
                 class="font-mono text-lg font-bold"
                 :class="priceLockCountdown === 'Expired' ? 'text-red-400' : 'text-amber-400'"
@@ -882,7 +882,7 @@ onUnmounted(() => {
           </div>
 
           <div class="mt-6 rounded-lg border border-gray-800 bg-gray-900 p-4 text-center">
-            <p class="mb-2 text-xs uppercase tracking-widest text-gray-500">Status</p>
+            <p class="mb-2 text-sm uppercase tracking-widest text-gray-500">Status</p>
 
             <div v-if="!paymentStatus" class="flex items-center justify-center gap-2">
               <div class="h-4 w-4 animate-spin rounded-full border-2 border-gray-700 border-t-amber-400"></div>
@@ -895,7 +895,7 @@ onUnmounted(() => {
 
             <p
               v-if="paymentStatus?.paymentStatus === 'partially_paid'"
-              class="mt-2 text-xs text-orange-400"
+              class="mt-2 text-sm text-orange-400"
             >
               Received {{ paymentStatus.actuallyPaid }} / {{ paymentStatus.payAmount }}
               {{ paymentStatus.payCurrency?.toUpperCase() }}
@@ -907,7 +907,7 @@ onUnmounted(() => {
             v-if="receiptKey"
             class="mt-6 rounded-xl border border-amber-500/50 bg-amber-950/20 p-5"
           >
-            <p class="text-center text-xs font-semibold uppercase tracking-[0.2em] text-amber-400">
+            <p class="text-center text-sm font-semibold uppercase tracking-[0.2em] text-amber-400">
               Your PRO receipt key
             </p>
             <p class="mt-3 select-all break-all rounded-lg border border-amber-900/60 bg-gray-950 p-3 text-center font-mono text-sm font-bold text-amber-100">
@@ -919,12 +919,12 @@ onUnmounted(() => {
             >
               {{ keyCopied ? "Copied ✓" : "Copy key" }}
             </button>
-            <p class="mt-3 text-center text-xs leading-5 text-amber-200">
+            <p class="mt-3 text-center text-sm leading-5 text-amber-200">
               Save this key now — it is the ONLY receipt for your purchase and
               it unlocks PRO on any device. With no account and no email on
               file, we cannot recover it for you.
             </p>
-            <p class="mt-2 text-center text-xs leading-5 text-gray-400">
+            <p class="mt-2 text-center text-sm leading-5 text-gray-400">
               In the Sidecoin app: Settings → Sidecoin PRO → Activate PRO key.
               (F-Droid builds come fully unlocked and never need it.)
             </p>
@@ -960,7 +960,7 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <p class="mt-4 text-center text-xs text-gray-600">
+          <p class="mt-4 text-center text-sm text-gray-600">
             Payment ID: {{ paymentData.paymentId }}
           </p>
         </div>

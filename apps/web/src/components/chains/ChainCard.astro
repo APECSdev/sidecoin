@@ -58,7 +58,7 @@ const slotLabel = slotNumber == null ? "TBD" : String(slotNumber);
       <div class="flex items-center gap-3">
         <span
           class:list={[
-            "rounded-full px-2.5 py-0.5 text-xs font-medium",
+            "rounded-full px-2.5 py-0.5 text-sm font-medium",
             isActive ? "bg-ecash-900/50 text-ecash-400" : "bg-gray-800 text-gray-500",
           ]}
         >
@@ -97,7 +97,7 @@ const slotLabel = slotNumber == null ? "TBD" : String(slotNumber);
       </ul>
     )}
 
-    <p class="mt-5 font-mono text-xs text-gray-600">
+    <p class="mt-5 font-mono text-sm text-gray-600">
       BIP-300 Slot {slotLabel} · Secured by Bitcoin hashrate via BIP-301
     </p>
   </div>
