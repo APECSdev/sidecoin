@@ -172,6 +172,17 @@ async function mountPlatform(path: string) {
   });
 }
 
+/** Sections live behind the hamburger menu (owner order 2026-11-30). */
+async function openMenu(
+  wrapper: Awaited<ReturnType<typeof mountPlatform>>,
+): Promise<void> {
+  const menuButton = wrapper
+    .findAll("button")
+    .find((b) => b.text().includes("\u2630"));
+  await menuButton!.trigger("click");
+  await flushPromises();
+}
+
 describe("PlatformDetailView.vue", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -234,9 +245,11 @@ describe("PlatformDetailView.vue", () => {
     const wrapper = await mountPlatform("/platforms/thunder");
     expect(wrapper.text()).toContain("Thunder Network");
     expect(wrapper.text()).toContain("Platform · Slot 9");
-    expect(wrapper.text()).toContain("Overview");
-    expect(wrapper.text()).toContain("Parent Chain");
-    expect(wrapper.text()).toContain("Activity");
+    // Sections live behind the hamburger menu; the money actions render
+    // on the main screen (owner order 2026-11-30).
+    expect(wrapper.text()).toContain("Main screen");
+    expect(wrapper.text()).toContain("Thunder Payments");
+    expect(wrapper.text()).toContain("Send Payment");
     expect(wrapper.text()).toContain("Payments");
   });
 
@@ -255,12 +268,8 @@ describe("PlatformDetailView.vue", () => {
     expect(wrapper.text()).toContain("Liquidity planner");
   });
 
-  it("can switch to the Thunder Payments tab", async () => {
+  it("renders Thunder Payments on the MAIN screen (owner order 2026-11-30)", async () => {
     const wrapper = await mountPlatform("/platforms/thunder");
-    const payments = wrapper.findAll("button").find((b) => b.text() === "Payments");
-    expect(payments).toBeDefined();
-
-    await payments!.trigger("click");
 
     expect(wrapper.text()).toContain("Thunder Payments");
     expect(wrapper.text()).toContain("Send Payment");
@@ -272,6 +281,7 @@ describe("PlatformDetailView.vue", () => {
 
   it("can switch to the Thunder Channels tab", async () => {
     const wrapper = await mountPlatform("/platforms/thunder");
+    await openMenu(wrapper);
     const channels = wrapper.findAll("button").find((b) => b.text() === "Channels");
     expect(channels).toBeDefined();
 
@@ -290,6 +300,7 @@ describe("PlatformDetailView.vue", () => {
 
   it("can switch to the Thunder Liquidity tab", async () => {
     const wrapper = await mountPlatform("/platforms/thunder");
+    await openMenu(wrapper);
     const liquidity = wrapper.findAll("button").find((b) => b.text() === "Liquidity");
     expect(liquidity).toBeDefined();
 
@@ -319,6 +330,7 @@ describe("PlatformDetailView.vue", () => {
 
   it("can switch feature tabs", async () => {
     const wrapper = await mountPlatform("/platforms/bitnames");
+    await openMenu(wrapper);
     const records = wrapper.findAll("button").find((b) => b.text() === "Records");
     expect(records).toBeDefined();
 
@@ -336,6 +348,7 @@ describe("PlatformDetailView.vue", () => {
 
   it("can switch to the BitNames Contacts tab", async () => {
     const wrapper = await mountPlatform("/platforms/bitnames");
+    await openMenu(wrapper);
     const contacts = wrapper.findAll("button").find((b) => b.text() === "Contacts");
     expect(contacts).toBeDefined();
 
@@ -352,6 +365,7 @@ describe("PlatformDetailView.vue", () => {
 
   it("shows an empty BitNames contact state instead of fake contacts", async () => {
     const wrapper = await mountPlatform("/platforms/bitnames");
+    await openMenu(wrapper);
     const contacts = wrapper.findAll("button").find((b) => b.text() === "Contacts");
     expect(contacts).toBeDefined();
 
@@ -365,6 +379,7 @@ describe("PlatformDetailView.vue", () => {
 
   it("can switch directly to the BitMessages tab", async () => {
     const wrapper = await mountPlatform("/platforms/bitnames");
+    await openMenu(wrapper);
     const messages = wrapper.findAll("button").find((b) => b.text() === "Messages");
     expect(messages).toBeDefined();
 
@@ -385,6 +400,7 @@ describe("PlatformDetailView.vue", () => {
 
   it("opens the local Coin News OP_RETURN composer from BitMessages", async () => {
     const wrapper = await mountPlatform("/platforms/bitnames");
+    await openMenu(wrapper);
     const messages = wrapper.findAll("button").find((b) => b.text() === "Messages");
     expect(messages).toBeDefined();
 
@@ -407,6 +423,7 @@ describe("PlatformDetailView.vue", () => {
 
   it("opens the local Coin News OP_RETURN composer from the sidebar button", async () => {
     const wrapper = await mountPlatform("/platforms/bitnames");
+    await openMenu(wrapper);
     const messages = wrapper.findAll("button").find((b) => b.text() === "Messages");
     expect(messages).toBeDefined();
 
@@ -431,6 +448,7 @@ describe("PlatformDetailView.vue", () => {
 
   it("does not render backend warning copy in the BitMessages screenshot UI", async () => {
     const wrapper = await mountPlatform("/platforms/bitnames");
+    await openMenu(wrapper);
     const messages = wrapper.findAll("button").find((b) => b.text() === "Messages");
     expect(messages).toBeDefined();
 
@@ -514,6 +532,7 @@ describe("PlatformDetailView.vue", () => {
     await seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/thunder");
+    await openMenu(wrapper);
     const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
     expect(parentChain).toBeDefined();
     await parentChain!.trigger("click");
@@ -580,6 +599,7 @@ describe("PlatformDetailView.vue", () => {
     });
 
     const wrapper = await mountPlatform("/platforms/thunder");
+    await openMenu(wrapper);
     const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
     await parentChain!.trigger("click");
     await flushPromises();
@@ -620,6 +640,7 @@ describe("PlatformDetailView.vue", () => {
     mockGetCtip.mockRejectedValue(new Error("enforcer unreachable"));
 
     const wrapper = await mountPlatform("/platforms/thunder");
+    await openMenu(wrapper);
     const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
     await parentChain!.trigger("click");
     await flushPromises();
@@ -639,6 +660,7 @@ describe("PlatformDetailView.vue", () => {
     await seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/thunder");
+    await openMenu(wrapper);
     const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
     await parentChain!.trigger("click");
     await flushPromises();
@@ -712,6 +734,7 @@ describe("PlatformDetailView.vue", () => {
     await seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/flush");
+    await openMenu(wrapper);
     const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
     expect(parentChain).toBeDefined();
     await parentChain!.trigger("click");
@@ -741,6 +764,7 @@ describe("PlatformDetailView.vue", () => {
     await seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/flush");
+    await openMenu(wrapper);
     const statusTab = wrapper.findAll("button").find((b) => b.text() === "Status");
     expect(statusTab).toBeDefined();
     await statusTab!.trigger("click");
@@ -788,6 +812,7 @@ describe("PlatformDetailView.vue", () => {
     });
 
     const wrapper = await mountPlatform("/platforms/flush");
+    await openMenu(wrapper);
     const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
     await parentChain!.trigger("click");
     await flushPromises();
@@ -832,6 +857,7 @@ describe("PlatformDetailView.vue", () => {
     mockGetDrivechainSlot.mockRejectedValue(new Error("index unreachable"));
 
     const wrapper = await mountPlatform("/platforms/flush");
+    await openMenu(wrapper);
     const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
     await parentChain!.trigger("click");
     await flushPromises();
@@ -875,6 +901,7 @@ describe("PlatformDetailView.vue", () => {
     await seedTestWallet();
 
     const wrapper = await mountPlatform("/platforms/flush");
+    await openMenu(wrapper);
     const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
     await parentChain!.trigger("click");
     await flushPromises();

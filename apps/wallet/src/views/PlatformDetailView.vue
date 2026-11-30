@@ -2,7 +2,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch, watchEffect } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { getPlatformById } from "../data/platforms";
 import type { PlatformFeatureTab } from "../data/platforms";
 import {
@@ -96,7 +96,17 @@ interface BitNamesMessage {
 }
 
 const route = useRoute();
-const selectedTabId = ref("");
+// Owner order 2026-11-30: money actions (send/receive) live on the MAIN
+// screen; every other section is behind the hamburger menu. "main" is a
+// pseudo-section id — the menu lists it as "Main screen".
+const selectedTabId = ref("main");
+const menuOpen = ref(false);
+const router = useRouter();
+
+/** Navigate to the live ECX swap (SideShift rates via the adapter). */
+function openSwap(): void {
+  router.push({ name: "swap" });
+}
 const selectedBitNamesContact = ref("");
 
 const thunderPaymentRows: ThunderPaymentRow[] = [];
@@ -765,7 +775,11 @@ const platformTabs = computed<PlatformTab[]>(() => {
       bullets: ["Platform balance", "Wallet actions", "Recent activity", "Parent chain status"],
       kind: "overview",
     },
-    ...platform.value.featureTabs.map((tab): PlatformTab => ({
+    // Thunder's Payments section is NOT a tab anymore (owner order
+    // 2026-11-30) — its send/receive forms render on the main screen.
+    ...platform.value.featureTabs
+      .filter((tab) => !(platform.value?.id === "thunder" && tab.id === "payments"))
+      .map((tab): PlatformTab => ({
       ...tab,
       kind:
         platform.value?.id === "thunder" && tab.id === "payments"
@@ -806,7 +820,10 @@ watchEffect(() => {
     return;
   }
 
-  if (!tabs.some((tab) => tab.id === selectedTabId.value)) {
+  if (
+    selectedTabId.value !== "main" &&
+    !tabs.some((tab) => tab.id === selectedTabId.value)
+  ) {
     selectedTabId.value = tabs[0].id;
   }
 });
@@ -1130,26 +1147,46 @@ function openBitNamesMessages(contactName: string) {
       v-if="!locked"
       class="mt-6 rounded-2xl border border-gray-800 bg-gray-900 p-4"
     >
-      <div class="overflow-x-auto">
-        <div class="flex min-w-max gap-2 border-b border-gray-800 pb-3">
-          <button
-            v-for="tab in platformTabs"
-            :key="tab.id"
-            type="button"
-            class="rounded-lg px-4 py-2 text-sm font-semibold transition-colors"
-            :class="selectedTabId === tab.id ? 'bg-ecash-600 text-white' : 'bg-gray-950 text-gray-400 hover:bg-gray-800 hover:text-white'"
-            @click="selectedTabId = tab.id"
-          >
-            {{ tab.label }}
-          </button>
-        </div>
+      <div class="flex items-center justify-between gap-3 border-b border-gray-800 pb-3">
+        <button
+          type="button"
+          class="rounded-lg border border-gray-700 bg-gray-950 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-gray-800"
+          @click="menuOpen = !menuOpen"
+        >
+          ☰
+          {{ selectedTabId === "main" ? "Main screen" : selectedTab?.label ?? "Main screen" }}
+        </button>
+        <span class="text-xs text-gray-500">Sections live behind the menu</span>
       </div>
 
-      <div v-if="selectedTab?.kind === 'overview'" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
+      <div v-if="menuOpen" class="mt-3 grid gap-1 rounded-xl border border-gray-800 bg-gray-950 p-2">
+        <button
+          type="button"
+          class="rounded-lg px-4 py-2 text-left text-sm font-semibold transition-colors"
+          :class="selectedTabId === 'main' ? 'bg-ecash-600 text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white'"
+          @click="selectedTabId = 'main'; menuOpen = false"
+        >
+          Main screen
+        </button>
+        <button
+          v-for="tab in platformTabs"
+          :key="tab.id"
+          type="button"
+          class="rounded-lg px-4 py-2 text-left text-sm font-semibold transition-colors"
+          :class="selectedTabId === tab.id ? 'bg-ecash-600 text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white'"
+          @click="selectedTabId = tab.id; menuOpen = false"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
+
+      <div v-if="selectedTab?.kind === 'overview' || selectedTabId === 'main'" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
         <div>
-          <h3 class="text-xl font-bold text-white">{{ selectedTab.title }}</h3>
+          <h3 class="text-xl font-bold text-white">
+            {{ selectedTabId === "main" ? `${platform.displayName} overview` : selectedTab!.title }}
+          </h3>
           <p class="mt-3 text-sm leading-6 text-gray-400">
-            {{ selectedTab.body }}
+            {{ selectedTabId === "main" ? `${platform.displayName} platform summary, balances, actions, and recent activity.` : selectedTab!.body }}
           </p>
 
           <div
@@ -1161,7 +1198,7 @@ function openBitNamesMessages(contactName: string) {
               <p class="mt-2 font-semibold text-white">Request a Thunder payment</p>
               <button
                 class="mt-4 rounded-lg bg-ecash-600 px-4 py-2 text-sm font-bold text-white hover:bg-ecash-500"
-                @click="selectedTabId = 'payments'"
+                @click="selectedTabId = 'main'"
               >
                 Open Payments
               </button>
@@ -1172,7 +1209,7 @@ function openBitNamesMessages(contactName: string) {
               <p class="mt-2 font-semibold text-white">Review recipient, route, and fee</p>
               <button
                 class="mt-4 rounded-lg border border-gray-700 px-4 py-2 text-sm font-semibold text-gray-200 hover:bg-gray-800"
-                @click="selectedTabId = 'payments'"
+                @click="selectedTabId = 'main'"
               >
                 Review payment
               </button>
@@ -1197,6 +1234,17 @@ function openBitNamesMessages(contactName: string) {
                 @click="selectedTabId = 'liquidity'"
               >
                 Open Planner
+              </button>
+            </div>
+
+            <div class="rounded-xl border border-gray-800 bg-gray-950 p-4">
+              <p class="text-xs uppercase tracking-widest text-gray-500">Swap</p>
+              <p class="mt-2 font-semibold text-white">Live ECX swap rates via SideShift</p>
+              <button
+                class="mt-4 rounded-lg border border-gray-700 px-4 py-2 text-sm font-semibold text-gray-200 hover:bg-gray-800"
+                @click="openSwap()"
+              >
+                Open Swap
               </button>
             </div>
           </div>
@@ -1250,6 +1298,17 @@ function openBitNamesMessages(contactName: string) {
                 Open transfer tools
               </button>
             </div>
+
+            <div class="rounded-xl border border-gray-800 bg-gray-950 p-4">
+              <p class="text-xs uppercase tracking-widest text-gray-500">Swap</p>
+              <p class="mt-2 font-semibold text-white">Live ECX swap rates via SideShift</p>
+              <button
+                class="mt-4 rounded-lg border border-gray-700 px-4 py-2 text-sm font-semibold text-gray-200 hover:bg-gray-800"
+                @click="openSwap()"
+              >
+                Open Swap
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1282,7 +1341,7 @@ function openBitNamesMessages(contactName: string) {
         </div>
       </div>
 
-      <div v-else-if="selectedTab?.kind === 'thunder-payments'" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
+      <div v-if="platform.id === 'thunder' && selectedTabId === 'main'" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
         <div class="space-y-6">
           <div>
             <h3 class="text-xl font-bold text-white">Thunder Payments</h3>
@@ -1441,7 +1500,7 @@ function openBitNamesMessages(contactName: string) {
         </aside>
       </div>
 
-      <div v-else-if="selectedTab?.kind === 'thunder-channels'" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
+      <div v-if="selectedTab?.kind === 'thunder-channels'" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
         <div class="space-y-6">
           <div>
             <h3 class="text-xl font-bold text-white">Thunder Channels</h3>
@@ -1557,7 +1616,7 @@ function openBitNamesMessages(contactName: string) {
         </aside>
       </div>
 
-      <div v-else-if="selectedTab?.kind === 'thunder-liquidity'" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
+      <div v-if="selectedTab?.kind === 'thunder-liquidity'" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
         <div class="space-y-6">
           <div>
             <h3 class="text-xl font-bold text-white">Liquidity Planner</h3>
@@ -1680,7 +1739,7 @@ function openBitNamesMessages(contactName: string) {
         </aside>
       </div>
 
-      <div v-else-if="selectedTab?.kind === 'parent-chain'" class="mt-6 grid gap-6 xl:grid-cols-2">
+      <div v-if="selectedTab?.kind === 'parent-chain'" class="mt-6 grid gap-6 xl:grid-cols-2">
         <div class="rounded-xl border border-gray-800 bg-gray-950 p-5">
           <h3 class="text-xl font-bold text-white">Deposit</h3>
           <p class="mt-2 text-sm text-gray-500">
@@ -1954,7 +2013,7 @@ function openBitNamesMessages(contactName: string) {
         </div>
       </div>
 
-      <div v-else-if="selectedTab?.kind === 'activity'" class="mt-6">
+      <div v-if="selectedTab?.kind === 'activity'" class="mt-6">
         <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
             <h3 class="text-xl font-bold text-white">{{ selectedTab.title }}</h3>
@@ -2002,7 +2061,7 @@ function openBitNamesMessages(contactName: string) {
         </div>
       </div>
 
-      <div v-else-if="selectedTab?.kind === 'contacts'" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
+      <div v-if="selectedTab?.kind === 'contacts'" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
         <div>
           <h3 class="text-xl font-bold text-white">{{ selectedTab.title }}</h3>
           <p class="mt-3 text-sm leading-6 text-gray-400">
@@ -2117,7 +2176,7 @@ function openBitNamesMessages(contactName: string) {
       </div>
 
       <BitMessagesPreview
-        v-else-if="selectedTab?.kind === 'messages'"
+        v-if="selectedTab?.kind === 'messages'"
         v-model:selected-contact-name="selectedBitNamesContact"
         :contacts="bitNamesContacts"
         :messages="bitNamesMessages"
@@ -2188,7 +2247,7 @@ function openBitNamesMessages(contactName: string) {
         </aside>
       </div>
 
-      <div v-else-if="selectedTab" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
+      <div v-if="selectedTab" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
         <div>
           <h3 class="text-xl font-bold text-white">{{ selectedTab.title }}</h3>
           <p class="mt-3 text-sm leading-6 text-gray-400">
