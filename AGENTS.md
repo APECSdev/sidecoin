@@ -627,9 +627,25 @@ create tokens-assets (Flush-only) via OUR OWN infra on orch-1:**
   shared networks.ts). orch-1 (2 vCPU / 1.9G RAM / 32G free disk / Docker,
   ufw 22-only) FITS thunder-rust + Postgres + the index; serve via a
   Cloudflare tunnel (no inbound ports on the hardened box).
-- FLUSH: receive + the L1 deposit leg work TODAY (flush-v1 derivation +
-  adapter proxies). Send + create-tokens are a BUILD, not a blocker on
-  block-fabric: the full node is public (block-fabric/backbone-flush,
+- FLUSH NODE ON CURRENT HARDWARE (owner 2026-11-30/12-01: NO upgrade
+  budget) — YES, it fits: flushd itself is small (prebuilt binary
+  flush-8.4.1-x86_64-linux-gnu.tar.gz, checksum-verified, staged at
+  orch-1 ~/thunder-selfhost/flush-node/ with flush.conf; ~300-400MB RSS
+  at dbcache=200; the sidechain is weeks old). THE FULL ECASH NODE NEVER
+  RUNS ON OUR BOX: flushd follows mainchain REMOTELY by design —
+  -mainchaingrpc=<host:port> -mainchaingrpcauth=<token> (their own
+  documented pattern, doc/ecash-enforcer.md). THE ONE UNLOCK: an
+  authenticated mainchain gRPC endpoint from block-fabric. CONSOLIDATED
+  ASK to block-fabric: (1) the mainchain gRPC endpoint + token for our
+  flushd (potentially ALSO serves our thunder node — same enforcer
+  interface family), (2) the per-address balance endpoint on
+  flush.markets, (3) the signing/account model timeline. The esplora
+  index image is BUILT on orch-1; the thunder-rust image build runs in
+  the background (CARGO_BUILD_JOBS=1 for the 1.9G box). flushd is NOT
+  started until the endpoint lands (it cannot validate without
+  mainchain). Receive + the L1 deposit leg work TODAY (flush-v1
+  derivation + adapter proxies). Send + create-tokens are a BUILD, not a
+  blocker on block-fabric: the full node is public (block-fabric/backbone-flush,
   C++, RPC 8254, P2R 8255, DNS seed seed.mainnet.flush.markets, docs in
   doc/{layers,fastblocks,bitassets}.md, "anyone can create tokens") and
   carries its OWN wallet. Two routes: (a) node-wallet via RPC — fast but
