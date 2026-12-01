@@ -549,6 +549,13 @@ adb -s <serial> shell am start -n app.sidecoin/.MainActivity
 
 ## NEXT SESSION MISSION (live, 2026-11-30 — mid-batch)
 
+**THE PIXEL 5 (`0C151FDD400648`) IS IN USE BY ANOTHER TEAM (owner order
+2026-11-30): DO NOT adb-install, launch, tap, or otherwise touch the
+device without the owner's explicit go.** The device-review loop is
+suspended until the owner says otherwise; all pending verification is
+done chain-side (esplora + the index + flush.markets), never on the
+device.
+
 **A SECOND TEAM now works in this repo.** Their changes are expected NOT to
 overlap ours, but they write to THIS CHECKOUT — uncommitted files can
 materialize mid-session (three of their in-flight web images landed in a
