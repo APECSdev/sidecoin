@@ -731,6 +731,31 @@ create tokens-assets (Flush-only) via OUR OWN infra on orch-1:**
   (zside supported natively: node 26098 / index 23098 mainnet), node =
   thunder-orchard on the Quasar behind our backboned gRPC. Phase 2 =
   Orchard shielded receive/send (ZIP-32; heavy).
+- zSIDE SHIELDED STUDY v2 (2026-12-02, supersedes the 5253ea6 confusion):
+  the node the LIVE eCash zSide network (slot 98) runs is
+  iwakura-rein/thunder-orchard b225827 (v0.18.1) — the SAME repo as the
+  thunder node, parameterized per chain (zside-app is its GUI); the
+  block-fabric/zside repo we staged first is the Chains-CHN slot-6
+  variant (WRONG mainchain — not to be run); block-fabric/backbone-zside
+  is a clean-room drop-in replacement (consensus/P2P/RPC-compatible with
+  v0.18.1, orchard 0.14.0 + halo2_proofs 0.3.2 reference crates behind a
+  C FFI, backbone-core engine like our flushd; only betanet-v1 released).
+  Shielded mechanics (read from source): real Zcash Orchard — bundles in
+  OP_RETURN markers (SHIELDED_TAG push + version byte), ZIP 244-style
+  sighash bound to the chain (genesis + slot + branch id 0x7a530001),
+  note commitment tree depth 32, nullifiers/anchors on the sidechain
+  store, the pool balance enforced; addresses bech32m zo1... (43-byte raw
+  Orchard addresses), viewing keys zview... (96-byte FVK), transparent
+  zs1...; ZIP-32 spending key from any 32-252-byte seed (BIP-39 seed
+  works) via coin_type+account; shielded RPC: getshieldedaddress,
+  listshieldednotes, shieldcoins, unshieldcoins, estimateshieldedfee,
+  sendshielded, bumpshieldedfee, listshieldedtransactions,
+  importshieldedviewingkey, getshieldedinfo (+ meltcoins/castcoins).
+  WALLET PLAN: S1 shared zside module (shielded derivation + address
+  encode/decode); S2 read path (our node scans with the imported FVK ->
+  adapter route -> apps); S3 send path = the orchard builder + halo2
+  prover — in-app WASM vs node-mediated is a custody question for the
+  owner. The v0.18.1 image build (CARGO_BUILD_JOBS=2) runs on orch-1.
 - NODE WORK STATE (2026-12-02): backboned pruned IBD grinding the 2017
   heavy stretch (~12%+, Quasar specs, orchestration systemd unit
   auto-resumes everything across reboots); flushd ARMED (the orchestrator
