@@ -27,6 +27,10 @@ import type { NavigationProp } from "@react-navigation/native";
 import MaterialIcons from "react-native-vector-icons/MaterialIcons";
 
 import { ECASH, GRAY, SC } from "../theme/colors";
+import { SPACE } from "../theme/spacing";
+import { SHAPE } from "../theme/shape";
+import { ELEVATION } from "../theme/elevation";
+import { TYPE } from "../theme/typography";
 import type { RootStackParamList } from "../navigation/types";
 
 /** One FAB destination: a MaterialIcons glyph, a label, and a stack route. */
@@ -146,7 +150,7 @@ export function FabMenu({ bottomOffset }: FabMenuProps): React.JSX.Element {
                 <View style={styles.actionIcon}>
                   <MaterialIcons
                     name={action.icon}
-                    size={20}
+                    size={24}
                     color={SC.text}
                   />
                 </View>
@@ -164,7 +168,7 @@ export function FabMenu({ bottomOffset }: FabMenuProps): React.JSX.Element {
         >
           <MaterialIcons
             name={open ? "close" : "add"}
-            size={28}
+            size={24}
             color="#ffffff"
           />
         </Pressable>
@@ -184,47 +188,53 @@ const styles = StyleSheet.create({
     // the tab shell and stacked screens.
     right: FAB_EDGE_MARGIN,
     alignItems: "flex-end",
-    gap: 12,
+    gap: SPACE[150],
   },
   actions: {
     alignItems: "flex-end",
-    gap: 12,
+    gap: SPACE[150],
   },
   action: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: SPACE[150],
   },
   actionLabel: {
-    fontSize: 14,
-    fontWeight: "600",
+    // M3 FAB-menu item label: title-medium (16/24/500), 24dp leading space.
+    fontSize: TYPE.titleMedium.size,
+    lineHeight: TYPE.titleMedium.lineHeight,
+    fontWeight: TYPE.titleMedium.weight,
     color: SC.text,
     backgroundColor: GRAY[900],
     borderWidth: 1,
     borderColor: GRAY[700],
-    borderRadius: 9999,
-    paddingHorizontal: 14,
+    borderRadius: SHAPE.full,
+    paddingHorizontal: SPACE[300],
     paddingVertical: 8,
     overflow: "hidden",
   },
   actionIcon: {
+    // 48dp = the M3 minimum interactive target (states.txt); the label pill
+    // rides next to it, and the glyph is the M3 24dp icon size.
     alignItems: "center",
     justifyContent: "center",
-    width: 48,
-    height: 48,
-    borderRadius: 9999,
+    width: SPACE[600],
+    height: SPACE[600],
+    borderRadius: SHAPE.full,
     borderWidth: 1,
     borderColor: GRAY[700],
     backgroundColor: SC.surface,
   },
   fab: {
+    // M3 baseline FAB: 56dp container, 16dp (large) corners — NOT a circle —
+    // 24dp icon, elevation level 3 (6dp) per androidx FabBaselineTokens.
     alignItems: "center",
     justifyContent: "center",
-    width: 60,
-    height: 60,
-    borderRadius: 9999,
+    width: SPACE[700],
+    height: SPACE[700],
+    borderRadius: SHAPE.large,
     backgroundColor: ECASH[600],
-    elevation: 6,
+    elevation: ELEVATION.level3,
     shadowColor: "#000000",
     shadowOpacity: 0.5,
     shadowRadius: 8,

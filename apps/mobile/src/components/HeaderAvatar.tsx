@@ -28,9 +28,12 @@ export function HeaderAvatar(): React.JSX.Element {
       accessibilityLabel="Profile"
       testID="header-avatar"
       onPress={() => navigation.navigate("profile")}
+      // 40dp visual (M3 icon-button state layer) + 4dp hitSlop = the 48dp
+      // minimum interactive target (m3.material.io states).
+      hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
       style={styles.button}
     >
-      <MaterialIcons name="person" size={20} color={ECASH[400]} />
+      <MaterialIcons name="person" size={24} color={ECASH[400]} />
     </Pressable>
   );
 }
@@ -39,8 +42,8 @@ const styles = StyleSheet.create({
   button: {
     alignItems: "center",
     justifyContent: "center",
-    width: 34,
-    height: 34,
+    width: 40,
+    height: 40,
     borderRadius: 9999,
     borderWidth: 1,
     borderColor: GRAY[700],

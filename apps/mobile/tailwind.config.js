@@ -83,6 +83,41 @@ module.exports = {
         "sc-success": "#3FB950",
         "sc-warning": "#D29922",
         "sc-danger": "#F85149",
+
+        // ──────────────────────────────────────────────
+        // M3 color roles — mirrored from ROLES in src/theme/
+        // colors.ts (kebab-case). Parity enforced by
+        // src/__tests__/tailwindParity.test.ts.
+        // ──────────────────────────────────────────────
+        "primary": "#ea580c",
+        "on-primary": "#ffffff",
+        "primary-container": "#7c2d12",
+        "on-primary-container": "#fb923c",
+        "secondary": "#4A90D9",
+        "on-secondary": "#ffffff",
+        "secondary-container": "#1f2937",
+        "on-secondary-container": "#e5e7eb",
+        "tertiary": "#f97316",
+        "on-tertiary": "#030712",
+        "tertiary-container": "#431407",
+        "on-tertiary-container": "#fb923c",
+        "error": "#F85149",
+        "on-error": "#ffffff",
+        "error-container": "#7f1d1d",
+        "on-error-container": "#fca5a5",
+        "surface": "#0D1117",
+        "on-surface": "#E6EDF3",
+        "on-surface-variant": "#9ca3af",
+        "surface-container-lowest": "#030712",
+        "surface-container-low": "#111827",
+        "surface-container": "#161B22",
+        "surface-container-high": "#1f2937",
+        "surface-container-highest": "#374151",
+        "outline": "#374151",
+        "outline-variant": "#1f2937",
+        "inverse-surface": "#f3f4f6",
+        "on-inverse-surface": "#111827",
+        "inverse-primary": "#f97316",
       },
 
       fontFamily: {

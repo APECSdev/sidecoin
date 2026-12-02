@@ -184,7 +184,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   pillText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
   },
   sheetTitle: {
     color: GRAY[500],
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "800",
     letterSpacing: 2,
     textTransform: "uppercase",
@@ -217,12 +217,12 @@ const styles = StyleSheet.create({
   },
   sheetStatus: {
     color: GRAY[400],
-    fontSize: 13,
+    fontSize: 14,
     marginTop: 4,
   },
   sheetHeading: {
     color: ECASH[400],
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "800",
     letterSpacing: 1.5,
     textTransform: "uppercase",
@@ -230,8 +230,8 @@ const styles = StyleSheet.create({
   },
   sheetBody: {
     color: GRAY[300],
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 14,
+    lineHeight: 20,
     marginTop: 6,
   },
   grantRow: {
@@ -242,11 +242,11 @@ const styles = StyleSheet.create({
   },
   grantText: {
     color: GRAY[300],
-    fontSize: 13,
+    fontSize: 14,
   },
   grantClaimed: {
     color: GRAY[600],
-    fontSize: 11,
+    fontSize: 14,
     fontStyle: "italic",
   },
   sheetFooterUrl: {
@@ -255,8 +255,8 @@ const styles = StyleSheet.create({
   },
   sheetFooter: {
     color: GRAY[500],
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 14,
+    lineHeight: 20,
     marginTop: 18,
   },
 });

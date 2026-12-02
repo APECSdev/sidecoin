@@ -66,3 +66,59 @@ export const SC = {
   warning: "#D29922",
   danger: "#F85149",
 } as const;
+
+// ──────────────────────────────────────────────────────
+// M3 COLOR ROLES — alias layer, NO NEW HEX (owner order
+// 2026-12-02: every value below is an existing constant or
+// an existing in-app literal; the pairings mirror pairs the
+// app already renders — ui.tsx BUTTON_VARIANT / CARD_TONE /
+// BADGE_TONE / ALERT_TONE, navigation/theme.ts).
+//
+// Role semantics per m3.material.io/styles/color/roles:
+//   • primary/on-primary/primary-container/on-primary-container …
+//   • five surface-container levels (lowest → highest)
+//   • on-surface / on-surface-variant for text+icons
+//   • outline (field borders) / outline-variant (card borders,
+//     dividers) • inverse-* (snackbar family) • error family.
+// Mirrored into tailwind.config.js kebab-case classes
+// (bg-surface, text-on-surface, border-outline-variant, …);
+// parity pinned by src/__tests__/tailwindParity.test.ts.
+// ──────────────────────────────────────────────────────
+export const ROLES = {
+  // Accent pairs — the primary button's current fill + label.
+  primary: ECASH[600],
+  onPrimary: "#ffffff",
+  primaryContainer: ECASH[900],
+  onPrimaryContainer: ECASH[400],
+  // Secondary pair: values exist in the palette; no in-app pairing yet.
+  secondary: SC.secondary,
+  onSecondary: "#ffffff",
+  secondaryContainer: GRAY[800],
+  onSecondaryContainer: GRAY[200],
+  // Tertiary pair: the badge/alert "active" family (ECASH 900/400, 950/400).
+  tertiary: ECASH[500],
+  onTertiary: GRAY[950],
+  tertiaryContainer: ECASH[950],
+  onTertiaryContainer: ECASH[400],
+  // Error pair: the badge "danger" family (#7f1d1d bg / #fca5a5 fg).
+  error: SC.danger,
+  onError: "#ffffff",
+  errorContainer: "#7f1d1d",
+  onErrorContainer: "#fca5a5",
+  // Surfaces: the gray ramp the cards/insets already use, plus SC.surface.
+  surface: SC.bg,
+  onSurface: SC.text,
+  onSurfaceVariant: GRAY[400],
+  surfaceContainerLowest: GRAY[950],
+  surfaceContainerLow: GRAY[900],
+  surfaceContainer: SC.surface,
+  surfaceContainerHigh: GRAY[800],
+  surfaceContainerHighest: GRAY[700],
+  // Outlines: current field border (700) and card border (800).
+  outline: GRAY[700],
+  outlineVariant: GRAY[800],
+  // Inverse family (snackbar): existing gray ramp ends.
+  inverseSurface: GRAY[100],
+  onInverseSurface: GRAY[900],
+  inversePrimary: ECASH[500],
+} as const;

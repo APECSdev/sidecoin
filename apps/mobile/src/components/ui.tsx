@@ -10,6 +10,15 @@
 //   • rounded-xl / rounded-2xl / rounded-full
 //   • text-xs uppercase tracking-widest  (eyebrow labels)
 //
+// Since 2026-12-02 the primitives are re-based on Material 3 design tokens
+// (theme/spacing.ts SPACE ladder, theme/shape.ts SHAPE scale,
+// theme/typography.ts TYPE roles, theme/state.ts opacities — every value
+// pinned by tailwindParity.test.ts): cards corner 12 (M3 medium), buttons
+// 40dp tall with fully rounded corners, filled text fields 56dp, badges as
+// M3 chips (corner 8, label 14), every font ≥14px (owner floor), disabled
+// 38%, press ≈10% state layer. Screen gutters stay 16dp — the M3
+// compact-window margin (m3.material.io/foundations/layout/breakpoints).
+//
 // Every screen in apps/mobile/src/screens is built from these, so a styling
 // change made here propagates the way a Tailwind class change did in the
 // Vue app. No behaviour lives here — presentation only.
@@ -37,7 +46,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ECASH, GRAY, SC } from "../theme/colors";
+import { ECASH, GRAY, ROLES, SC } from "../theme/colors";
+import { SPACE } from "../theme/spacing";
+import { SHAPE } from "../theme/shape";
+import { TYPE, TYPE_EMPHASIZED } from "../theme/typography";
+import { ACTIVE_OPACITY, DISABLED_OPACITY } from "../theme/state";
 
 // ──────────────────────────────────────────────────────
 // Screen shell — the per-view <div> root.
@@ -67,7 +80,7 @@ export function Screen({
   if (!scroll) {
     return (
       <View
-        style={[styles.screen, contentStyle, { paddingTop: insets.top + 16 }]}
+        style={[styles.screen, contentStyle, { paddingTop: insets.top + SPACE[200] }]}
       >
         {children}
       </View>
@@ -82,7 +95,7 @@ export function Screen({
         // Top inset keeps screen titles out of the status bar (junkerder-
         // provinz review, fdroiddata!50457 note 4064134145); bottom inset
         // keeps content clear of gesture navigation.
-        { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
+        { paddingTop: insets.top + SPACE[200], paddingBottom: insets.bottom + SPACE[300] },
       ]}
       keyboardShouldPersistTaps="handled"
     >
@@ -105,8 +118,8 @@ export interface CardProps {
 }
 
 const CARD_TONE: Record<CardTone, ViewStyle> = {
-  surface: { backgroundColor: GRAY[900], borderColor: GRAY[800] },
-  inset: { backgroundColor: GRAY[950], borderColor: GRAY[800] },
+  surface: { backgroundColor: GRAY[900], borderColor: ROLES.outlineVariant },
+  inset: { backgroundColor: GRAY[950], borderColor: ROLES.outlineVariant },
   pro: { backgroundColor: "#1a1206", borderColor: "#f59e0b66" },
   accent: { backgroundColor: "#431407", borderColor: ECASH[800] },
 };
@@ -131,9 +144,11 @@ export function Eyebrow({ children, style }: TextRoleProps): React.JSX.Element {
   // The className below is the exact same spec in Tailwind utilities; the
   // `style` prop still applies last, so existing call-site overrides keep
   // winning (className maps to the first entry of the style array).
+  // 2026-12-02: 11px → 14px — the 14px owner floor (M3 label-small is 11,
+  // but the floor wins; see theme/typography.ts).
   return (
     <Text
-      className="text-[11px] font-bold uppercase tracking-[1.2px] text-ecash-500"
+      className="text-[14px] font-bold uppercase tracking-[1.2px] text-ecash-500"
       style={style}
     >
       {children}
@@ -249,7 +264,8 @@ export function Button({
     <TouchableOpacity
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled }}
-      activeOpacity={0.8}
+      // Press ≈ M3 10% pressed state layer (theme/state.ts).
+      activeOpacity={ACTIVE_OPACITY}
       disabled={isDisabled}
       onPress={onPress}
       style={[
@@ -267,7 +283,7 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={colors.fg} size="small" />
       ) : (
-        <Text style={[styles.buttonText, size === "sm" ? styles.buttonTextSm : null, { color: colors.fg }]}>
+        <Text style={[styles.buttonText, { color: colors.fg }]}>
           {label}
         </Text>
       )}
@@ -325,7 +341,7 @@ export function Field({
         autoCorrect={false}
         style={[
           styles.input,
-          multiline ? styles.inputMultiline : null,
+          multiline ? styles.inputMultiline : styles.inputSingleLine,
           !editable ? styles.inputDisabled : null,
         ]}
       />
@@ -596,8 +612,8 @@ const styles = StyleSheet.create({
     backgroundColor: SC.bg,
   },
   screenContent: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingHorizontal: SPACE[200],
+    paddingTop: SPACE[200],
   },
   screenContentCentered: {
     alignSelf: "center",
@@ -605,100 +621,108 @@ const styles = StyleSheet.create({
   },
   card: {
     borderWidth: 1,
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: SHAPE.medium,
+    padding: SPACE[200],
   },
   title: {
-    fontSize: 28,
-    fontWeight: "800",
+    fontSize: TYPE_EMPHASIZED.headlineMedium.size,
+    lineHeight: TYPE_EMPHASIZED.headlineMedium.lineHeight,
+    fontWeight: TYPE_EMPHASIZED.headlineMedium.weight,
     color: SC.text,
-    marginTop: 4,
+    marginTop: SPACE[25],
   },
   subtitle: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: GRAY[400],
-    marginTop: 8,
+    fontSize: TYPE.bodyMedium.size,
+    lineHeight: TYPE.bodyMedium.lineHeight,
+    color: ROLES.onSurfaceVariant,
+    marginTop: SPACE[100],
   },
   body: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: TYPE.bodyMedium.size,
+    lineHeight: TYPE.bodyMedium.lineHeight,
     color: GRAY[300],
   },
   muted: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: TYPE.bodyMedium.size,
+    lineHeight: TYPE.bodyMedium.lineHeight,
     color: GRAY[500],
   },
   mono: {
     fontFamily: "monospace",
-    fontSize: 13,
+    fontSize: TYPE.bodyMedium.size,
     color: GRAY[300],
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: "600",
+    fontSize: TYPE.titleMedium.size,
+    lineHeight: TYPE.titleMedium.lineHeight,
+    fontWeight: TYPE.titleMedium.weight,
+    letterSpacing: TYPE.titleMedium.letterSpacing,
     color: SC.text,
-    marginBottom: 8,
+    marginBottom: SPACE[100],
   },
   badge: {
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+    borderRadius: SHAPE.small,
+    paddingHorizontal: SPACE[200],
+    paddingVertical: SPACE[75],
   },
   badgeText: {
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: TYPE_EMPHASIZED.labelLarge.size,
+    lineHeight: TYPE_EMPHASIZED.labelLarge.lineHeight,
+    fontWeight: TYPE_EMPHASIZED.labelLarge.weight,
     textTransform: "uppercase",
     letterSpacing: 0.6,
   },
   button: {
-    borderRadius: 12,
+    borderRadius: SHAPE.full,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
+  // M3 filled button: 40dp container; sm maps to the 32dp extra-small size.
   buttonMd: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+    height: SPACE[500],
+    paddingHorizontal: SPACE[200],
   },
   buttonSm: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    height: SPACE[400],
+    paddingHorizontal: SPACE[200],
   },
   buttonFull: {
     width: "100%",
   },
   buttonDisabled: {
-    opacity: 0.4,
+    opacity: DISABLED_OPACITY,
   },
   buttonText: {
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  buttonTextSm: {
-    fontSize: 12,
+    fontSize: TYPE_EMPHASIZED.labelLarge.size,
+    lineHeight: TYPE_EMPHASIZED.labelLarge.lineHeight,
+    fontWeight: TYPE_EMPHASIZED.labelLarge.weight,
   },
   field: {
-    marginBottom: 12,
+    marginBottom: SPACE[150],
   },
   fieldLabel: {
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: TYPE_EMPHASIZED.labelLarge.size,
+    lineHeight: TYPE_EMPHASIZED.labelLarge.lineHeight,
+    fontWeight: TYPE_EMPHASIZED.labelLarge.weight,
     textTransform: "uppercase",
     letterSpacing: 0.8,
     color: GRAY[500],
-    marginBottom: 6,
+    marginBottom: SPACE[75],
   },
   input: {
     borderWidth: 1,
-    borderColor: GRAY[700],
-    borderRadius: 10,
+    borderColor: ROLES.outline,
+    borderRadius: SHAPE.extraSmall,
     backgroundColor: GRAY[900],
     color: SC.text,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
+    paddingHorizontal: SPACE[200],
+    paddingVertical: SPACE[100],
+    fontSize: TYPE.bodyLarge.size,
+  },
+  // M3 filled text field container: 56dp (multiline keeps its own height).
+  inputSingleLine: {
+    height: SPACE[700],
   },
   inputMultiline: {
     minHeight: 80,
@@ -709,34 +733,35 @@ const styles = StyleSheet.create({
     backgroundColor: GRAY[950],
   },
   fieldHint: {
-    fontSize: 12,
+    fontSize: TYPE.bodySmall.size,
     color: GRAY[500],
-    marginTop: 4,
+    marginTop: SPACE[25],
   },
   fieldFooter: {
-    fontSize: 11,
+    fontSize: TYPE.bodySmall.size,
     color: GRAY[600],
-    marginTop: 4,
+    marginTop: SPACE[25],
   },
   alert: {
     borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
+    borderRadius: SHAPE.medium,
+    padding: SPACE[200],
   },
   alertTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    marginBottom: 4,
+    fontSize: TYPE_EMPHASIZED.labelLarge.size,
+    lineHeight: TYPE_EMPHASIZED.labelLarge.lineHeight,
+    fontWeight: TYPE_EMPHASIZED.labelLarge.weight,
+    marginBottom: SPACE[25],
   },
   alertBody: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: TYPE.bodyMedium.size,
+    lineHeight: TYPE.bodyMedium.lineHeight,
   },
   loading: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 12,
+    gap: SPACE[125],
+    paddingVertical: SPACE[150],
   },
   // Skeleton placeholder block. Colour is a mid-gray so it reads as a void on
   // the near-black surface without looking like real text; the pulsing opacity
@@ -745,47 +770,47 @@ const styles = StyleSheet.create({
     backgroundColor: GRAY[700],
   },
   skeletonStat: {
-    gap: 10,
+    gap: SPACE[125],
   },
   skeletonCard: {
-    gap: 12,
+    gap: SPACE[150],
   },
   detailRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    gap: 12,
-    marginBottom: 6,
+    gap: SPACE[150],
+    marginBottom: SPACE[75],
   },
   detailLabel: {
-    fontSize: 13,
-    color: GRAY[400],
+    fontSize: TYPE.bodyMedium.size,
+    color: ROLES.onSurfaceVariant,
   },
   detailValue: {
     flexShrink: 1,
     alignItems: "flex-end",
   },
   detailValueText: {
-    fontSize: 13,
+    fontSize: TYPE.bodyMedium.size,
     color: GRAY[200],
     textAlign: "right",
   },
   statTile: {
     borderWidth: 1,
-    borderColor: GRAY[800],
-    borderRadius: 10,
+    borderColor: ROLES.outlineVariant,
+    borderRadius: SHAPE.medium,
     backgroundColor: GRAY[900],
-    padding: 12,
+    padding: SPACE[150],
     flex: 1,
   },
   statLabel: {
-    fontSize: 11,
+    fontSize: TYPE.bodySmall.size,
     color: GRAY[500],
   },
   statValue: {
-    fontSize: 14,
+    fontSize: TYPE.bodyMedium.size,
     fontWeight: "600",
     color: SC.text,
-    marginTop: 4,
+    marginTop: SPACE[25],
   },
 });
