@@ -527,6 +527,9 @@ importers:
       buffer:
         specifier: 6.0.3
         version: 6.0.3
+      nostr-tools:
+        specifier: 2.23.5
+        version: 2.23.5(typescript@5.6.3)
       pinia:
         specifier: 3.0.3
         version: 3.0.3(typescript@5.6.3)(vue@3.5.22(typescript@5.6.3))
@@ -21421,6 +21424,18 @@ snapshots:
   normalize-path@3.0.0: {}
 
   normalize-range@0.1.2: {}
+
+  nostr-tools@2.23.5(typescript@5.6.3):
+    dependencies:
+      '@noble/ciphers': 2.1.1
+      '@noble/curves': 2.0.1
+      '@noble/hashes': 2.0.1
+      '@scure/base': 2.0.0
+      '@scure/bip32': 2.0.1
+      '@scure/bip39': 2.0.1
+      nostr-wasm: 0.1.0
+    optionalDependencies:
+      typescript: 5.6.3
 
   nostr-tools@2.23.5(typescript@5.8.3):
     dependencies:

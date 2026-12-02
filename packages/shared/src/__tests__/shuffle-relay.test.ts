@@ -9,20 +9,32 @@
 
 import { describe, expect, it } from "vitest";
 
+import { schnorr } from "@noble/curves/secp256k1.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
+
 import {
   SHUFFLE_GIFT_WRAP_KIND,
   SHUFFLE_PACKET_KIND,
   SHUFFLE_PROTOCOL_TAG,
   SHUFFLE_REGISTRATION_KIND,
   type NostrEvent,
+  type ShufflePacket,
   completeRegistration,
   decodeOutpoint,
+  decodePacketContent,
+  decodePacketEvent,
+  decodePacketRumor,
   decodeRegistrationContent,
   decodeRegistrationEvent,
   encodeOutpoint,
+  encodePacketContent,
   encodeRegistrationContent,
+  generateShuffleKeypair,
   nostrEventId,
+  packetTags,
   registrationTags,
+  signPacket,
+  shufflePublicKeyHex,
   verifyNostrEvent,
 } from "../shuffle";
 
@@ -344,5 +356,204 @@ describe("decodeRegistrationEvent", () => {
     // Structurally valid but the signature is not over this content.
     const tampered = vectorEvent({ content: VECTOR_CONTENT + " " });
     expect(decodeRegistrationEvent(tampered)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Packet wire events (kind 20011 broadcast + NIP-59 rumor).
+// Packets are self-signed with the core (signPacket); the Nostr event
+// signature is self-signed with noble schnorr — the wallet-side tests
+// cross-check the same path against nostr-tools' finalizeEvent.
+// ---------------------------------------------------------------------------
+
+const ROUND_ID = "5c1e" + "9a".repeat(30); // any 64-hex
+
+function signedPacket(): ShufflePacket {
+  const keypair = generateShuffleKeypair();
+  const unsigned = {
+    round: ROUND_ID,
+    from: shufflePublicKeyHex(keypair.secretKey),
+    to: null,
+    phase: "announcement" as const,
+    packet: {
+      onionPubKeyHex: shufflePublicKeyHex(generateShuffleKeypair().secretKey),
+      changeAddress: "bc1q" + "w".repeat(38),
+    },
+  };
+  return { ...unsigned, sig: signPacket(unsigned, keypair.secretKey) };
+}
+
+describe("packet codec", () => {
+  it("packetTags carries round + phase (§4.3)", () => {
+    expect(packetTags(ROUND_ID, "shuffling")).toEqual([
+      ["shuffle", ROUND_ID],
+      ["phase", "shuffling"],
+    ]);
+  });
+
+  it("encode/decode round-trips a real signed packet", () => {
+    const packet = signedPacket();
+    expect(decodePacketContent(encodePacketContent(packet))).toEqual(packet);
+    // Wire key order is irrelevant to the signature check: rebuild the
+    // same object with reversed top-level key order.
+    const parsed = JSON.parse(encodePacketContent(packet));
+    const reordered: Record<string, unknown> = {};
+    for (const key of Object.keys(parsed).sort().reverse()) {
+      reordered[key] = parsed[key];
+    }
+    const shuffled = JSON.stringify(reordered);
+    expect(shuffled).not.toBe(encodePacketContent(packet));
+    expect(decodePacketContent(shuffled)).toEqual(packet);
+  });
+
+  it("decodePacketContent rejects malformed + forged packets", () => {
+    const packet = signedPacket();
+    expect(decodePacketContent("not json")).toBeNull();
+    expect(decodePacketContent("[]")).toBeNull();
+    // Tampered signature (verify fails).
+    const forged = { ...packet, sig: "f".repeat(128) };
+    expect(decodePacketContent(JSON.stringify(forged))).toBeNull();
+    // Structural rejections.
+    expect(
+      decodePacketContent(JSON.stringify({ ...packet, round: "xyz" })),
+    ).toBeNull();
+    expect(
+      decodePacketContent(
+        JSON.stringify({ ...packet, from: "02" + "f".repeat(63) }),
+      ),
+    ).toBeNull();
+    expect(
+      decodePacketContent(JSON.stringify({ ...packet, phase: "nonsense" })),
+    ).toBeNull();
+    expect(
+      decodePacketContent(JSON.stringify({ ...packet, packet: [] })),
+    ).toBeNull();
+    expect(
+      decodePacketContent(
+        JSON.stringify({ ...packet, sig: "ff".repeat(63) }),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("decodePacketEvent + decodePacketRumor", () => {
+  // A packet event signed by the packet's own sender (round key).
+  function packetEvent(
+    packet: ShufflePacket,
+    secretKey: Uint8Array,
+    overrides: Partial<NostrEvent> = {},
+  ): NostrEvent {
+    const template = {
+      kind: SHUFFLE_PACKET_KIND,
+      created_at: 1762000000,
+      tags: packetTags(packet.round, packet.phase),
+      content: encodePacketContent(packet),
+      pubkey: shufflePublicKeyHex(secretKey).slice(2),
+    };
+    const id = nostrEventId(template);
+    return {
+      ...template,
+      id,
+      sig: bytesToHex(schnorr.sign(hexToBytes(id), secretKey)),
+      ...overrides,
+    };
+  }
+
+  it("decodes a signed broadcast event (id + schnorr + packet sig + bindings)", () => {
+    const sender = generateShuffleKeypair();
+    const unsigned = {
+      round: ROUND_ID,
+      from: shufflePublicKeyHex(sender.secretKey),
+      to: null,
+      phase: "equivocation" as const,
+      packet: { outputsHashHex: "a".repeat(64) },
+    };
+    const packet = { ...unsigned, sig: signPacket(unsigned, sender.secretKey) };
+    const event = packetEvent(packet, sender.secretKey);
+    const wire = decodePacketEvent(event);
+    expect(wire).not.toBeNull();
+    expect(wire!.packet).toEqual(packet);
+    expect(wire!.roundIdHex).toBe(ROUND_ID);
+  });
+
+  it("rejects a broadcast event signed by a different key", () => {
+    const sender = generateShuffleKeypair();
+    const unsigned = {
+      round: ROUND_ID,
+      from: shufflePublicKeyHex(sender.secretKey),
+      to: null,
+      phase: "announcement" as const,
+      packet: {
+        onionPubKeyHex: shufflePublicKeyHex(generateShuffleKeypair().secretKey),
+        changeAddress: "bc1q" + "w".repeat(38),
+      },
+    };
+    const packet = { ...unsigned, sig: signPacket(unsigned, sender.secretKey) };
+    const other = generateShuffleKeypair();
+    const event = packetEvent(packet, other.secretKey); // event pubkey != packet.from
+    expect(decodePacketEvent(event)).toBeNull();
+  });
+
+  it("rejects tag/content mismatches and bad phases", () => {
+    const sender = generateShuffleKeypair();
+    const unsigned = {
+      round: ROUND_ID,
+      from: shufflePublicKeyHex(sender.secretKey),
+      to: null,
+      phase: "signing" as const,
+      packet: { signatureHex: "a".repeat(20), pubkeyHex: shufflePublicKeyHex(sender.secretKey) },
+    };
+    const packet = { ...unsigned, sig: signPacket(unsigned, sender.secretKey) };
+    // Round tag disagrees with packet.round.
+    const wrongRound = packetEvent(packet, sender.secretKey, {
+      tags: packetTags("b".repeat(64), packet.phase),
+    });
+    expect(decodePacketEvent(wrongRound)).toBeNull();
+    // Phase tag disagrees with packet.phase.
+    const wrongPhase = packetEvent(packet, sender.secretKey, {
+      tags: packetTags(packet.round, "blame"),
+    });
+    expect(decodePacketEvent(wrongPhase)).toBeNull();
+    // Tampered content (nostr sig no longer matches).
+    const tampered = packetEvent(packet, sender.secretKey, {
+      content: encodePacketContent(packet) + " ",
+    });
+    expect(decodePacketEvent(tampered)).toBeNull();
+  });
+
+  it("decodes a rumor and rejects sender/pubkey mismatches", () => {
+    const sender = generateShuffleKeypair();
+    const unsigned = {
+      round: ROUND_ID,
+      from: shufflePublicKeyHex(sender.secretKey),
+      to: shufflePublicKeyHex(generateShuffleKeypair().secretKey),
+      phase: "shuffling" as const,
+      packet: { elements: ["aa".repeat(16), "bb".repeat(16)] },
+    };
+    const packet = { ...unsigned, sig: signPacket(unsigned, sender.secretKey) };
+    const rumor = {
+      created_at: 1762000000,
+      kind: SHUFFLE_PACKET_KIND,
+      tags: packetTags(packet.round, packet.phase),
+      content: encodePacketContent(packet),
+      pubkey: shufflePublicKeyHex(sender.secretKey).slice(2),
+    };
+    const wire = decodePacketRumor(rumor);
+    expect(wire).not.toBeNull();
+    expect(wire!.packet).toEqual(packet);
+    // A rumor claiming a different sender than the packet's from.
+    expect(
+      decodePacketRumor({
+        ...rumor,
+        pubkey: shufflePublicKeyHex(generateShuffleKeypair().secretKey).slice(2),
+      }),
+    ).toBeNull();
+    // Round tag mismatch.
+    expect(
+      decodePacketRumor({
+        ...rumor,
+        tags: packetTags("c".repeat(64), packet.phase),
+      }),
+    ).toBeNull();
   });
 });

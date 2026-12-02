@@ -52,7 +52,13 @@ import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 
 import { SHUFFLE_PROTOCOL_TAG, SHUFFLE_TIERS_SATS } from "./constants";
-import type { ShuffleOutpoint, ShuffleRegistration } from "./types";
+import { verifyPacketSignature } from "./keys";
+import type {
+  ShuffleOutpoint,
+  ShufflePacket,
+  ShufflePhase,
+  ShuffleRegistration,
+} from "./types";
 
 /** Registration class (Nostr's ephemeral range — relays need not store). */
 export const SHUFFLE_REGISTRATION_KIND = 20010;
@@ -62,6 +68,19 @@ export const SHUFFLE_PACKET_KIND = 20011;
 
 /** NIP-59 gift-wrap class (the onion-unicast hops). */
 export const SHUFFLE_GIFT_WRAP_KIND = 1059;
+
+/**
+ * The default PUBLIC relay set (owner order 2026-11-30: public relays
+ * only — NO Sidecoin-operated relay). These three passed the full live
+ * probe (ephemeral kind-20010 round-trip + NIP-59 gift-wrap storage) on
+ * 2026-11-30. Users may add relays; re-probe with
+ * apps/web/scripts/probe-relays.mjs BEFORE changing this list.
+ */
+export const SHUFFLE_DEFAULT_RELAY_URLS: readonly string[] = [
+  "wss://nos.lol",
+  "wss://relay.snort.social",
+  "wss://nostr.mom",
+] as const;
 
 /**
  * The minimal NIP-01 event shape the shuffle transport consumes. Signing
@@ -320,4 +339,195 @@ export function completeRegistration(
     },
     event: decoded.event,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Packet events (kind 20011) — broadcast and NIP-59 rumor shapes.
+// ---------------------------------------------------------------------------
+
+/** The six phase names, for runtime validation (ShufflePhase is the type). */
+const SHUFFLE_PHASES: readonly ShufflePhase[] = [
+  "announcement",
+  "shuffling",
+  "broadcast-outputs",
+  "equivocation",
+  "signing",
+  "blame",
+];
+
+/**
+ * Tags for a packet wire event — the broadcast (kind 20011) and the rumor
+ * inside a NIP-59 gift wrap carry the same shape: round + phase (§4.3 —
+ * the phase tag lets observers follow round progress without decrypting
+ * unicast content).
+ */
+export function packetTags(
+  roundIdHex: string,
+  phase: ShufflePhase,
+): string[][] {
+  return [
+    ["shuffle", roundIdHex],
+    ["phase", phase],
+  ];
+}
+
+/**
+ * Packet content: plain JSON of the ShufflePacket. Key order on the wire is
+ * irrelevant — the packet's own signature is over the canonical (sorted)
+ * form, recomputed at decode by verifyPacketSignature.
+ */
+export function encodePacketContent(packet: ShufflePacket): string {
+  return JSON.stringify(packet);
+}
+
+const ROUND_ID_PATTERN = /^[0-9a-f]{64}$/;
+const COMPACT_SIG_PATTERN = /^[0-9a-f]{128}$/; // 64-byte compact (r||s)
+
+/**
+ * Parse + validate a packet from its wire JSON: structural checks on every
+ * field, then full cryptographic verification of the packet signature
+ * against `from`. Null on any failure — the caller drops it.
+ */
+export function decodePacketContent(content: string): ShufflePacket | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return null;
+  }
+  const j = parsed as Record<string, unknown>;
+  if (
+    typeof j.round !== "string" ||
+    !ROUND_ID_PATTERN.test(j.round) ||
+    typeof j.from !== "string" ||
+    !isValidCompressedPubkey(j.from)
+  ) {
+    return null;
+  }
+  if (j.to !== null && !isValidCompressedPubkey(j.to as unknown as string)) {
+    return null;
+  }
+  if (
+    typeof j.phase !== "string" ||
+    !SHUFFLE_PHASES.includes(j.phase as ShufflePhase)
+  ) {
+    return null;
+  }
+  if (
+    typeof j.packet !== "object" ||
+    j.packet === null ||
+    Array.isArray(j.packet)
+  ) {
+    return null;
+  }
+  if (typeof j.sig !== "string" || !COMPACT_SIG_PATTERN.test(j.sig)) {
+    return null;
+  }
+  const packet: ShufflePacket = {
+    round: j.round,
+    from: j.from,
+    to: j.to as string | null,
+    phase: j.phase as ShufflePhase,
+    packet: j.packet as ShufflePacket["packet"],
+    sig: j.sig,
+  };
+  return verifyPacketSignature(packet) ? packet : null;
+}
+
+/** A decoded packet wire event: the packet plus the round the tags claim. */
+export interface ShuffleWirePacket {
+  readonly packet: ShufflePacket;
+  readonly roundIdHex: string;
+}
+
+/**
+ * An unsigned NIP-59 rumor (what a gift wrap decrypts to). nostr-tools'
+ * Rumor carries a computed id and the sender's pubkey; both are optional
+ * here — the rumor carries no authenticating signature of its own (the
+ * seal + the packet signature do that).
+ */
+export interface NostrRumorEvent {
+  readonly id?: string;
+  readonly pubkey?: string;
+  readonly created_at: number;
+  readonly kind: number;
+  readonly tags: readonly (readonly string[])[];
+  readonly content: string;
+}
+
+/**
+ * Decode a broadcast packet event (kind 20011): NIP-01 id/signature, the
+ * round tag, content parse + packet-signature verification, and TWO
+ * identity bindings — the round tag must equal the packet's own round,
+ * and the event pubkey must be the x-only form of the sender the packet
+ * claims (the spec's "signed by the round key"). Null on any failure.
+ */
+export function decodePacketEvent(
+  event: NostrEvent,
+): ShuffleWirePacket | null {
+  if (event.kind !== SHUFFLE_PACKET_KIND) return null;
+  if (!verifyNostrEvent(event)) return null;
+  const roundIdHex = roundTagValue(event.tags);
+  if (roundIdHex === null) return null;
+  const wire = decodePacketContent(event.content);
+  if (wire === null) return null;
+  if (wire.round !== roundIdHex) return null;
+  if (wire.from.slice(2) !== event.pubkey) return null;
+  const phase = phaseTagValue(event.tags);
+  if (phase !== null && phase !== wire.phase) return null;
+  return { packet: wire, roundIdHex };
+}
+
+/**
+ * Decode a packet rumor (the plaintext inside a NIP-59 gift wrap):
+ * same checks as the broadcast path minus the NIP-01 signature (the seal
+ * provided transport authenticity; the packet signature provides message
+ * authenticity). The rumor's sender pubkey, when present, must be the
+ * x-only form of the packet's `from`. Null on any failure.
+ */
+export function decodePacketRumor(
+  rumor: NostrRumorEvent,
+): ShuffleWirePacket | null {
+  if (rumor.kind !== SHUFFLE_PACKET_KIND) return null;
+  const roundIdHex = roundTagValue(rumor.tags);
+  if (roundIdHex === null) return null;
+  const wire = decodePacketContent(rumor.content);
+  if (wire === null) return null;
+  if (wire.round !== roundIdHex) return null;
+  if (rumor.pubkey !== undefined && wire.from.slice(2) !== rumor.pubkey) {
+    return null;
+  }
+  const phase = phaseTagValue(rumor.tags);
+  if (phase !== null && phase !== wire.phase) return null;
+  return { packet: wire, roundIdHex };
+}
+
+/** The "shuffle" tag value (the round id), validated as 64-hex. */
+function roundTagValue(
+  tags: readonly (readonly string[])[],
+): string | null {
+  const shuffle = tags.find((t) => t[0] === "shuffle");
+  if (
+    !shuffle ||
+    typeof shuffle[1] !== "string" ||
+    !ROUND_ID_PATTERN.test(shuffle[1])
+  ) {
+    return null;
+  }
+  return shuffle[1];
+}
+
+/** The "phase" tag value when present (lenient cross-check against the
+ * packet's own phase field). */
+function phaseTagValue(
+  tags: readonly (readonly string[])[],
+): ShufflePhase | null {
+  const phase = tags.find((t) => t[0] === "phase");
+  if (!phase || typeof phase[1] !== "string") return null;
+  return SHUFFLE_PHASES.includes(phase[1] as ShufflePhase)
+    ? (phase[1] as ShufflePhase)
+    : null;
 }
