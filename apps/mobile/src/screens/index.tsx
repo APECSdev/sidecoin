@@ -43,6 +43,9 @@ export const SCREEN_SOURCES = {
 export type ScreenKey = keyof typeof SCREEN_SOURCES;
 
 export { AssetSwapScreen } from "./AssetSwapScreen";
+// ConnectScreen is a NEW RN-only destination (no Vue counterpart, like feed
+// and explore): the dedicated eCash Connect flow for scanned offers.
+export { ConnectScreen } from "./ConnectScreen";
 export { DashboardScreen } from "./DashboardScreen";
 export { ExploreScreen } from "./ExploreScreen";
 export { FeedScreen } from "./FeedScreen";

@@ -46,6 +46,12 @@ export type RootStackParamList = {
   send:
     | { autoScan?: boolean; prefillAddress?: string; prefillAmount?: string }
     | undefined;
+  /**
+   * eCash Connect (spec: sidecoin.app/ecash-connect). Reached when a scanned
+   * QR decodes to an ecashconnect://connect offer — SendScreen dispatches
+   * here instead of prefilling the payment form.
+   */
+  connect: { offer: string } | undefined;
   receive: undefined;
   settings: undefined;
   swap: undefined;

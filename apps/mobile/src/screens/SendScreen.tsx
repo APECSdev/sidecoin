@@ -42,6 +42,7 @@ import type { RouteProp } from "@react-navigation/native";
 import {
   buildAndSignP2wpkhTransaction,
   deriveSigningKey,
+  isConnectOfferUri,
   selectCoins,
   type SignedTransaction,
 } from "@sidecoin/shared";
@@ -230,8 +231,18 @@ export function SendScreen(): React.JSX.Element {
    * Fill the form from a scanned QR value. Accepts a bare address or a BIP-21
    * "bitcoin:" URI (with optional amount); the recipient field is always set,
    * and the amount field only when the URI carried a valid one.
+   *
+   * eCash Connect offers never wanted a payment form (spec:
+   * sidecoin.app/ecash-connect): they dispatch to the dedicated Connect
+   * screen. replace() pops this auto-opened Send screen so Back returns to
+   * wherever the scan was launched from.
    */
   function onScanDecode(value: string): void {
+    if (isConnectOfferUri(value)) {
+      setShowScanner(false);
+      navigation.replace("connect", { offer: value });
+      return;
+    }
     const parsed = parsePaymentUri(value);
     if (parsed.address) setAddress(parsed.address);
     if (parsed.amount) setAmount(parsed.amount);

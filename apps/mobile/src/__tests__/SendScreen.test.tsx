@@ -26,11 +26,20 @@ import { beginProSession, endProSession, getAlphaBalance } from "../alpha";
 // (set by the FAB "Scan" action) to open the QR scanner on mount.
 let mockRouteParams: { autoScan?: boolean } | undefined = undefined;
 
+// Hoisted navigation spies — shared across every useNavigation() call so
+// tests can assert navigation actions (the eCash Connect dispatch asserts
+// navigation.replace).
+const mockNavigate = jest.fn();
+const mockPush = jest.fn();
+const mockReplace = jest.fn();
+const mockSetParams = jest.fn();
+
 jest.mock("@react-navigation/native", () => ({
   useNavigation: () => ({
-    navigate: jest.fn(),
-    push: jest.fn(),
-    setParams: jest.fn(),
+    navigate: mockNavigate,
+    push: mockPush,
+    replace: mockReplace,
+    setParams: mockSetParams,
   }),
   useRoute: () => ({ params: mockRouteParams }),
   useFocusEffect: (cb: () => void | (() => void)) => {
@@ -46,10 +55,14 @@ jest.mock("@op-engineering/op-sqlite");
 
 // The camera overlay is only mounted while the scanner is open. It now routes
 // through the FOSS bridge (../lib/zxingScanner -> a native Activity), so stub
-// that bridge: the native module is absent in Jest.
+// that bridge: the native module is absent in Jest. Both knobs are mutable so
+// individual tests can simulate a live decode.
+let mockScanAvailable = false;
+let mockScanValue: string | null = null;
+
 jest.mock("../lib/zxingScanner", () => ({
-  isQrScannerAvailable: () => false,
-  scanQrCode: async () => null,
+  isQrScannerAvailable: () => mockScanAvailable,
+  scanQrCode: async () => mockScanValue,
 }));
 
 jest.mock("../keystore", () => ({
@@ -60,6 +73,10 @@ jest.mock("@sidecoin/shared", () => ({
   deriveSigningKey: jest.fn(),
   selectCoins: jest.fn(),
   buildAndSignP2wpkhTransaction: jest.fn(),
+  // Real prefix semantics for the eCash Connect dispatch test (the shared
+  // module's own suite pins the full implementation).
+  isConnectOfferUri: (s: string) =>
+    /^ecashconnect:\/\/connect(?:[?#]|$)/i.test(s.trim()),
 }));
 
 jest.mock("../api", () => {
@@ -197,6 +214,8 @@ afterEach(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockScanAvailable = false;
+  mockScanValue = null;
   mockLoadWallet.mockResolvedValue({
     version: 1,
     network: "signet",
@@ -495,5 +514,20 @@ describe("SendScreen", () => {
     mockRouteParams = undefined;
     render(<SendScreen />);
     expect(screen.queryByText("Enter address manually")).toBeNull();
+  });
+
+  it("routes a scanned eCash Connect offer to the Connect screen", async () => {
+    const offer =
+      "ecashconnect://connect?v=1&domain=sidecoin.app&path=/v1/connect&proto=https&chal=Xk3vLpQ7RdN2mWz9YbTfHcJ5sGaEuVi1&cookie=1e0f2d3c4b5a69788796a5b4c3d2e1f0&name=Sidecoin%20PRO";
+    mockRouteParams = { autoScan: true };
+    mockScanAvailable = true;
+    mockScanValue = offer;
+    render(<SendScreen />);
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith("connect", { offer });
+    });
+    // The payment form was never prefilled with the offer URI.
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });

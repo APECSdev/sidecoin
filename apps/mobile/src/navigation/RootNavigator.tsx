@@ -54,6 +54,7 @@ import { navigationRef } from "./ref";
 
 import {
   AssetSwapScreen,
+  ConnectScreen,
   DashboardScreen,
   ExploreScreen,
   FeedScreen,
@@ -268,6 +269,11 @@ export function RootNavigator(): React.JSX.Element {
           options={{ headerShown: false }}
         />
         <Stack.Screen name="send" component={SendScreen} options={{ title: "Send" }} />
+        <Stack.Screen
+          name="connect"
+          component={ConnectScreen}
+          options={{ title: "Connect" }}
+        />
         <Stack.Screen
           name="receive"
           component={ReceiveScreen}
