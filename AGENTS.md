@@ -731,6 +731,20 @@ create tokens-assets (Flush-only) via OUR OWN infra on orch-1:**
   (zside supported natively: node 26098 / index 23098 mainnet), node =
   thunder-orchard on the Quasar behind our backboned gRPC. Phase 2 =
   Orchard shielded receive/send (ZIP-32; heavy).
+- NODE WORK STATE (2026-12-02): backboned pruned IBD grinding the 2017
+  heavy stretch (~12%+, Quasar specs, orchestration systemd unit
+  auto-resumes everything across reboots); flushd ARMED (the orchestrator
+  fires it at near-tip); THE FLUSH BALANCE INDEXER V1 IS DEPLOYED AND
+  LIVE on orch-1 (systemd flush-indexer, commit 449f1f0, infra/flush-
+  indexer/ — zero-dep Node: /healthz /status /balance/{flx1} over
+  flushd scantxoutset with a 30s cache; answers 503/unreachable until
+  flushd syncs, so it started the day it was deployed). NEXT NODE STEPS:
+  (1) flushd up at near-tip -> live balance reads; (2) cloudflared tunnel
+  for a public hostname; (3) adapter /v1/flush/balance/* proxy route;
+  (4) zSide Phase 1 build; (5) thunder-orchard image build staged for a
+  background build on the 4-core box. The icon interlude was REVERTED
+  (9fed528) — the request was the other team's; the SVG + pipeline
+  notes live in tmp/icon-design/ (gitignored) if they want them.
 - TIER-A DEPOSIT TRACKER — SHARED MACHINE SHIPPED (2026-12-01):
   packages/shared/src/sidechains/deposit-lifecycle.ts (exported via the
   sidechains barrel) — the pure state machine

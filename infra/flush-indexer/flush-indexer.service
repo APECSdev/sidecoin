@@ -7,7 +7,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=/root/flush-indexer
-ExecStart=/usr/bin/node /root/flush-indexer/server.mjs
+ExecStart=/usr/bin/nodejs /root/flush-indexer/server.mjs
 Environment=PORT=8300
 Environment=FLUSHD_URL=http://127.0.0.1:8254
 Environment=FLUSHD_COOKIE=/root/thunder-selfhost/flush-node/data/.cookie
