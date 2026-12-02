@@ -20,6 +20,7 @@ import {
   type GetUtxosParams,
 } from "@sidecoin/api-client";
 import { scriptPubKeyFromAddress } from "@sidecoin/shared";
+import type { L1TxStatus } from "@sidecoin/shared";
 
 export type {
   SidechainSummary,
@@ -649,6 +650,47 @@ export async function getTxStatus(
     confirmed: body.status?.confirmed === true,
     blockHeight: body.status?.block_height,
   };
+}
+
+/** Tier-A deposit tracker: the L1 leg of an M5 deposit (owner GO
+ * 2026-12-01). GET /tx/{txid} — a 404 means the tx is neither in a
+ * block nor in the mempool (evicted): the tracker reads "dropped"
+ * after a grace window. */
+export async function getL1TxStatus(
+  txid: string,
+  network: L1Network = "signet",
+): Promise<L1TxStatus> {
+  const base = esploraBase(network);
+  const res = await globalThis.fetch(`${base}/tx/${txid}`);
+  if (res.status === 404) {
+    return { known: false, confirmed: false, blockHeight: null, blockTime: null };
+  }
+  if (!res.ok) {
+    throw new Error(
+      `Failed to fetch tx status ${txid}: HTTP ${res.status} ${res.statusText}`,
+    );
+  }
+  const tx = (await res.json()) as {
+    status?: { confirmed?: boolean; block_height?: number | null; block_time?: number | null };
+  };
+  const st = tx.status ?? {};
+  return {
+    known: true,
+    confirmed: st.confirmed === true,
+    blockHeight: typeof st.block_height === "number" ? st.block_height : null,
+    blockTime: typeof st.block_time === "number" ? st.block_time : null,
+  };
+}
+
+/** Tier-A deposit tracker: the current L1 tip (drives the running
+ *  confirmation count). Plain text, e.g. "986045". */
+export async function getL1TipHeight(network: L1Network = "signet"): Promise<number | null> {
+  const base = esploraBase(network);
+  const res = await globalThis.fetch(`${base}/blocks/tip/height`);
+  if (!res.ok) return null;
+  const text = (await res.text()).trim();
+  const height = Number.parseInt(text, 10);
+  return Number.isFinite(height) ? height : null;
 }
 
 export async function getRawTransaction(

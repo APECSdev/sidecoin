@@ -218,6 +218,37 @@ export async function getThunderAddressMempoolTxs(
   return readJson(res, "address mempool txs");
 }
 
+/** GET /deposit/{mainchain_txid} — the sidechain outputs that deposit
+ * created, INCLUDING the sidechain block that carried the credit. The
+ * Tier-A tracker's L2 signal (owner GO 2026-12-01; live-verified with
+ * the real receipts: deposit 19e1cbd8… answers its 500k credit at
+ * sidechain block 431). A 404 or an empty list means the sidechain has
+ * not ingested the deposit yet — the normal BMM-cadence window. */
+export interface ThunderDepositCredit {
+  credited: boolean;
+  sidechainBlockHeight: number | null;
+}
+
+export async function getThunderDepositCredit(
+  baseUrl: string,
+  txid: string,
+): Promise<ThunderDepositCredit> {
+  const res = await esploraFetch(`/deposit/${encodeURIComponent(txid)}`, baseUrl);
+  if (!res.ok) {
+    return { credited: false, sidechainBlockHeight: null };
+  }
+  const rows = (await res.json()) as unknown;
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return { credited: false, sidechainBlockHeight: null };
+  }
+  const first = rows[0] as { status?: { block_height?: number | null } } | undefined;
+  const height = first?.status?.block_height;
+  return {
+    credited: true,
+    sidechainBlockHeight: typeof height === "number" ? height : null,
+  };
+}
+
 /** GET /tx/{txid} — one transaction with full inputs/prevouts. */
 export async function getThunderTx(baseUrl: string, txid: string): Promise<ThunderEsploraTx> {
   const res = await esploraFetch(`/tx/${encodeURIComponent(txid)}`, baseUrl);

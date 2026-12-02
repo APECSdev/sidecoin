@@ -75,6 +75,7 @@ import { parseCoinsToSats } from "../send";
 import { loadWallet } from "../keystore";
 import { spendAlpha } from "../alpha";
 import { recordTransaction } from "../history";
+import { PendingDepositsCard } from "../components/PendingDepositsCard";
 import type { RootStackParamList } from "../navigation/types";
 import { ECASH, GRAY } from "../theme/colors";
 import { Alert, Screen } from "../components/ui";
@@ -1756,6 +1757,8 @@ export function PlatformDetailScreen(): React.JSX.Element {
                           </Text>
                         </View>
                       ) : null}
+
+                      <PendingDepositsCard platformId="thunder" />
                     </>
                   ) : (
                     platform.id === "flush" ? (
@@ -1842,6 +1845,8 @@ export function PlatformDetailScreen(): React.JSX.Element {
                           </Text>
                         </View>
                       ) : null}
+
+                      <PendingDepositsCard platformId="flush" />
 
                       <Pressable
                         accessibilityRole="button"

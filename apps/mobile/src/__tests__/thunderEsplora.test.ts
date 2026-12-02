@@ -12,6 +12,7 @@ import {
   getThunderAddressUtxos,
   getThunderSidechainInfo,
   getThunderTipHeight,
+  getThunderDepositCredit,
   ThunderEsploraError,
 } from "../api/thunderEsplora";
 import { thunder } from "@sidecoin/shared";
@@ -162,5 +163,63 @@ describe("esplora row → PointedOutput conversion", () => {
       OWNER,
     );
     expect(po.output.content.kind).toBe("withdrawal");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tier-A L2 signal — getThunderDepositCredit (GET /deposit/{mainchain_txid})
+// Live-verified 2026-12-01: deposit 19e1cbd8… answers with its credit at
+// sidechain block 431; uncredited deposits 404 until the sidechain
+// ingests the mainchain block (BMM cadence).
+// ---------------------------------------------------------------------------
+
+describe("getThunderDepositCredit — the Tier-A L2 leg", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("reads the credit and its sidechain block from /deposit/{txid}", async () => {
+    const fetchSpy = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          {
+            txid: "19e1cbd8ba2ebddcfd334bc7d9430dfbb6f8387d6dfa4eccc078678eee51c451",
+            vout: 0,
+            value: 500000,
+            status: { confirmed: true, block_height: 431, block_hash: "ab", block_time: null },
+            outpoint_kind: "deposit",
+            height_exact: true,
+            content_type: "value",
+            content: { Value: 500000 },
+          },
+        ]),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    const credit = await getThunderDepositCredit(BASE, "19e1cbd8ba2ebddcfd334bc7d9430dfbb6f8387d6dfa4eccc078678eee51c451");
+    // A leaked async call from an earlier test can interleave into this
+    // spy's log (pre-existing file hygiene); assert on OUR call's URL
+    // rather than on call order.
+    const urls = fetchSpy.mock.calls.map((call: unknown[]) => String(call[0]));
+    expect(urls).toContain(
+      `${BASE}/deposit/19e1cbd8ba2ebddcfd334bc7d9430dfbb6f8387d6dfa4eccc078678eee51c451`,
+    );
+    expect(credit.credited).toBe(true);
+    expect(credit.sidechainBlockHeight).toBe(431);
+  });
+
+  it("treats a 404 as not-yet-credited (the normal BMM window)", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("not found", { status: 404 }),
+    );
+    const credit = await getThunderDepositCredit(BASE, "f".repeat(64));
+    expect(credit.credited).toBe(false);
+    expect(credit.sidechainBlockHeight).toBeNull();
+  });
+
+  it("treats an empty row list as not-yet-credited", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("[]", { status: 200 }),
+    );
+    const credit = await getThunderDepositCredit(BASE, "f".repeat(64));
+    expect(credit.credited).toBe(false);
   });
 });

@@ -18,6 +18,8 @@ import {
   getL1Utxos,
   broadcastTransaction,
   getRawTransaction,
+  getL1TxStatus,
+  getL1TipHeight,
   ApiError,
 } from "../api";
 import { DEFAULT_BASE_URL, SidecoinClient } from "@sidecoin/api-client";
@@ -781,5 +783,76 @@ describe("getMarketPrice — eCash Farm /v1/markets", () => {
       jsonBody({ ok: true, spot: { priceUsd: NaN } }),
     );
     await expect(getMarketPrice("ecash")).rejects.toThrow(/spot.priceUsd/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tier-A deposit tracker L1 signals — getL1TxStatus + getL1TipHeight
+// ---------------------------------------------------------------------------
+
+describe("Tier-A L1 signals — getL1TxStatus", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("reads confirmed status with block height and time", async () => {
+    const fetchSpy = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          txid: "a".repeat(64),
+          status: { confirmed: true, block_height: 986025, block_time: 1796012000 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    const status = await getL1TxStatus("a".repeat(64), "mainnet");
+    expect(fetchSpy.mock.calls[0][0]).toBe(
+      `https://esplora.ecash.ninja/tx/${"a".repeat(64)}`,
+    );
+    expect(status).toEqual({
+      known: true,
+      confirmed: true,
+      blockHeight: 986025,
+      blockTime: 1796012000,
+    });
+  });
+
+  it("reads an unconfirmed mempool tx as known-but-pending", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ status: { confirmed: false } }), { status: 200 }),
+    );
+    const status = await getL1TxStatus("b".repeat(64), "mainnet");
+    expect(status.known).toBe(true);
+    expect(status.confirmed).toBe(false);
+    expect(status.blockHeight).toBeNull();
+  });
+
+  it("maps a 404 to known:false (mempool-evicted, no block)", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("not found", { status: 404 }),
+    );
+    const status = await getL1TxStatus("c".repeat(64), "mainnet");
+    expect(status.known).toBe(false);
+    expect(status.confirmed).toBe(false);
+  });
+});
+
+describe("Tier-A L1 signals — getL1TipHeight", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("parses the plain-text tip height", async () => {
+    const fetchSpy = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("986045", { status: 200 }),
+    );
+    const tip = await getL1TipHeight("mainnet");
+    expect(fetchSpy.mock.calls[0][0]).toBe(
+      "https://esplora.ecash.ninja/blocks/tip/height",
+    );
+    expect(tip).toBe(986045);
+  });
+
+  it("answers null on a non-numeric body instead of throwing", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("oops", { status: 200 }),
+    );
+    expect(await getL1TipHeight("mainnet")).toBeNull();
   });
 });

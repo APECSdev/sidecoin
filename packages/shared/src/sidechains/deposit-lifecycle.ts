@@ -86,7 +86,7 @@ export const L1_DROPPED_GRACE_POLLS = 3;
 /** Human labels for the deposit states (UI + tests). */
 export const DEPOSIT_STATE_LABELS: Record<DepositLifecycleState, string> = {
   l1_broadcast: "Broadcast to eCash — waiting for a block",
-  l1_confirmed: "Confirmed on eCash — Thunder catching up",
+  l1_confirmed: "Confirmed on eCash — the sidechain is catching up",
   l2_credited: "Credited on the sidechain",
   l1_dropped: "Dropped from the eCash mempool — re-broadcast needed",
 };
