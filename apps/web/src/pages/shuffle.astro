@@ -82,7 +82,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
 <BaseLayout
-  title="eCash Shuffle — CoinShuffle for eCash over Nostr (Draft v0.4)"
+  title="eCash Shuffle — CoinShuffle for eCash over Nostr (Draft v0.5)"
   description="eCash Shuffle: tier-floored CoinJoin mixing for eCash (ECX), adapted from the Bitcoin Cash CashShuffle protocol with Nostr relays as the blind coordination transport. Open draft specification for community review."
   ogImage="/images/og-shuffle.png"
   ogImageAlt="eCash Shuffle — CoinShuffle for eCash, coordinated over Nostr. Open draft specification."
@@ -91,7 +91,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   <section class="border-b border-gray-800 bg-ecash-950/30">
     <div class="mx-auto max-w-3xl px-6 py-3 text-center">
       <p class="text-sm font-semibold uppercase tracking-[0.2em] text-ecash-300">
-        Draft v0.4 · 2026-11-30 · Open for community review
+        Draft v0.5 · 2026-12-02 · Open for community review
       </p>
     </div>
   </section>
@@ -820,17 +820,17 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
       publishing a <strong class="text-white">kind 20010</strong> event
       (Nostr's ephemeral range, 20000–29999 — relays are not expected to
       store them, matching the original server's in-memory pools), signed
-      with the round key, tagged with the round and denomination:
+      with the round key, tagged with the protocol and denomination:
     </p>
     <pre
       class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-sm leading-6 text-gray-300"><code>&#123;
   "kind": 20010,
-  "pubkey": "&lt;player round key — the verification key&gt;",
+  "pubkey": "&lt;player round key, x-only — the verification key&gt;",
   "tags": [
-    ["shuffle", "&lt;roundId hex&gt;"],
+    ["shuffle", "ecash-shuffle-v0"],
     ["denom", "&lt;denomination in sats&gt;"]
   ],
-  "content": "&#123; \"v\": 0, \"feeRate\": 2, \"input\": \"&lt;outpoint&gt;\" &#125;"
+  "content": "&#123; \"v\": 0, \"feeRate\": 2, \"input\": \"&lt;outpoint&gt;\", \"inputKey\": \"&lt;input pubkey, compressed&gt;\", \"roundKey\": \"&lt;round key, compressed&gt;\" &#125;"
 &#125;</code></pre>
     <p class="mt-3 text-base leading-6 text-gray-300">
       The <code class="text-ecash-300">denom</code> tag MUST be one of the
@@ -842,6 +842,24 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
       tier + fee share before phase 1 begins. The phase-4 output-list hash
       pins universal agreement on the amount, exactly as it pins everything
       else.
+    </p>
+    <p class="mt-3 text-base leading-6 text-gray-300">
+      Two fields of this example differ from the original draft (v0.5,
+      forced by the shipped implementation): the registration's
+      <code class="text-ecash-300">shuffle</code> tag carries the
+      PROTOCOL tag, not a roundId — the roundId is derived from the pool's
+      member event ids (above), so no registration can know its future
+      roundId at publish time. Registrations are discovered by the
+      protocol + denom tags; round traffic (kinds 20011 / 1059) carries
+      <code class="text-ecash-300">["shuffle", roundId]</code>. And the
+      content carries the input's COMPRESSED pubkey (phase-5 signature
+      verification needs every input's pubkey — the original registered
+      inputs with pubkeys the same way) plus the round key in compressed
+      form: Nostr event pubkeys are x-only (32 bytes), while the protocol's
+      verification keys are the compressed 33-byte form whose parity byte
+      cannot be recovered from x alone. Decoders cross-check
+      <code class="text-ecash-300">roundKey.slice(2) === event.pubkey</code>,
+      so a compressed claim can never impersonate a different signer.
     </p>
     <p class="mt-3 text-base leading-6 text-gray-300">
       <strong class="text-white">Deterministic pools.</strong> Every client
@@ -872,7 +890,10 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
         <code class="text-ecash-300">["shuffle", roundId]</code> plus the
         phase. Subscribing to
         <code class="text-ecash-300">&#123; "kinds": [20010, 20011, 1059] &#125;</code>
-        with the round tag is the whole subscription state a client needs.
+        with the protocol + denom tags (registrations), the round tag
+        (in-round traffic), and your own
+        <code class="text-ecash-300">#p</code> (gift wraps) is the whole
+        subscription state a client needs.
       </li>
       <li>
         <strong class="text-white">Unicast (the onion hops)</strong> — a
@@ -1226,7 +1247,12 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
         live-validated btc-signer serialization), and the N−1 blame
         machinery — proven by simulated rounds in the test suite
         (identical signed tx for every player; bad signatures and missing
-        outputs excluded).
+        outputs excluded). The relay wire layer (NIP-01 event vocabulary +
+        verification, registration codec) and the client-side pool
+        coordinator (continuous formation, intake gates, round
+        bookkeeping) are shipped alongside it —
+        <code class="text-ecash-300">relay.ts</code> and
+        <code class="text-ecash-300">coordinator.ts</code>.
       </li>
       <li>
         <strong class="text-white">Wallet integration — full support in the
@@ -1301,6 +1327,16 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
   <section id="changelog" class="mx-auto max-w-3xl px-6 pb-24 pt-12">
     <h2 class="text-2xl font-bold text-white">Changelog</h2>
     <ul class="mt-3 space-y-2 text-base leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">v0.5</strong> — 2026-12-02 — wire format
+        corrected to the shipped implementation: the registration
+        "shuffle" tag carries the protocol tag (a registration cannot
+        know its future roundId — it is derived from the member event
+        ids), and the registration content carries the input pubkey + the
+        compressed round key (Nostr pubkeys are x-only; the parity byte is
+        not recoverable). Relay wire layer + client pool coordinator
+        SHIPPED in packages/shared/src/shuffle/ (relay.ts, coordinator.ts).
+      </li>
       <li>
         <strong class="text-white">v0.4</strong> — 2026-11-30 — pool size and
         cadence resolved (owner order: match Bitcoin Cash): N = 3
