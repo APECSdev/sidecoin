@@ -19,8 +19,11 @@ import { describe, expect, it } from "vitest";
 import { bytesToHex } from "@noble/hashes/utils";
 import { sha256 } from "@noble/hashes/sha256";
 import { bech32, base58check } from "@scure/base";
-import { deriveSigningKey } from "../wallet/signing";
-import { deriveReceiveAddress } from "../wallet/derivation";
+import { deriveSigningKey, deriveSplitStagingKey } from "../wallet/signing";
+import {
+  deriveReceiveAddress,
+  scriptPubKeyFromAddress,
+} from "../wallet/derivation";
 
 // The standard all-"abandon" BIP-39 test mnemonic.
 const TEST_MNEMONIC =
@@ -154,5 +157,65 @@ describe("deriveSigningKey — input validation", () => {
       // @ts-expect-error — intentionally invalid network for the throw path
       deriveSigningKey(TEST_MNEMONIC, "dogecoin", 0),
     ).toThrow();
+  });
+});
+
+describe("deriveSplitStagingKey — coin-split staging branch (account 100)", () => {
+  it("derives on the dedicated account path", () => {
+    const main = deriveSplitStagingKey(TEST_MNEMONIC, "mainnet", 0);
+    expect(main.path).toBe("m/84'/0'/100'/0/0");
+    const sig = deriveSplitStagingKey(TEST_MNEMONIC, "signet", 0);
+    expect(sig.path).toBe("m/84'/1'/100'/0/0");
+  });
+
+  it("is deterministic and produces valid bech32 addresses per network", () => {
+    const a = deriveSplitStagingKey(TEST_MNEMONIC, "mainnet", 0);
+    const b = deriveSplitStagingKey(TEST_MNEMONIC, "mainnet", 0);
+    expect(a.address).toBe(b.address);
+    expect(a.address.startsWith("bc1q")).toBe(true); // mainnet HRP (eCash = Bitcoin)
+    expect(deriveSplitStagingKey(TEST_MNEMONIC, "signet", 0).address.startsWith("tb1q")).toBe(
+      true,
+    );
+  });
+
+  it("is SEPARATED from the account-0 receive keys at the same index", () => {
+    const staging0 = deriveSplitStagingKey(TEST_MNEMONIC, "mainnet", 0);
+    const receive0 = deriveSigningKey(TEST_MNEMONIC, "mainnet", 0);
+    expect(staging0.address).not.toBe(receive0.address);
+    expect(bytesToHex(staging0.privateKey)).not.toBe(bytesToHex(receive0.privateKey));
+  });
+
+  it("derives distinct keys per staging index", () => {
+    const set = new Set([
+      bytesToHex(deriveSplitStagingKey(TEST_MNEMONIC, "mainnet", 0).privateKey),
+      bytesToHex(deriveSplitStagingKey(TEST_MNEMONIC, "mainnet", 1).privateKey),
+      bytesToHex(deriveSplitStagingKey(TEST_MNEMONIC, "mainnet", 2).privateKey),
+    ]);
+    expect(set.size).toBe(3);
+  });
+
+  it("carries a scriptPubKey matching its address and 32-byte raw key material", () => {
+    const key = deriveSplitStagingKey(TEST_MNEMONIC, "mainnet", 3);
+    expect(key.privateKey.length).toBe(32);
+    expect(key.publicKey.length).toBe(33);
+    expect(key.scriptPubKey.length).toBe(22);
+    expect(key.scriptPubKey[0]).toBe(0x00);
+    expect(key.scriptPubKey[1]).toBe(0x14);
+  });
+
+  it("round-trips its address through scriptPubKeyFromAddress", () => {
+    const key = deriveSplitStagingKey(TEST_MNEMONIC, "mainnet", 7);
+    expect(scriptPubKeyFromAddress(key.address)).toBe(
+      Buffer.from(key.scriptPubKey).toString("hex"),
+    );
+  });
+
+  it("validates the mnemonic and index like deriveSigningKey", () => {
+    expect(() =>
+      deriveSplitStagingKey("not a real mnemonic phrase at all", "mainnet"),
+    ).toThrow(/invalid BIP-39 mnemonic/i);
+    expect(() => deriveSplitStagingKey(TEST_MNEMONIC, "mainnet", -1)).toThrow(
+      /non-negative integer/i,
+    );
   });
 });

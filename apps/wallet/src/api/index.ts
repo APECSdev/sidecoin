@@ -406,8 +406,10 @@ export async function broadcastTransaction(
 /** The two L1 networks a user can toggle between. Both are non-production. */
 export type L1Network = "signet" | "mainnet";
 
-/** Public Esplora base URLs per L1 network (from drivechain.dev/config). */
-const ESPLORA_BASES: Record<L1Network, string> = {
+/** Public Esplora base URLs per L1 network (from drivechain.dev/config).
+ * Exported so split-flow modules (src/split/) can read the eCash base
+ * for fee estimates + tip heights without duplicating the constant. */
+export const ESPLORA_BASES: Record<L1Network, string> = {
   signet: "https://esplora.signet.drivechain.info",
   mainnet: "https://esplora.ecash.ninja",
 };

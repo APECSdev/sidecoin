@@ -68,6 +68,21 @@ export interface BuildP2wpkhParams {
   readonly enableRbf?: boolean;
 
   /**
+   * Optional transaction nLockTime override (uint32). When omitted the
+   * builder preserves prior behavior exactly (@scure/btc-signer default
+   * lockTime of 0). The eCash mainnet replay-protection marker is
+   * 499999998 (fast-facts 03: LOCKTIME_THRESHOLD - 2): eCash nodes treat
+   * it as final while Bitcoin rejects the tx as non-final whenever at
+   * least one input carries a non-final sequence (this builder's RBF
+   * default 0xfffffffd qualifies). nLockTime is folded into the BIP-143
+   * preimage, so it must be set before signing -- it can NOT be patched
+   * into the bytes afterwards. Live-verified on eCash mainnet block
+   * 986,467 (confirmed marker txs with locktime 499999998 + RBF
+   * sequences). Betanet used 499999999 -- parameterize per network.
+   */
+  readonly lockTime?: number;
+
+  /**
    * Optional transaction nVersion override. When omitted the builder
    * preserves prior behavior exactly (no constructor opts -> @scure/btc-signer's
    * DEFAULT_VERSION of 2). The fork's signet simulation sets this to 0xFD (253)
@@ -103,6 +118,9 @@ export interface SignedTransaction {
 
   /** Whether a change output was created (false if change folded into fee). */
   readonly hasChange: boolean;
+
+  /** The transaction's on-wire nLockTime (as signed, feeds the BIP-143 sighash). */
+  readonly lockTime: number;
 }
 
 /**
@@ -172,6 +190,7 @@ export function buildAndSignP2wpkhTransaction(
     signingKeys,
     enableRbf = true,
     version,
+    lockTime,
   } = params;
 
   // ----- validation -------------------------------------------------------
@@ -205,6 +224,17 @@ export function buildAndSignP2wpkhTransaction(
       `Transaction version must be a uint32 (0..0xffffffff), got ${version}.`,
     );
   }
+  // nLockTime has the same uint32 wire field; the eCash replay marker
+  // (499999998) is deliberately a far-future HEIGHT, not a timestamp, so no
+  // semantic validation applies here either — only the field range.
+  if (
+    lockTime !== undefined &&
+    (!Number.isInteger(lockTime) || lockTime < 0 || lockTime > 0xffffffff)
+  ) {
+    throw new Error(
+      `Transaction lockTime must be a uint32 (0..0xffffffff), got ${lockTime}.`,
+    );
+  }
 
   const config = getNetworkOrThrow(network);
   const recipientScript = p2wpkhScriptFromAddress(toAddress, config.bech32.hrp);
@@ -232,15 +262,20 @@ export function buildAndSignP2wpkhTransaction(
   const rawChange = totalInputSatoshis - amountSatoshis - feeSatoshis;
 
   // ----- build ------------------------------------------------------------
-  // nVersion: when `version` is provided we pass it through to the signer,
-  // otherwise we preserve the prior behavior EXACTLY (undefined opts == no
-  // constructor argument -> btc-signer's DEFAULT_VERSION of 2). @scure/btc-signer
-  // writes nVersion as the first field of both the serialized tx AND the
-  // BIP-143 sighash preimage, so a 0xFD marker is committed by every input
-  // signature -- the replay byte DOES feed the preimage (flag for forknet;
-  // harmless for the signet sim).
+  // nVersion/nLockTime: when either is provided we pass constructor opts
+  // through to the signer; when NEITHER is, we preserve the prior behavior
+  // EXACTLY (no constructor argument -> btc-signer's DEFAULT_VERSION of 2 and
+  // lockTime 0). Undefined fields inside the opts object fall back to the
+  // same defaults. @scure/btc-signer writes nVersion as the first field of
+  // both the serialized tx AND the BIP-143 sighash preimage, and nLockTime
+  // as the preimage's height-or-time field -- so a marker (0xFD version, or
+  // the eCash 499999998 lockTime) is committed by every input signature --
+  // the replay bytes DO feed the preimage (flag for forknet; harmless for
+  // the signet sim).
   const tx = new btc.Transaction(
-    version !== undefined ? { version } : undefined,
+    version !== undefined || lockTime !== undefined
+      ? { version, lockTime }
+      : undefined,
   );
   const sequence = enableRbf ? SEQUENCE_RBF : SEQUENCE_FINAL;
 
@@ -304,5 +339,6 @@ export function buildAndSignP2wpkhTransaction(
     changeSatoshis,
     totalInputSatoshis,
     hasChange,
+    lockTime: tx.lockTime,
   };
 }

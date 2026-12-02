@@ -5,3 +5,4 @@ export * from "./coin-selection";
 export * from "./coin-news";
 export * from "./opreturn";
 export * from "./deposit";
+export * from "./split";

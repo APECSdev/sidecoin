@@ -205,3 +205,61 @@ describe("buildAndSignP2wpkhTransaction — golden vector (node-verified)", () =
     expect(res.txid).toBe(GOLDEN_TXID);
   });
 });
+
+// ---------------------------------------------------------------------------
+// nLockTime override (the eCash mainnet replay-protection marker).
+// The marker is 499999998 (fast-facts 03; eCash consensus commit 68af206):
+// eCash nodes treat it as final, Bitcoin rejects the tx as non-final while
+// any input sequence is below 0xffffffff (the RBF default qualifies). The
+// value feeds the BIP-143 sighash preimage, so the SAME inputs produce a
+// DIFFERENT txid when the marker is set. Live-verified on eCash mainnet
+// block 986,467 (2026-12-02): confirmed marker txs, sequences 0xfffffffd.
+// ---------------------------------------------------------------------------
+describe("buildAndSignP2wpkhTransaction — lockTime override (eCash marker)", () => {
+  it("places the marker on the wire and reports it on the result", () => {
+    const res = buildAndSignP2wpkhTransaction(
+      baseParams({ lockTime: 499_999_998 }),
+    );
+    expect(res.lockTime).toBe(499_999_998);
+    // nLockTime is the LAST field on the wire: LE bytes fe 64 cd 1d.
+    expect(res.hex.endsWith("fe64cd1d")).toBe(true);
+  });
+
+  it("changes every signature and the txid vs the plain build", () => {
+    const plain = buildAndSignP2wpkhTransaction(baseParams());
+    const marked = buildAndSignP2wpkhTransaction(
+      baseParams({ lockTime: 499_999_998 }),
+    );
+    expect(marked.txid).not.toBe(plain.txid);
+    expect(marked.hex).not.toBe(plain.hex);
+    // Identical structure — only the lockTime (and thus signatures) differ.
+    expect(marked.hex.length).toBe(plain.hex.length);
+  });
+
+  it("an explicit lockTime of 0 reproduces the default build byte-for-byte", () => {
+    const plain = buildAndSignP2wpkhTransaction(baseParams());
+    const zero = buildAndSignP2wpkhTransaction(baseParams({ lockTime: 0 }));
+    expect(zero.hex).toBe(plain.hex);
+    expect(zero.txid).toBe(plain.txid);
+    expect(zero.lockTime).toBe(0);
+  });
+
+  it("is deterministic with the marker set", () => {
+    const a = buildAndSignP2wpkhTransaction(baseParams({ lockTime: 499_999_998 }));
+    const b = buildAndSignP2wpkhTransaction(baseParams({ lockTime: 499_999_998 }));
+    expect(a.hex).toBe(b.hex);
+    expect(a.txid).toBe(b.txid);
+  });
+
+  it("rejects out-of-range or non-integer lockTimes", () => {
+    expect(() => buildAndSignP2wpkhTransaction(baseParams({ lockTime: -1 }))).toThrow(
+      /lockTime must be a uint32/,
+    );
+    expect(() =>
+      buildAndSignP2wpkhTransaction(baseParams({ lockTime: 0x1_0000_0000 })),
+    ).toThrow(/lockTime must be a uint32/);
+    expect(() =>
+      buildAndSignP2wpkhTransaction(baseParams({ lockTime: 1.5 })),
+    ).toThrow(/lockTime must be a uint32/);
+  });
+});

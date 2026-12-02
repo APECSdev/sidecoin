@@ -30,6 +30,7 @@ import { ripemd160 } from "@noble/hashes/ripemd160";
 import type { NetworkId } from "../types/network";
 import { getNetworkOrThrow } from "../chain";
 import { normalizeMnemonic, validateMnemonic } from "./mnemonic";
+import { SPLIT_STAGING_ACCOUNT } from "../tx/split/constants";
 
 /**
  * BIP-143 hash160: RIPEMD-160(SHA-256(data)).
@@ -118,6 +119,95 @@ export function deriveSigningKey(
   const child = root.derive(path);
 
   // Unlike the receive path, we REQUIRE the private key here.
+  if (!child.privateKey) {
+    throw new Error("Key derivation failed: HDKey produced no private key.");
+  }
+  if (!child.publicKey) {
+    throw new Error("Key derivation failed: HDKey produced no public key.");
+  }
+
+  // P2WPKH witness program: the 20-byte hash160 of the compressed pubkey.
+  const program = hash160(child.publicKey);
+
+  // scriptPubKey = OP_0 (0x00) <push 20 bytes> (0x14) <program>.
+  const scriptPubKey = new Uint8Array(2 + program.length);
+  scriptPubKey[0] = 0x00; // OP_0 — witness version 0
+  scriptPubKey[1] = program.length; // 0x14 — 20-byte data push
+  scriptPubKey.set(program, 2);
+
+  // Same bech32 encoding as deriveReceiveAddress, so address round-trips.
+  const words = [0, ...bech32.toWords(program)];
+  const address = bech32.encode(hrp, words);
+
+  return {
+    privateKey: child.privateKey,
+    publicKey: child.publicKey,
+    address,
+    scriptPubKey,
+    path,
+    network,
+    index,
+  };
+}
+
+/**
+ * Derive a BIP-84 SIGNING key on the coin-split STAGING branch.
+ *
+ * The staging branch is the wallet's key separation for the BTC/eCash
+ * split flow (fast-facts 02: "For key separation within one seed use a
+ * distinct account index"): every address the split tool issues lives
+ * at
+ *
+ *   m/84'/{coinType}'/{SPLIT_STAGING_ACCOUNT}'/0/{index}
+ *
+ * — account 100 instead of account 0, so the wallet's normal receive
+ * scanning (account 0) can never observe or collide with a staging
+ * index, and split sessions get fresh, single-purpose addresses.
+ * The derivation is otherwise byte-identical to deriveSigningKey:
+ * same P2WPKH witness program, same bech32 HRP, same private-key
+ * handling rules. eCash mainnet/betanet use coin type 0, so the
+ * staging address is a valid address on BOTH chains — that shared
+ * control is exactly what the split flow is built on.
+ *
+ * SECURITY: identical rules to deriveSigningKey — the privateKey is
+ * RAW key material, used only to sign locally in-process.
+ *
+ * @param mnemonic - BIP-39 mnemonic (will be normalized + validated)
+ * @param network  - Target network; selects coinType + bech32 HRP
+ * @param index    - Staging address index (default 0; the wallet
+ *                   persists a per-session counter so each split
+ *                   session uses a fresh staging address)
+ * @returns The staging SigningKey (private key, address, scriptPubKey)
+ * @throws If the mnemonic is invalid or key derivation fails
+ */
+export function deriveSplitStagingKey(
+  mnemonic: string,
+  network: NetworkId,
+  index: number = 0,
+): SigningKey {
+  const normalized = normalizeMnemonic(mnemonic);
+
+  if (!validateMnemonic(normalized)) {
+    throw new Error(
+      "Cannot derive a signing key from an invalid BIP-39 mnemonic.",
+    );
+  }
+
+  if (!Number.isInteger(index) || index < 0) {
+    throw new Error(`Address index must be a non-negative integer, got ${index}.`);
+  }
+
+  const config = getNetworkOrThrow(network);
+  const hrp = config.bech32.hrp;
+  const coinType = coinTypeFor(network);
+
+  // BIP-39 seed (empty passphrase — matches wallet default + receive path).
+  const seed = mnemonicToSeedSync(normalized);
+
+  const root = HDKey.fromMasterSeed(seed);
+  const path = `m/84'/${coinType}'/${SPLIT_STAGING_ACCOUNT}'/0/${index}`;
+  const child = root.derive(path);
+
   if (!child.privateKey) {
     throw new Error("Key derivation failed: HDKey produced no private key.");
   }
