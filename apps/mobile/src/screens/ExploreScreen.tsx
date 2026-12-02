@@ -22,6 +22,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { WebView } from "react-native-webview";
@@ -178,7 +179,21 @@ export function ExploreScreen(): React.JSX.Element {
       {/* Bookmark strip — pill chips in a horizontally scrolling row
           (owner order: bookmarks are pills, and the row scrolls once the
           set outgrows the screen width). Sits above the WebView so it is
-          visible while empty. */}
+          visible while empty.
+
+          FUNCTION STYLES ARE BANNED in this app: react-native-css-interop
+          wraps every RN component (its components.js registers Pressable
+          with cssInterop) and resolves className by building a style
+          ARRAY; a function style nested inside that array is never invoked
+          (RN only evaluates a function style as the top-level style prop),
+          so a Pressable function-style pill loses border + background +
+          padding entirely and renders as bare white text (owner report +
+          on-device dumps: chip node 55px naked vs 88px styled, 2026-12-02).
+          Jest can't catch this — the NativeWind babel preset is excluded
+          under Jest, so tests render unwrapped components. TouchableOpacity
+          with a STATIC style is the app's proven pill pattern (ui.tsx
+          Button); pressed feedback comes from activeOpacity = the 10%
+          state layer. */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -186,19 +201,17 @@ export function ExploreScreen(): React.JSX.Element {
         contentContainerStyle={styles.bookmarksContent}
       >
         {BOOKMARKS.map((bookmark) => (
-          <Pressable
+          <TouchableOpacity
             key={bookmark.url}
             testID={`explore-bookmark-${bookmark.label}`}
             accessibilityRole="button"
             accessibilityLabel={bookmark.label}
+            activeOpacity={ACTIVE_OPACITY}
             onPress={() => load(bookmark.url)}
-            style={({ pressed }) => [
-              styles.chip,
-              pressed ? styles.chipPressed : null,
-            ]}
+            style={styles.chip}
           >
             <Text style={styles.chipText}>{bookmark.label}</Text>
-          </Pressable>
+          </TouchableOpacity>
         ))}
       </ScrollView>
 
@@ -295,9 +308,6 @@ const styles = StyleSheet.create({
     backgroundColor: GRAY[900],
     paddingHorizontal: SPACE[200],
     paddingVertical: SPACE[75],
-  },
-  chipPressed: {
-    opacity: ACTIVE_OPACITY,
   },
   chipText: {
     color: SC.text,

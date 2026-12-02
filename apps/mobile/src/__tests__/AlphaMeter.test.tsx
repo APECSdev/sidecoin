@@ -9,6 +9,7 @@
 // value until a blur/navigation forced a settle (found on-device).
 
 import React from "react";
+import { StyleSheet } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import { AlphaMeter } from "../components/AlphaMeter";
@@ -31,6 +32,18 @@ describe("AlphaMeter", () => {
   it("renders the balance and gauge for the metered free tier", () => {
     render(<AlphaMeter />);
     expect(screen.getByText(String(Math.floor(getAlphaBalance())))).toBeTruthy();
+  });
+
+  it("pill carries a real static style — no function styles (NativeWind drops them in release builds)", () => {
+    // Same regression class as the Explore bookmark pills: css-interop
+    // wraps Pressable and drops function styles in release builds, which
+    // rendered the meter as bare text on metered (appstore/dev) flavors.
+    render(<AlphaMeter />);
+    const pill = screen.getByTestId("alpha-meter");
+    expect(typeof pill.props.style).not.toBe("function");
+    const style = StyleSheet.flatten(pill.props.style);
+    expect(style.borderWidth).toBe(1);
+    expect(style.backgroundColor).toBeTruthy();
   });
 
   it("counts down on the ALPHA_TICK_MS interval while a PRO session runs", () => {

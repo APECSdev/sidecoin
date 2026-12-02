@@ -12,7 +12,14 @@
 // infra/entitlements/HANDOFF-sidecoin-api.md §6).
 
 import React, { useEffect, useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 
 import {
@@ -28,6 +35,7 @@ import {
 } from "../alpha";
 import { useEntitlements } from "../entitlements";
 import { ECASH, GRAY } from "../theme/colors";
+import { ACTIVE_OPACITY } from "../theme/state";
 
 function gaugeColor(balance: number): string {
   const warning = alphaBalanceWarning(balance);
@@ -77,16 +85,20 @@ export function AlphaMeter({
 
   return (
     <>
-      <Pressable
+      {/*
+       * Static style only — see the matching comment in ExploreScreen:
+       * css-interop wraps Pressable and drops function styles in release
+       * builds, which rendered this meter as bare text (pre-existing bug —
+       * invisible on the fdroid flavor, which never mounts the pill, but
+       * live on appstore/dev metered builds).
+       */}
+      <TouchableOpacity
         testID="alpha-meter"
         accessibilityRole="button"
         accessibilityLabel={`Alpha balance ${balance} of ${ALPHA_CAP}`}
+        activeOpacity={ACTIVE_OPACITY}
         onPress={() => setExplainerOpen(true)}
-        style={({ pressed }) => [
-          styles.pill,
-          style,
-          pressed && styles.pillPressed,
-        ]}
+        style={[styles.pill, style]}
       >
         <View style={styles.gaugeTrack}>
           <View
@@ -99,7 +111,7 @@ export function AlphaMeter({
         <Text style={[styles.pillText, { color }]}>
           {formatAlphaBalance(state.balance)}
         </Text>
-      </Pressable>
+      </TouchableOpacity>
 
       <Modal
         visible={explainerOpen}
@@ -168,9 +180,6 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     backgroundColor: GRAY[900],
     marginRight: 12,
-  },
-  pillPressed: {
-    opacity: 0.7,
   },
   gaugeTrack: {
     width: 28,

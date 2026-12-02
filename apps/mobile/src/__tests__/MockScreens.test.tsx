@@ -11,6 +11,7 @@
 //   • Explore starts empty and loads a bookmark when tapped.
 
 import React from "react";
+import { StyleSheet } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
 // The Screen primitive reads safe-area insets; the provider is not mounted
@@ -191,6 +192,22 @@ describe("ExploreScreen (real WebView)", () => {
     ]) {
       expect(screen.getByTestId(`explore-bookmark-${label}`)).toBeTruthy();
     }
+  });
+
+  it("bookmark pills carry a real static style — no function styles (NativeWind drops them in release builds)", () => {
+    // Regression 2026-12-02: a Pressable function-style is dropped by
+    // react-native-css-interop's style-array wrapping in release builds —
+    // the pill rendered as bare white text with no border/background
+    // (owner report; chip node 55px naked vs 88px styled in the device
+    // dumps). Jest renders unwrapped components (the NativeWind babel
+    // preset is excluded under Jest), so the only durable guard here is
+    // the PATTERN: a static, flattenable style with border + background.
+    const { getByTestId } = render(<ExploreScreen />);
+    const pill = getByTestId("explore-bookmark-eCash");
+    expect(typeof pill.props.style).not.toBe("function");
+    const style = StyleSheet.flatten(pill.props.style);
+    expect(style.borderWidth).toBe(1);
+    expect(style.backgroundColor).toBeTruthy();
   });
 
   it("loads a bookmark into the webview when tapped", () => {
