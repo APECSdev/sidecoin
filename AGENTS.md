@@ -872,9 +872,13 @@ CONTINUOUSLY (no epochs — the 3rd registration for a tier triggers the
 pool, 10 s relay-propagation grace, overflow registrations start the next
 pool immediately; roundId = SHA-256 over tier + member registration ids,
 no clock), 60 s per-phase timeout (the EC client's default
-comm_timeout). Build order: protocol core in
-packages/shared (state machine + test vectors) → liquidity bot (public
-relays). OG posters for new pages: use the og-banner skill
+comm_timeout). Build order: protocol core — SHIPPED
+(packages/shared/src/shuffle/: six-phase state machine, onion, pool
+assembly with the verified v300 amount rule, N−1 blame/restart, tx builder
+byte-identical to btc-signer, 29 new tests incl. full simulated rounds;
+commit c503572) → liquidity bot (public relays) → wallet integration (web
++ mobile, two balances) → live pilot. OG posters for new pages: use the
+og-banner skill
 (.agents/skills/og-banner) — the flux-1-schnell + Inter recipe is scripted
 and reusable. The 14px font floor (Key conventions #17) is the same owner
 session's order.

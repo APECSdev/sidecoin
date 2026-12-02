@@ -1214,16 +1214,19 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
   <section id="testbed" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">9 · Testbed: Sidecoin</h2>
     <p class="mt-3 text-base leading-6 text-gray-300">
-      Nothing on this page is implemented yet — this draft is step one. The
-      intended path, in order:
+      The protocol core is implemented — the rest is in flight:
     </p>
     <ul class="mt-4 space-y-2 text-base leading-6 text-gray-300">
       <li>
-        <strong class="text-white">Protocol core</strong> in
-        <code class="text-ecash-300">packages/shared</code> — the six-phase
-        state machine, packet serialization, deterministic pool assembly
-        and the blame handlers, with a published test-vector suite so any
-        implementation can be checked against the same rounds.
+        <strong class="text-white">Protocol core — SHIPPED</strong> in
+        <code class="text-ecash-300">packages/shared/src/shuffle/</code>:
+        the six-phase state machine, packet signatures, the onion,
+        deterministic pool assembly (amount rule, dust fold, funds gate),
+        the multi-party transaction builder (byte-identical to the
+        live-validated btc-signer serialization), and the N−1 blame
+        machinery — proven by simulated rounds in the test suite
+        (identical signed tx for every player; bad signatures and missing
+        outputs excluded).
       </li>
       <li>
         <strong class="text-white">Wallet integration — full support in the
