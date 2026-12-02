@@ -236,7 +236,12 @@ jest.mock("@react-navigation/native", () => {
     }),
     getCurrentRoute: () => ({ name: "platforms" }),
     addListener: jest.fn(() => jest.fn()),
+    // eCash Connect deep-link routing (RootNavigator) navigates via the ref.
+    isReady: jest.fn(() => true),
+    navigate: jest.fn(),
   };
+  // Exposed so the deep-link test can assert the routed offer.
+  (globalThis as any).__navRef = navRefStub;
   return {
     NavigationContainer: ({ children, theme, ...props }: any) => {
       // Record the theme for assertions without rendering it.
@@ -463,6 +468,20 @@ describe("App", () => {
   // sat on the rightmost tab and made Platforms untappable. Reading the ROOT
   // stack route (getRootState → "main") keeps the second FAB hidden. Exactly
   // one FAB must exist on the tab shell.
+  it("routes an ecashconnect:// deep link to the Connect screen", async () => {
+    const { Linking } = require("react-native");
+    const offer =
+      "ecashconnect://connect?v=1&domain=sidechain.fun&path=/v1/connect&proto=https&chal=Xk3vLpQ7RdN2mWz9YbTfHcJ5sGaEuVi1&cookie=1e0f2d3c4b5a69788796a5b4c3d2e1f0&name=Deep%20Link%20Test";
+    jest.spyOn(Linking, "getInitialURL").mockResolvedValue(offer);
+    render(<App />);
+    await waitFor(() => {
+      expect((globalThis as any).__navRef.navigate).toHaveBeenCalledWith(
+        "connect",
+        { offer },
+      );
+    });
+  });
+
   it("should render exactly one FAB on the tab shell", async () => {
     (hasWallet as jest.Mock).mockResolvedValueOnce(true);
     render(<App />);

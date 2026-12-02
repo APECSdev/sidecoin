@@ -37,8 +37,8 @@
 // navigator, evaluated once at startup, because the RN keystore API is async
 // (keychain-backed) whereas the Vue one was synchronous localStorage.
 
-import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Linking, StyleSheet, Text, View } from "react-native";
 import { createBottomTabNavigator, BottomTabBar } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -47,6 +47,7 @@ import MaterialIcons from "react-native-vector-icons/MaterialIcons";
 import type { RootStackParamList, TabParamList } from "./types";
 import { SC, ECASH, GRAY } from "../theme/colors";
 import { hasWallet } from "../keystore";
+import { isConnectOfferUri } from "@sidecoin/shared";
 import { FabMenu } from "../components/FabMenu";
 import { AlphaMeter } from "../components/AlphaMeter";
 import { HeaderAvatar } from "../components/HeaderAvatar";
@@ -218,6 +219,49 @@ export function RootNavigator(): React.JSX.Element {
       if (name) setStackRoute(name);
     });
   }, [readRootRoute]);
+
+  // ── eCash Connect deep links ──────────────────────
+  // The manifest registers the ecashconnect:// scheme (BROWSABLE), so a
+  // platform's "Open in wallet" link launches us with the offer URI. Cold
+  // start reads it via getInitialURL(); warm starts arrive as url events
+  // (singleTask → onNewIntent). Only connect offers route — everything else
+  // is left alone. A link can beat the navigator out of the splash gate, so
+  // an early offer is held and flushed once the ref is ready.
+  const pendingConnectUrl = useRef<string | null>(null);
+
+  const openConnectLink = useCallback((url: string | null | undefined): void => {
+    if (typeof url !== "string" || !isConnectOfferUri(url)) return;
+    if (navigationRef.isReady()) {
+      navigationRef.navigate("connect", { offer: url });
+    } else {
+      pendingConnectUrl.current = url;
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Linking.getInitialURL().then((url) => {
+      if (!cancelled) openConnectLink(url);
+    });
+    const sub = Linking.addEventListener("url", (e: { url: string }) =>
+      openConnectLink(e.url),
+    );
+    return () => {
+      cancelled = true;
+      sub.remove();
+    };
+  }, [openConnectLink]);
+
+  // Flush an offer that arrived before the navigator finished booting —
+  // the splash clearing (booting) or the container's first state event
+  // (stackRoute) both prove the ref is ready.
+  useEffect(() => {
+    if (pendingConnectUrl.current && navigationRef.isReady()) {
+      const url = pendingConnectUrl.current;
+      pendingConnectUrl.current = null;
+      navigationRef.navigate("connect", { offer: url });
+    }
+  }, [booting, stackRoute]);
 
   useEffect(() => {
     let cancelled = false;

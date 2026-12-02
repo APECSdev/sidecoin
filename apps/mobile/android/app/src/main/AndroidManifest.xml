@@ -57,12 +57,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Deep link: sidecoin:// scheme -->
+            <!-- Deep link: ecashconnect:// scheme — eCash Connect offers
+                 (spec §3: sidecoin.app/ecash-connect). BROWSABLE so a
+                 platform's "Open in wallet" link launches us with the offer
+                 URI; RootNavigator routes it to the Connect screen. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="sidecoin" />
+                <data android:scheme="ecashconnect" />
             </intent-filter>
         </activity>
     </application>
