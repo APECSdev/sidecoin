@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { deriveSigningKey, deriveSplitStagingKey } from "../wallet/signing";
 import { estimateP2wpkhFee } from "../tx/fee";
 import { buildSplitLegPlan, buildSplitPlan, signSplitLeg } from "../tx/split/build";
+import { decodeBitcoinDestination } from "../tx/destination";
 import { verifyEcashLegMarker } from "../tx/split/safety";
 import {
   ECASH_MAINNET_REPLAY_LOCKTIME,
@@ -197,6 +198,70 @@ describe("signSplitLeg", () => {
     const b = signSplitLeg({ plan, network: "mainnet", signingKey: STAGING });
     expect(a.hex).toBe(b.hex);
     expect(a.txid).toBe(b.txid);
+  });
+
+  it("builds + signs a Bitcoin leg to a LEGACY P2PKH return address (owner order 2026-12-02)", () => {
+    // Long-held BTC wallets are often legacy-only; the return address is
+    // user-supplied, so all three standard formats must be payable.
+    const LEGACY_RETURN = "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2";
+    const plan = buildSplitLegPlan({
+      chain: "bitcoin",
+      inputs: BTC_INPUTS,
+      destination: LEGACY_RETURN,
+      feeRateSatPerVb: 2,
+    });
+    // A P2PKH output script is 25 bytes vs P2WPKH's 22 → the plan's fee
+    // must reflect the real destination size (+3 vbytes at 2 szats/vB).
+    const p2wpkhPlan = buildSplitLegPlan({
+      chain: "bitcoin",
+      inputs: BTC_INPUTS,
+      destination: BTC_RETURN,
+      feeRateSatPerVb: 2,
+    });
+    expect(plan.feeSatoshis).toBe(p2wpkhPlan.feeSatoshis + 6n);
+
+    const signed = signSplitLeg({ plan, network: "mainnet", signingKey: STAGING });
+    // The output script is the P2PKH script 76a914{hash160}88ac.
+    const hash160 = decodeBitcoinDestination(LEGACY_RETURN, "bc")!.scriptPubKey;
+    const hexScript = Array.from(hash160)
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    expect(signed.hex).toContain(hexScript);
+    expect(signed.txid.length).toBe(64);
+
+    // Determinism holds for legacy destinations too.
+    const again = signSplitLeg({ plan, network: "mainnet", signingKey: STAGING });
+    expect(again.hex).toBe(signed.hex);
+  });
+
+  it("accepts a P2SH (3…) return destination", () => {
+    const plan = buildSplitLegPlan({
+      chain: "bitcoin",
+      inputs: BTC_INPUTS,
+      destination: "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy",
+      feeRateSatPerVb: 2,
+    });
+    expect(plan.destination).toBe("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy");
+    expect(plan.amountSatoshis).toBeGreaterThan(0n);
+  });
+
+  it("rejects undecodable destinations at plan time with a clear message", () => {
+    expect(() =>
+      buildSplitLegPlan({
+        chain: "bitcoin",
+        inputs: BTC_INPUTS,
+        destination: "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vq7zws5",
+        feeRateSatPerVb: 2,
+      }),
+    ).toThrow(/not a valid fork-shared address/);
+    expect(() =>
+      buildSplitLegPlan({
+        chain: "bitcoin",
+        inputs: BTC_INPUTS,
+        destination: "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3", // bad checksum
+        feeRateSatPerVb: 2,
+      }),
+    ).toThrow(/not a valid fork-shared address/);
   });
 
   it("produces DIFFERENT txids for the two legs (the marker commits to the sighash)", () => {

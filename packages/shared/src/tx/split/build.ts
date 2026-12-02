@@ -27,6 +27,7 @@
 // inputs always produce identical bytes (RFC-6979 nonces).
 
 import { DUST_LIMIT_SATS, estimateP2wpkhFee } from "../fee";
+import { decodeBitcoinDestination, DESTINATION_SCRIPT_BYTES } from "../destination";
 import { buildAndSignP2wpkhTransaction } from "../p2wpkh";
 import type { Utxo } from "../../types/transaction";
 import type { SigningKey } from "../../wallet/signing";
@@ -63,6 +64,16 @@ export function buildSplitLegPlan(params: BuildSplitLegParams): SplitLegPlan {
   if (!destination || typeof destination !== "string") {
     throw new Error(`The ${chain} leg needs a destination address.`);
   }
+  // Decode the destination NOW so the fee reflects its real output
+  // script size (legacy P2PKH is +3 bytes vs P2WPKH) and invalid
+  // destinations fail at plan time, before any signing happens.
+  const decodedDestination = decodeBitcoinDestination(destination, "bc");
+  if (!decodedDestination) {
+    throw new Error(
+      `The ${chain} leg destination "${destination}" is not a valid ` +
+        `fork-shared address (bech32 P2WPKH bc1q…, legacy P2PKH 1…, or P2SH 3…).`,
+    );
+  }
   if (!Number.isFinite(feeRateSatPerVb) || feeRateSatPerVb <= 0) {
     throw new Error(
       `feeRateSatPerVb must be a positive number, got ${feeRateSatPerVb}.`,
@@ -80,7 +91,12 @@ export function buildSplitLegPlan(params: BuildSplitLegParams): SplitLegPlan {
   }
 
   // Sweep with ONE output (the destination); no change output.
-  const feeSatoshis = estimateP2wpkhFee(inputs.length, 1, feeRateSatPerVb);
+  const feeSatoshis = estimateP2wpkhFee(
+    inputs.length,
+    1,
+    feeRateSatPerVb,
+    DESTINATION_SCRIPT_BYTES[decodedDestination.format],
+  );
   const amountSatoshis = totalInputSatoshis - feeSatoshis;
 
   if (amountSatoshis < DUST_LIMIT_SATS) {

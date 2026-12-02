@@ -31,6 +31,7 @@ import type { Utxo } from "../types/transaction";
 import type { SigningKey } from "../wallet/signing";
 import { getNetworkOrThrow } from "../chain";
 import { DUST_LIMIT_SATS } from "./fee";
+import { decodeBitcoinDestination } from "./destination";
 
 /** RBF-signaling sequence (BIP-125): any value < 0xfffffffe opts in. */
 const SEQUENCE_RBF = 0xfffffffd;
@@ -49,7 +50,10 @@ export interface BuildP2wpkhParams {
   /** UTXOs to spend. Must be non-empty; each must be P2WPKH this wallet owns. */
   readonly selectedUtxos: readonly Utxo[];
 
-  /** Destination bech32 P2WPKH address (witness v0). */
+  /**
+   * Destination address: bech32 P2WPKH (witness v0), or legacy P2PKH
+   * ("1…") / P2SH ("3…") — fork-shared formats, see tx/destination.ts.
+   */
   readonly toAddress: string;
 
   /** Amount to send to toAddress, in satoshis. */
@@ -124,9 +128,14 @@ export interface SignedTransaction {
 }
 
 /**
- * Decode a bech32 P2WPKH (witness v0) address into its 22-byte scriptPubKey.
- * Rejects wrong-network addresses, non-v0 (e.g. taproot), and bad lengths.
- * Note: bech32.decode naturally rejects bech32m (taproot v1) by checksum.
+ * Decode a recipient address into its scriptPubKey. Bech32 P2WPKH
+ * (witness v0) is the native format; legacy base58check P2PKH ("1…")
+ * and P2SH ("3…") are also accepted — fork-shared formats, identical
+ * on both chains, and the BTC return address in the split flow is
+ * user-supplied (legacy-only wallets are common). Rejects wrong-network
+ * addresses, non-v0 bech32 (e.g. taproot), bad program lengths, and
+ * invalid base58check. Note: bech32.decode naturally rejects bech32m
+ * (taproot v1) by checksum.
  */
 function p2wpkhScriptFromAddress(
   address: string,
@@ -136,6 +145,9 @@ function p2wpkhScriptFromAddress(
   try {
     decoded = bech32.decode(address as `${string}1${string}`);
   } catch {
+    // Not bech32 — maybe a legacy base58check address (P2PKH/P2SH).
+    const legacy = decodeBitcoinDestination(address, expectedHrp);
+    if (legacy) return legacy.scriptPubKey;
     throw new Error(
       `Recipient is not a valid bech32 address: "${address}".`,
     );

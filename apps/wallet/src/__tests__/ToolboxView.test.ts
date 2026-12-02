@@ -274,6 +274,26 @@ describe("ToolboxView.vue", () => {
     expect(next.attributes("disabled")).toBeDefined();
   });
 
+  it("accepts a legacy P2PKH return address and names the recognized format", async () => {
+    const wrapper = await mountView();
+    const destButton = findButton(wrapper, "Confirm destinations")!;
+    await destButton.trigger("click");
+    await flushPromises();
+
+    const btcInput = wrapper.findAll('input[type="text"]')[0];
+    await btcInput.setValue("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2");
+    // Tick all three explicit confirmations so the address validity is
+    // the only remaining variable.
+    for (const box of wrapper.findAll('input[type="checkbox"]')) {
+      await box.setValue(true);
+    }
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Recognized: legacy (P2PKH)");
+    const next = findButton(wrapper, "Next step")!;
+    expect(next.attributes("disabled")).toBeUndefined();
+  });
+
   it("never silently uses the source address as the BTC return", async () => {
     vi.mocked(detectFundingSourceAddress).mockResolvedValue("bc1qdetectedsource");
     const wrapper = await mountView();
@@ -297,6 +317,10 @@ describe("ToolboxView.vue", () => {
     expect(reviewed.text()).toContain("Replay marker: nLockTime 499999998");
     expect(reviewed.text()).toContain("this wallet");
     expect(reviewed.text()).toContain("your confirmed address");
+    // Estimated fees with their basis: rate × estimated vsize.
+    expect(reviewed.text()).toContain("Fee (estimated):");
+    expect(reviewed.text()).toContain("szats/vB × ≈");
+    expect(reviewed.text()).toContain("vB");
   });
 
   it("signs both legs locally, verifies the marker, and gates the BTC leg", async () => {
@@ -313,6 +337,11 @@ describe("ToolboxView.vue", () => {
     expect(wrapper.text()).toContain("Copy raw tx");
     expect(wrapper.text()).toContain("Download raw tx");
     expect(wrapper.text()).toContain("Raw signed transaction hex");
+    // Actual fees from the SIGNED legs: amount, fee, vB, effective rate.
+    expect(wrapper.text()).toContain("Fee (actual):");
+    expect(wrapper.text()).toContain("vB (");
+    expect(wrapper.text()).toContain("szats/vB)");
+    expect(wrapper.text()).toContain("Amount:");
 
     // Bitcoin leg: present but BLOCKED until the eCash leg confirms.
     expect(wrapper.text()).toContain("Bitcoin leg — Bitcoin Mainnet");

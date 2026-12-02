@@ -154,8 +154,13 @@ The helper behind it is `fetchOutpointSplitState(txid, vout)`
 - The wallet therefore detects the source address only to display it
   ("Detected source candidate — use only if you control this address")
   and requires a separate exchange/custodian acknowledgement.
-- Only mainnet P2WPKH (`bc1q…`) return addresses are accepted — the one
-  output format the transaction builder pays.
+- Three standard mainnet return formats are accepted — bech32 P2WPKH
+  (`bc1q…`), legacy P2PKH (`1…`), and P2SH (`3…`) — all fork-shared,
+  all payable by the transaction builder. Legacy support exists because
+  the return address is user-supplied and many long-held Bitcoin wallets
+  are legacy-only; forcing a `bc1q` destination there would push users
+  toward third-party tools. Taproot (`bc1p…`) and testnet addresses are
+  rejected.
 
 ## Never paste your seed phrase anywhere else
 

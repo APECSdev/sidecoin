@@ -31,15 +31,21 @@ export const P2WPKH_INPUT_VBYTES = 68;
 export const P2WPKH_OUTPUT_VBYTES = 31;
 
 /**
- * Estimate the virtual size (vbytes) of a P2WPKH-only transaction.
+ * Estimate the virtual size (vbytes) of a P2WPKH-input transaction.
+ *
+ * `recipientScriptBytes` adjusts the FIRST output's script size for
+ * non-P2WPKH destinations (legacy P2PKH = 25, P2SH = 23 — see
+ * tx/destination.ts). Extra outputs (change) are always P2WPKH.
  *
  * @param numInputs  - Number of P2WPKH inputs being spent
  * @param numOutputs - Number of outputs (recipient + optional change)
+ * @param recipientScriptBytes - scriptPubKey byte length of the FIRST output
  * @returns Estimated vsize in vbytes, rounded up
  */
 export function estimateP2wpkhVsize(
   numInputs: number,
   numOutputs: number,
+  recipientScriptBytes = 22,
 ): number {
   if (!Number.isInteger(numInputs) || numInputs < 1) {
     throw new Error(`numInputs must be a positive integer, got ${numInputs}.`);
@@ -47,26 +53,43 @@ export function estimateP2wpkhVsize(
   if (!Number.isInteger(numOutputs) || numOutputs < 1) {
     throw new Error(`numOutputs must be a positive integer, got ${numOutputs}.`);
   }
+  if (
+    !Number.isInteger(recipientScriptBytes) ||
+    recipientScriptBytes < 0
+  ) {
+    throw new Error(
+      `recipientScriptBytes must be a non-negative integer, got ${recipientScriptBytes}.`,
+    );
+  }
+
+  // One output's vbytes = 8 (value) + 1 (script len byte) + scriptBytes;
+  // the P2WPKH form is exactly P2WPKH_OUTPUT_VBYTES = 31.
+  const firstOutputVbytes = 9 + recipientScriptBytes;
+  const extraOutputsVbytes =
+    numOutputs > 1 ? P2WPKH_OUTPUT_VBYTES * (numOutputs - 1) : 0;
 
   return Math.ceil(
     TX_OVERHEAD_VBYTES +
       P2WPKH_INPUT_VBYTES * numInputs +
-      P2WPKH_OUTPUT_VBYTES * numOutputs,
+      firstOutputVbytes +
+      extraOutputsVbytes,
   );
 }
 
 /**
- * Estimate the absolute fee (satoshis) for a P2WPKH-only transaction.
+ * Estimate the absolute fee (satoshis) for a P2WPKH-input transaction.
  *
  * @param numInputs       - Number of P2WPKH inputs
  * @param numOutputs      - Number of outputs (recipient + optional change)
  * @param feeRateSatPerVb - Desired fee rate in sat/vB
+ * @param recipientScriptBytes - scriptPubKey byte length of the FIRST output
  * @returns Fee in satoshis as a bigint, rounded up
  */
 export function estimateP2wpkhFee(
   numInputs: number,
   numOutputs: number,
   feeRateSatPerVb: number,
+  recipientScriptBytes = 22,
 ): bigint {
   if (!Number.isFinite(feeRateSatPerVb) || feeRateSatPerVb <= 0) {
     throw new Error(
@@ -74,7 +97,7 @@ export function estimateP2wpkhFee(
     );
   }
 
-  const vsize = estimateP2wpkhVsize(numInputs, numOutputs);
+  const vsize = estimateP2wpkhVsize(numInputs, numOutputs, recipientScriptBytes);
   return BigInt(Math.ceil(vsize * feeRateSatPerVb));
 }
 

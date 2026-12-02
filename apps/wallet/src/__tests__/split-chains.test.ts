@@ -201,17 +201,37 @@ describe("raw hex + status + broadcast", () => {
   });
 });
 
-describe("validateBitcoinReturnAddress (strict bc1q P2WPKH)", () => {
+describe("validateBitcoinReturnAddress (bc1q P2WPKH + legacy P2PKH/P2SH)", () => {
   it("accepts a mainnet P2WPKH address", () => {
     // The canonical BIP-173 P2WPKH vector.
     expect(
       validateBitcoinReturnAddress(
         "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
       ),
-    ).toEqual({ valid: true });
+    ).toEqual({ valid: true, format: "p2wpkh" });
   });
 
-  it("rejects empty input, testnet, taproot, legacy, and garbage", () => {
+  it("accepts legacy P2PKH and P2SH return addresses (owner order 2026-12-02)", () => {
+    // Legacy wallets are common among long-held BTC holders; the return
+    // address is user-supplied, so all three standard formats are payable
+    // by the builder (tx/destination.ts).
+    expect(
+      validateBitcoinReturnAddress("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2"),
+    ).toEqual({ valid: true, format: "p2pkh" });
+    expect(
+      validateBitcoinReturnAddress("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy"),
+    ).toEqual({ valid: true, format: "p2sh" });
+  });
+
+  it("strips a BIP-21 bitcoin: URI scheme before validating", () => {
+    expect(
+      validateBitcoinReturnAddress(
+        "bitcoin:1MPMt91rbRkMB4eVc7ZBYJvTkxcDSBfwri",
+      ),
+    ).toEqual({ valid: true, format: "p2pkh" });
+  });
+
+  it("rejects empty input, testnet, taproot, bad checksums, and garbage", () => {
     expect(validateBitcoinReturnAddress("")).toMatchObject({ valid: false });
     expect(
       validateBitcoinReturnAddress("tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"),
@@ -221,10 +241,10 @@ describe("validateBitcoinReturnAddress (strict bc1q P2WPKH)", () => {
       validateBitcoinReturnAddress(
         "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vq7zws5",
       ),
-    ).toMatchObject({ valid: false, reason: /bc1q/ });
-    // Legacy P2PKH — valid Bitcoin, but not the builder's output format.
-    expect(validateBitcoinReturnAddress("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2")).toMatchObject(
-      { valid: false, reason: /bc1q/ },
+    ).toMatchObject({ valid: false, reason: /not a valid Bitcoin mainnet address/ });
+    // P2PKH with a corrupted checksum.
+    expect(validateBitcoinReturnAddress("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3")).toMatchObject(
+      { valid: false, reason: /not a valid Bitcoin mainnet address/ },
     );
     expect(validateBitcoinReturnAddress("hello world")).toMatchObject({
       valid: false,

@@ -23,7 +23,6 @@
 //   confirmations = tip_height - block_height + 1  (confirmed)
 //   0 while in the mempool.
 
-import { address as btcAddressLib } from "bitcoinjs-lib";
 import {
   getL1Utxos,
   getRawTransaction,
@@ -34,6 +33,7 @@ import {
 } from "../api";
 import {
   classifyOutpointSplitState,
+  decodeBitcoinDestination,
   SPLIT_FEE_RATE_FALLBACK_SAT_PER_VB,
   type OutpointObservation,
   type OutpointSplitCheck,
@@ -297,29 +297,19 @@ export async function broadcastOnEcash(txHex: string): Promise<string> {
  */
 export function validateBitcoinReturnAddress(
   input: string,
-): { valid: boolean; reason?: string } {
-  const addr = input.trim();
+): { valid: boolean; format?: string; reason?: string } {
+  // Tolerate a BIP-21 URI wrapper ("bitcoin:1…" / "bitcoin:bc1q…") —
+  // users paste what their wallet copies.
+  const addr = input.trim().replace(/^bitcoin:/i, "");
   if (!addr) return { valid: false, reason: "Enter a BTC return address you control." };
-  try {
-    const script = btcAddressLib.toOutputScript(addr);
-    const isP2wpkh =
-      script.length === 22 &&
-      script[0] === 0x00 &&
-      script[1] === 0x14;
-    if (!isP2wpkh) {
-      return {
-        valid: false,
-        reason:
-          "Only native SegWit bc1q… (P2WPKH) return addresses are supported.",
-      };
-    }
-    return { valid: true };
-  } catch {
+  const decoded = decodeBitcoinDestination(addr, "bc");
+  if (!decoded) {
     return {
       valid: false,
-      reason: `"${addr}" is not a valid Bitcoin mainnet address.`,
+      reason: `"${addr}" is not a valid Bitcoin mainnet address (bech32 P2WPKH bc1q…, legacy P2PKH 1…, or P2SH 3…).`,
     };
   }
+  return { valid: true, format: decoded.format };
 }
 
 /**

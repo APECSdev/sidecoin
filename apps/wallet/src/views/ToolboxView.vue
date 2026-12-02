@@ -18,6 +18,9 @@ import {
   SPLIT_FUNDING_MIN_CONFIRMATIONS,
   SPLIT_FEE_RATE_FALLBACK_SAT_PER_VB,
   SPLIT_LARGE_VALUE_WARNING_SATS,
+  estimateP2wpkhVsize,
+  decodeBitcoinDestination,
+  DESTINATION_SCRIPT_BYTES,
   type OutpointSplitCheck,
   type OutpointSplitState,
   type SplitPlan,
@@ -505,6 +508,24 @@ function feeRateDisplay(rate: number | null): string {
   return rate === null ? "…" : `${rate} szats/vB`;
 }
 
+/**
+ * Estimated vsize for one leg's SWEEP (one output, the destination) —
+ * the fee estimate's basis, shown so the user can audit fee = vsize × rate.
+ */
+function estimatedVsizeFor(destination: string, inputCount: number): number {
+  const decoded = decodeBitcoinDestination(destination, "bc");
+  const scriptBytes = decoded
+    ? DESTINATION_SCRIPT_BYTES[decoded.format]
+    : DESTINATION_SCRIPT_BYTES.p2wpkh;
+  return estimateP2wpkhVsize(inputCount, 1, scriptBytes);
+}
+
+/** Effective fee rate of a SIGNED leg: actual fee ÷ actual vsize. */
+function effectiveFeeRate(feeSatoshis: bigint, vsize: number): string {
+  if (!vsize) return "…";
+  return `${(Number(feeSatoshis) / vsize).toFixed(2)} szats/vB`;
+}
+
 // ---------------------------------------------------------------------------
 // Step 5 — sign, export, broadcast, receipts
 // ---------------------------------------------------------------------------
@@ -823,7 +844,7 @@ onBeforeUnmount(() => {
 <template>
   <div>
     <div class="mb-6">
-      <p class="text-xs uppercase tracking-widest text-ecash-500">Wallet utilities</p>
+      <p class="text-sm uppercase tracking-widest text-ecash-500">Wallet utilities</p>
       <h2 class="mt-1 text-2xl font-bold">Toolbox</h2>
       <p class="mt-2 max-w-2xl text-sm text-gray-400">
         Practical wallet-native tools for fork safety, address inspection, and
@@ -841,7 +862,7 @@ onBeforeUnmount(() => {
         <div class="flex items-start justify-between gap-3">
           <h3 class="font-semibold text-white">{{ tool.name }}</h3>
           <span
-            class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
+            class="shrink-0 rounded-full px-2 py-0.5 text-sm font-medium"
             :class="tool.status === 'Featured' ? 'bg-ecash-900 text-ecash-400' : 'bg-gray-800 text-gray-500'"
           >
             {{ tool.status }}
@@ -861,7 +882,7 @@ onBeforeUnmount(() => {
             transaction review.
           </p>
         </div>
-        <span class="rounded-full bg-ecash-900 px-3 py-1 text-xs font-semibold text-ecash-400">
+        <span class="rounded-full bg-ecash-900 px-3 py-1 text-sm font-semibold text-ecash-400">
           Guided
         </span>
       </div>
@@ -929,17 +950,17 @@ onBeforeUnmount(() => {
                 {{ i + 1 }}
               </span>
               <div>
-                <p class="text-xs uppercase tracking-widest text-gray-500">{{ step.eyebrow }}</p>
+                <p class="text-sm uppercase tracking-widest text-gray-500">{{ step.eyebrow }}</p>
                 <p class="mt-1 text-sm font-semibold text-white">{{ step.title }}</p>
               </div>
             </div>
-            <p class="mt-3 text-xs leading-5 text-gray-500">{{ step.summary }}</p>
+            <p class="mt-3 text-sm leading-5 text-gray-500">{{ step.summary }}</p>
           </button>
         </nav>
 
         <!-- Wizard panel -->
         <div class="rounded-xl border border-gray-800 bg-gray-950 p-5">
-          <p class="text-xs uppercase tracking-widest text-ecash-500">
+          <p class="text-sm uppercase tracking-widest text-ecash-500">
             {{ currentStep.eyebrow }}
           </p>
           <h4 class="mt-1 text-xl font-black text-white">{{ currentStep.title }}</h4>
@@ -952,30 +973,30 @@ onBeforeUnmount(() => {
                 <div class="mx-auto flex w-fit rounded bg-white p-2">
                   <QrcodeVue :value="stagingAddress" :size="128" level="M" />
                 </div>
-                <p class="mt-2 text-xs text-gray-500">Funding QR — send the coins you want to split</p>
+                <p class="mt-2 text-sm text-gray-500">Funding QR — send the coins you want to split</p>
               </div>
             </div>
 
             <div>
-              <p class="text-xs uppercase tracking-widest text-gray-500">
+              <p class="text-sm uppercase tracking-widest text-gray-500">
                 BTC staging address
               </p>
-              <p class="mt-3 break-all rounded border border-gray-800 bg-gray-900 p-3 font-mono text-xs text-ecash-400">
+              <p class="mt-3 break-all rounded border border-gray-800 bg-gray-900 p-3 font-mono text-sm text-ecash-400">
                 {{ stagingAddress }}
               </p>
-              <p class="mt-2 text-xs text-gray-500">
+              <p class="mt-2 text-sm text-gray-500">
                 Path {{ stagingPath }} — a dedicated split branch of this
                 wallet's keystore.
               </p>
               <div class="mt-2 flex flex-wrap gap-2">
-                <span class="rounded-full bg-gray-800 px-2 py-0.5 text-xs font-semibold text-gray-300">
+                <span class="rounded-full bg-gray-800 px-2 py-0.5 text-sm font-semibold text-gray-300">
                   {{ BITCOIN_CHAIN_LABEL }}
                 </span>
-                <span class="rounded-full bg-ecash-900 px-2 py-0.5 text-xs font-semibold text-ecash-400">
+                <span class="rounded-full bg-ecash-900 px-2 py-0.5 text-sm font-semibold text-ecash-400">
                   {{ ECASH_CHAIN_LABEL }}
                 </span>
               </div>
-              <p class="mt-2 text-xs leading-5 text-gray-500">
+              <p class="mt-2 text-sm leading-5 text-gray-500">
                 eCash and Bitcoin addresses are byte-identical (HRP "bc"): this
                 one staging address is valid on BOTH chains — that is what makes
                 the wallet-native split possible.
@@ -1008,11 +1029,11 @@ onBeforeUnmount(() => {
                 class="rounded-lg border border-gray-800 bg-gray-900 p-4"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <p class="text-xs text-gray-500">
+                  <p class="text-sm text-gray-500">
                     {{ chainFunding?.chain === "bitcoin" ? BITCOIN_CHAIN_LABEL : ECASH_CHAIN_LABEL }}
                   </p>
                   <span
-                    class="rounded-full px-2 py-0.5 text-xs font-semibold"
+                    class="rounded-full px-2 py-0.5 text-sm font-semibold"
                     :class="chainFunding?.state === 'confirmed' ? 'bg-emerald-900 text-emerald-400' : chainFunding?.state === 'unconfirmed' ? 'bg-amber-900 text-amber-400' : 'bg-gray-800 text-gray-400'"
                   >
                     {{ chainFunding ? fundingStateLabel(chainFunding.state) : "Checking…" }}
@@ -1022,13 +1043,13 @@ onBeforeUnmount(() => {
                   {{ chainFunding ? satsToBtc(chainFunding.totalSats) : "0.00" }}
                   {{ chainFunding?.chain === "bitcoin" ? "BTC" : "ECX" }} staged
                 </p>
-                <p class="mt-1 text-xs text-gray-500">
+                <p class="mt-1 text-sm text-gray-500">
                   {{ chainFunding?.utxos.length ?? 0 }} UTXO(s) ·
                   {{ chainFunding ? satsToBtc(chainFunding.confirmedSats) : "0.00" }} confirmed
                 </p>
                 <p
                   v-if="chainFunding?.state === 'error'"
-                  class="mt-2 break-words text-xs text-red-400"
+                  class="mt-2 break-words text-sm text-red-400"
                 >
                   {{ chainFunding.error }}
                 </p>
@@ -1044,7 +1065,7 @@ onBeforeUnmount(() => {
               >
                 {{ fundingRefreshing ? "Checking…" : "Refresh funding" }}
               </button>
-              <span class="text-xs text-gray-500">
+              <span class="text-sm text-gray-500">
                 Funding needs {{ SPLIT_FUNDING_MIN_CONFIRMATIONS }} confirmations on a chain before its UTXOs become spendable.
               </span>
             </div>
@@ -1057,7 +1078,7 @@ onBeforeUnmount(() => {
               <p class="text-sm font-semibold text-amber-400">
                 Mirror funding to eCash
               </p>
-              <p class="mt-2 text-xs leading-5 text-amber-400/90">
+              <p class="mt-2 text-sm leading-5 text-amber-400/90">
                 Your funding transaction confirmed on Bitcoin but not on eCash.
                 The BTC/eCash replay protection is opt-in, so a plain funding
                 transaction only confirms on eCash when it is broadcast there.
@@ -1097,7 +1118,7 @@ onBeforeUnmount(() => {
                 <li
                   v-for="outcome in mirrorOutcomes"
                   :key="outcome.txid"
-                  class="break-all text-xs"
+                  class="break-all text-sm"
                   :class="outcome.status === 'failed' ? 'text-red-400' : 'text-gray-400'"
                 >
                   {{ outcome.txid.slice(0, 16) }}… —
@@ -1112,7 +1133,7 @@ onBeforeUnmount(() => {
               </ul>
               <p
                 v-if="mirrorOutcomes.some((o) => o.status === 'failed')"
-                class="mt-2 text-xs text-red-400"
+                class="mt-2 text-sm text-red-400"
               >
                 A "missing inputs" rejection means those funding coins do not
                 exist on eCash — they are post-fork Bitcoin (or were already
@@ -1130,7 +1151,7 @@ onBeforeUnmount(() => {
                 :value="ecashDestination"
                 class="mt-1 w-full rounded border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-gray-400"
               />
-              <span class="mt-1 block text-xs text-gray-600">
+              <span class="mt-1 block text-sm text-gray-600">
                 The eCash side of the split is directed into the current wallet
                 ({{ ecashDestPath }}).
               </span>
@@ -1156,25 +1177,37 @@ onBeforeUnmount(() => {
                 autocapitalize="none"
                 autocomplete="off"
                 spellcheck="false"
-                placeholder="bc1q… BTC address you control"
+                placeholder="bc1q… / 1… / 3… BTC address you control"
                 class="mt-1 w-full rounded border px-3 py-2 text-sm"
                 :class="btcReturn && !btcReturnValidation.valid ? 'border-red-700 bg-red-950/30 text-red-300' : 'border-gray-700 bg-gray-900 text-white placeholder-gray-600'"
               />
               <span
                 v-if="btcReturn && !btcReturnValidation.valid"
-                class="mt-1 block text-xs text-red-400"
+                class="mt-1 block text-sm text-red-400"
               >
                 {{ btcReturnValidation.reason }}
               </span>
-              <span class="mt-1 block text-xs text-gray-600">
-                The Bitcoin side of the split goes here. Confirm a BTC return
-                address you control before continuing.
+              <span
+                v-if="btcReturnValidation.valid && btcReturnValidation.format"
+                class="mt-1 block text-sm text-emerald-400"
+              >
+                Recognized: {{
+                  btcReturnValidation.format === "p2wpkh" ? "native SegWit (P2WPKH)"
+                  : btcReturnValidation.format === "p2pkh" ? "legacy (P2PKH)"
+                  : "SegWit-compatible (P2SH)"
+                }} — funds stay under your existing wallet's control.
+              </span>
+              <span class="mt-1 block text-sm text-gray-600">
+                The Bitcoin side of the split goes here. Bech32 (bc1q…),
+                legacy P2PKH (1…) and P2SH (3…) are all supported — any
+                standard mainnet BTC address you control. Confirm it before
+                continuing.
               </span>
             </label>
 
             <p
               v-if="sourceSuggestion"
-              class="rounded border border-gray-800 bg-gray-900 p-3 text-xs text-gray-400"
+              class="rounded border border-gray-800 bg-gray-900 p-3 text-sm text-gray-400"
             >
               Detected source candidate:
               <span class="break-all font-mono text-gray-300">{{ sourceSuggestion }}</span>
@@ -1182,7 +1215,7 @@ onBeforeUnmount(() => {
               suggestion only and is never filled in for you.
             </p>
 
-            <div class="rounded-lg border border-amber-800 bg-amber-950/30 p-3 text-xs text-amber-400">
+            <div class="rounded-lg border border-amber-800 bg-amber-950/30 p-3 text-sm text-amber-400">
               If funds came from an exchange, custodian, or change output,
               choose a safe BTC destination before continuing.
             </div>
@@ -1218,7 +1251,7 @@ onBeforeUnmount(() => {
 
             <p
               v-if="!destinationsReady"
-              class="text-xs text-gray-500"
+              class="text-sm text-gray-500"
             >
               Both destinations must be confirmed to continue.
             </p>
@@ -1228,7 +1261,7 @@ onBeforeUnmount(() => {
           <div v-else-if="activeStep === 3" class="mt-5 space-y-4">
             <div
               v-if="stagedLargeValue"
-              class="rounded-lg border border-yellow-800 bg-yellow-950/30 p-3 text-xs text-yellow-500"
+              class="rounded-lg border border-yellow-800 bg-yellow-950/30 p-3 text-sm text-yellow-500"
             >
               Large value staged: for high-value splits, prefer the signed
               desktop/offline flow (docs/coin-splitting.md). The browser flow
@@ -1241,12 +1274,12 @@ onBeforeUnmount(() => {
               :key="card.chain"
               class="rounded-lg border border-gray-800 bg-gray-900 p-4"
             >
-              <p class="text-xs uppercase tracking-widest text-gray-500">
+              <p class="text-sm uppercase tracking-widest text-gray-500">
                 {{ card.chain === "bitcoin" ? BITCOIN_CHAIN_LABEL : ECASH_CHAIN_LABEL }} inputs
               </p>
               <p
                 v-if="!card.snapshot || card.snapshot.utxos.length === 0"
-                class="mt-2 text-xs text-gray-500"
+                class="mt-2 text-sm text-gray-500"
               >
                 No funding UTXOs observed on this chain yet.
               </p>
@@ -1254,7 +1287,7 @@ onBeforeUnmount(() => {
                 <li
                   v-for="u in card.snapshot?.utxos ?? []"
                   :key="utxoKey(u.txid, u.vout)"
-                  class="flex items-center gap-2 text-xs"
+                  class="flex items-center gap-2 text-sm"
                   :class="u.confirmations < SPLIT_FUNDING_MIN_CONFIRMATIONS ? 'opacity-50' : ''"
                 >
                   <input
@@ -1272,7 +1305,7 @@ onBeforeUnmount(() => {
 
             <p
               v-if="planError"
-              class="rounded-lg border border-red-800 bg-red-950/30 p-3 text-xs text-red-400"
+              class="rounded-lg border border-red-800 bg-red-950/30 p-3 text-sm text-red-400"
             >
               {{ planError }}
             </p>
@@ -1280,13 +1313,16 @@ onBeforeUnmount(() => {
             <!-- Plan summary -->
             <div v-if="plan" class="grid gap-3 sm:grid-cols-2">
               <div class="rounded-lg border border-gray-800 bg-gray-900 p-4">
-                <p class="text-xs uppercase tracking-widest text-gray-500">
+                <p class="text-sm uppercase tracking-widest text-gray-500">
                   eCash leg — {{ ECASH_CHAIN_LABEL }}
                 </p>
-                <ul class="mt-3 space-y-1 text-xs text-gray-300">
+                <ul class="mt-3 space-y-1 text-sm text-gray-300">
                   <li>Inputs: {{ plan.ecash.inputs.length }} UTXO(s) — {{ satsToBtc(plan.ecash.totalInputSatoshis) }} ECX</li>
                   <li>Destination: {{ satsToBtc(plan.ecash.amountSatoshis) }} ECX → this wallet</li>
-                  <li>Fee: {{ satsToBtc(plan.ecash.feeSatoshis) }} ECX ({{ feeRateDisplay(ecashFeeRate) }})</li>
+                  <li>
+                    Fee (estimated): {{ satsToBtc(plan.ecash.feeSatoshis) }} ECX
+                    — {{ feeRateDisplay(ecashFeeRate) }} × ≈{{ estimatedVsizeFor(plan.ecash.destination, plan.ecash.inputs.length) }} vB
+                  </li>
                   <li>
                     Replay marker: nLockTime {{ plan.ecash.lockTime }} + RBF
                     sequence — confirms ONLY on eCash
@@ -1294,18 +1330,21 @@ onBeforeUnmount(() => {
                 </ul>
               </div>
               <div class="rounded-lg border border-gray-800 bg-gray-900 p-4">
-                <p class="text-xs uppercase tracking-widest text-gray-500">
+                <p class="text-sm uppercase tracking-widest text-gray-500">
                   Bitcoin leg — {{ BITCOIN_CHAIN_LABEL }}
                 </p>
                 <template v-if="plan.bitcoin">
-                  <ul class="mt-3 space-y-1 text-xs text-gray-300">
+                  <ul class="mt-3 space-y-1 text-sm text-gray-300">
                     <li>Inputs: {{ plan.bitcoin.inputs.length }} UTXO(s) — {{ satsToBtc(plan.bitcoin.totalInputSatoshis) }} BTC</li>
                     <li>Return: {{ satsToBtc(plan.bitcoin.amountSatoshis) }} BTC → your confirmed address</li>
-                    <li>Fee: {{ satsToBtc(plan.bitcoin.feeSatoshis) }} BTC ({{ feeRateDisplay(bitcoinFeeRate) }})</li>
+                    <li>
+                      Fee (estimated): {{ satsToBtc(plan.bitcoin.feeSatoshis) }} BTC
+                      — {{ feeRateDisplay(bitcoinFeeRate) }} × ≈{{ estimatedVsizeFor(plan.bitcoin.destination, plan.bitcoin.inputs.length) }} vB
+                    </li>
                     <li>Plain Bitcoin transaction — broadcasts AFTER the eCash leg confirms</li>
                   </ul>
                 </template>
-                <p v-else class="mt-3 text-xs text-gray-500">
+                <p v-else class="mt-3 text-sm text-gray-500">
                   No Bitcoin-chain funding staged — this is an eCash-only split
                   (the BTC side of these coins stays where it is).
                 </p>
@@ -1317,7 +1356,7 @@ onBeforeUnmount(() => {
           <div v-else class="mt-5 space-y-4">
             <div
               v-if="stagedLargeValue"
-              class="rounded-lg border border-yellow-800 bg-yellow-950/30 p-3 text-xs text-yellow-500"
+              class="rounded-lg border border-yellow-800 bg-yellow-950/30 p-3 text-sm text-yellow-500"
             >
               High-value split: the safest release path is the signed
               desktop/offline flow. See docs/coin-splitting.md.
@@ -1331,13 +1370,13 @@ onBeforeUnmount(() => {
             >
               Sign both legs locally
             </button>
-            <p v-if="!destinationsConfirmed" class="text-xs text-gray-500">
+            <p v-if="!destinationsConfirmed" class="text-sm text-gray-500">
               Confirm the destinations (step 3) before signing.
             </p>
 
             <p
               v-if="signError"
-              class="rounded-lg border border-red-800 bg-red-950/30 p-3 text-xs text-red-400"
+              class="rounded-lg border border-red-800 bg-red-950/30 p-3 text-sm text-red-400"
             >
               {{ signError }}
             </p>
@@ -1352,48 +1391,56 @@ onBeforeUnmount(() => {
                   eCash leg — {{ ECASH_CHAIN_LABEL }}
                 </p>
                 <span
-                  class="rounded-full px-2 py-0.5 text-xs font-semibold"
+                  class="rounded-full px-2 py-0.5 text-sm font-semibold"
                   :class="safetyEcash.level === 'ok' ? 'bg-emerald-900 text-emerald-400' : safetyEcash.level === 'export-only' ? 'bg-amber-900 text-amber-400' : 'bg-red-900 text-red-400'"
                 >
                   {{ safetyEcash.level }}
                 </span>
               </div>
-              <p class="mt-2 break-all font-mono text-xs text-gray-400">
+              <p class="mt-2 break-all font-mono text-sm text-gray-400">
                 txid {{ signedEcash.txid }}
               </p>
-              <p class="mt-1 text-xs text-gray-500">
+              <p class="mt-1 text-sm text-gray-500">
                 nLockTime {{ signedEcash.lockTime }} — replay marker
                 {{ safetyEcash.replayMarkerVerified ? "VERIFIED" : "NOT VERIFIED" }}
               </p>
-              <ul class="mt-2 space-y-1 text-xs text-gray-400">
+              <ul class="mt-2 space-y-1 text-sm text-gray-400">
+                <li>Amount: {{ satsToBtc(signedEcash.amountSatoshis) }} ECX → this wallet</li>
+                <li>
+                  Fee (actual): {{ satsToBtc(signedEcash.feeSatoshis) }} ECX —
+                  {{ signedEcash.vsize }} vB
+                  ({{ effectiveFeeRate(signedEcash.feeSatoshis, signedEcash.vsize) }})
+                </li>
+              </ul>
+              <ul class="mt-2 space-y-1 text-sm text-gray-400">
                 <li v-for="reason in safetyEcash.reasons" :key="reason">• {{ reason }}</li>
               </ul>
               <p
                 v-for="warning in safetyEcash.warnings"
                 :key="warning"
-                class="mt-2 rounded border border-yellow-800 bg-yellow-950/30 p-2 text-xs text-yellow-500"
+                class="mt-2 rounded border border-yellow-800 bg-yellow-950/30 p-2 text-sm text-yellow-500"
               >
                 {{ warning }}
               </p>
               <details class="mt-3">
-                <summary class="cursor-pointer text-xs text-gray-400">
+                <summary class="cursor-pointer text-sm text-gray-400">
                   Raw signed transaction hex (reviewable before broadcast)
                 </summary>
-                <p class="mt-2 max-h-40 overflow-y-auto break-all rounded bg-gray-950 p-2 font-mono text-xs text-gray-400">
+                <p class="mt-2 max-h-40 overflow-y-auto break-all rounded bg-gray-950 p-2 font-mono text-sm text-gray-400">
                   {{ signedEcash.hex }}
                 </p>
               </details>
               <div class="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  class="rounded bg-gray-800 px-3 py-1.5 text-xs font-semibold text-gray-300 hover:bg-gray-700"
+                  class="rounded bg-gray-800 px-3 py-1.5 text-sm font-semibold text-gray-300 hover:bg-gray-700"
                   @click="copyText(signedEcash.hex, 'ecash-hex')"
                 >
                   {{ copied === "ecash-hex" ? "Copied ✓" : "Copy raw tx" }}
                 </button>
                 <button
                   type="button"
-                  class="rounded bg-gray-800 px-3 py-1.5 text-xs font-semibold text-gray-300 hover:bg-gray-700"
+                  class="rounded bg-gray-800 px-3 py-1.5 text-sm font-semibold text-gray-300 hover:bg-gray-700"
                   @click="downloadHex(`split-ecash-leg-${signedEcash.txid}.hex`, signedEcash.hex)"
                 >
                   Download raw tx
@@ -1402,7 +1449,7 @@ onBeforeUnmount(() => {
                   :href="explorerTxUrl('ecash', signedEcash.txid)"
                   target="_blank"
                   rel="noopener"
-                  class="rounded border border-gray-700 px-3 py-1.5 text-xs font-semibold text-gray-400 hover:bg-gray-800"
+                  class="rounded border border-gray-700 px-3 py-1.5 text-sm font-semibold text-gray-400 hover:bg-gray-800"
                 >
                   Explorer ↗
                 </a>
@@ -1418,7 +1465,7 @@ onBeforeUnmount(() => {
                   Broadcast eCash leg
                 </button>
                 <template v-else>
-                  <p class="text-xs text-gray-400">
+                  <p class="text-sm text-gray-400">
                     Explicit confirmation: broadcasting now confirms the split on
                     eCash ONLY (the replay marker keeps this transaction off
                     Bitcoin).
@@ -1444,7 +1491,7 @@ onBeforeUnmount(() => {
               </div>
               <div
                 v-if="ecashReceipt"
-                class="mt-3 rounded border p-3 text-xs"
+                class="mt-3 rounded border p-3 text-sm"
                 :class="ecashReceipt.accepted ? 'border-emerald-800 bg-emerald-950/30 text-emerald-400' : 'border-red-800 bg-red-950/30 text-red-400'"
               >
                 <p class="break-all">
@@ -1469,44 +1516,55 @@ onBeforeUnmount(() => {
                   Bitcoin leg — {{ BITCOIN_CHAIN_LABEL }}
                 </p>
                 <span
-                  class="rounded-full px-2 py-0.5 text-xs font-semibold"
+                  class="rounded-full px-2 py-0.5 text-sm font-semibold"
                   :class="safetyBitcoin.level === 'ok' ? 'bg-emerald-900 text-emerald-400' : safetyBitcoin.level === 'export-only' ? 'bg-amber-900 text-amber-400' : 'bg-red-900 text-red-400'"
                 >
                   {{ safetyBitcoin.level }}
                 </span>
               </div>
-              <p class="mt-2 break-all font-mono text-xs text-gray-400">
+              <p class="mt-2 break-all font-mono text-sm text-gray-400">
                 txid {{ signedBitcoin.txid }}
               </p>
-              <ul class="mt-2 space-y-1 text-xs text-gray-400">
+              <ul class="mt-2 space-y-1 text-sm text-gray-400">
+                <li>
+                  Return: {{ satsToBtc(signedBitcoin.amountSatoshis) }} BTC →
+                  {{ btcReturn }}
+                </li>
+                <li>
+                  Fee (actual): {{ satsToBtc(signedBitcoin.feeSatoshis) }} BTC —
+                  {{ signedBitcoin.vsize }} vB
+                  ({{ effectiveFeeRate(signedBitcoin.feeSatoshis, signedBitcoin.vsize) }})
+                </li>
+              </ul>
+              <ul class="mt-2 space-y-1 text-sm text-gray-400">
                 <li v-for="reason in safetyBitcoin.reasons" :key="reason">• {{ reason }}</li>
               </ul>
               <p
                 v-for="warning in safetyBitcoin.warnings"
                 :key="warning"
-                class="mt-2 rounded border border-yellow-800 bg-yellow-950/30 p-2 text-xs text-yellow-500"
+                class="mt-2 rounded border border-yellow-800 bg-yellow-950/30 p-2 text-sm text-yellow-500"
               >
                 {{ warning }}
               </p>
               <details class="mt-3">
-                <summary class="cursor-pointer text-xs text-gray-400">
+                <summary class="cursor-pointer text-sm text-gray-400">
                   Raw signed transaction hex (reviewable before broadcast)
                 </summary>
-                <p class="mt-2 max-h-40 overflow-y-auto break-all rounded bg-gray-950 p-2 font-mono text-xs text-gray-400">
+                <p class="mt-2 max-h-40 overflow-y-auto break-all rounded bg-gray-950 p-2 font-mono text-sm text-gray-400">
                   {{ signedBitcoin.hex }}
                 </p>
               </details>
               <div class="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  class="rounded bg-gray-800 px-3 py-1.5 text-xs font-semibold text-gray-300 hover:bg-gray-700"
+                  class="rounded bg-gray-800 px-3 py-1.5 text-sm font-semibold text-gray-300 hover:bg-gray-700"
                   @click="copyText(signedBitcoin.hex, 'btc-hex')"
                 >
                   {{ copied === "btc-hex" ? "Copied ✓" : "Copy raw tx" }}
                 </button>
                 <button
                   type="button"
-                  class="rounded bg-gray-800 px-3 py-1.5 text-xs font-semibold text-gray-300 hover:bg-gray-700"
+                  class="rounded bg-gray-800 px-3 py-1.5 text-sm font-semibold text-gray-300 hover:bg-gray-700"
                   @click="downloadHex(`split-bitcoin-leg-${signedBitcoin.txid}.hex`, signedBitcoin.hex)"
                 >
                   Download raw tx
@@ -1523,7 +1581,7 @@ onBeforeUnmount(() => {
                   Broadcast Bitcoin leg
                 </button>
                 <template v-else>
-                  <p class="text-xs text-gray-400">
+                  <p class="text-sm text-gray-400">
                     Explicit confirmation: broadcasting sends the staged BTC to
                     your confirmed return address.
                   </p>
@@ -1548,7 +1606,7 @@ onBeforeUnmount(() => {
               </div>
               <div
                 v-if="bitcoinReceipt"
-                class="mt-3 rounded border p-3 text-xs"
+                class="mt-3 rounded border p-3 text-sm"
                 :class="bitcoinReceipt.accepted ? 'border-emerald-800 bg-emerald-950/30 text-emerald-400' : 'border-red-800 bg-red-950/30 text-red-400'"
               >
                 <p class="break-all">
@@ -1581,7 +1639,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="mt-5 rounded-lg border border-yellow-800 bg-yellow-950/30 p-3 text-xs text-yellow-500">
+      <div class="mt-5 rounded-lg border border-yellow-800 bg-yellow-950/30 p-3 text-sm text-yellow-500">
         Coin splitting should use this wallet's local keystore, wallet-controlled
         UTXOs, explicit coin selection, and full transaction review. Do not
         paste your seed phrase into a separate website or third-party tool.
@@ -1600,7 +1658,7 @@ onBeforeUnmount(() => {
             it to a staging address).
           </p>
         </div>
-        <span class="rounded-full bg-gray-800 px-3 py-1 text-xs font-semibold text-gray-300">
+        <span class="rounded-full bg-gray-800 px-3 py-1 text-sm font-semibold text-gray-300">
           Read-only
         </span>
       </div>
@@ -1652,7 +1710,7 @@ onBeforeUnmount(() => {
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-sm font-semibold text-white">{{ checkResult.headline }}</p>
           <span
-            class="rounded-full px-3 py-1 text-xs font-semibold"
+            class="rounded-full px-3 py-1 text-sm font-semibold"
             :class="stateBadgeClass(checkResult)"
           >
             {{ stateLabel(checkResult.state) }}
@@ -1661,7 +1719,7 @@ onBeforeUnmount(() => {
         <p class="mt-2 text-sm leading-6 text-gray-400">{{ checkResult.detail }}</p>
 
         <div class="mt-4 grid gap-2 sm:grid-cols-2">
-          <div class="rounded-lg border border-gray-800 bg-gray-900 p-3 text-xs text-gray-400">
+          <div class="rounded-lg border border-gray-800 bg-gray-900 p-3 text-sm text-gray-400">
             <p class="font-semibold text-gray-300">{{ BITCOIN_CHAIN_LABEL }}</p>
             <p class="mt-1">
               {{
@@ -1673,7 +1731,7 @@ onBeforeUnmount(() => {
               }}{{ checkResult.bitcoinSpent ? " by " + (checkResult.bitcoinSpendingTxid ?? "?").slice(0, 16) + "…" : "" }}
             </p>
           </div>
-          <div class="rounded-lg border border-gray-800 bg-gray-900 p-3 text-xs text-gray-400">
+          <div class="rounded-lg border border-gray-800 bg-gray-900 p-3 text-sm text-gray-400">
             <p class="font-semibold text-gray-300">{{ ECASH_CHAIN_LABEL }}</p>
             <p class="mt-1">
               {{
@@ -1696,7 +1754,7 @@ onBeforeUnmount(() => {
             :href="explorerTxUrl('bitcoin', checkTxid.trim())"
             target="_blank"
             rel="noopener"
-            class="rounded border border-gray-700 px-3 py-1.5 text-xs font-semibold text-gray-400 hover:bg-gray-800"
+            class="rounded border border-gray-700 px-3 py-1.5 text-sm font-semibold text-gray-400 hover:bg-gray-800"
           >
             BTC explorer ↗
           </a>
@@ -1704,7 +1762,7 @@ onBeforeUnmount(() => {
             :href="explorerTxUrl('ecash', checkTxid.trim())"
             target="_blank"
             rel="noopener"
-            class="rounded border border-gray-700 px-3 py-1.5 text-xs font-semibold text-gray-400 hover:bg-gray-800"
+            class="rounded border border-gray-700 px-3 py-1.5 text-sm font-semibold text-gray-400 hover:bg-gray-800"
           >
             eCash explorer ↗
           </a>
