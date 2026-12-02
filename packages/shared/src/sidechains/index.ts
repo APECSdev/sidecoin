@@ -36,3 +36,4 @@ export type {
   ParsedDepositString,
   PointBytes,
 } from "./thunder";
+export * from "./deposit-lifecycle";

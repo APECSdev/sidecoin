@@ -731,6 +731,21 @@ create tokens-assets (Flush-only) via OUR OWN infra on orch-1:**
   (zside supported natively: node 26098 / index 23098 mainnet), node =
   thunder-orchard on the Quasar behind our backboned gRPC. Phase 2 =
   Orchard shielded receive/send (ZIP-32; heavy).
+- TIER-A DEPOSIT TRACKER — SHARED MACHINE SHIPPED (2026-12-01):
+  packages/shared/src/sidechains/deposit-lifecycle.ts (exported via the
+  sidechains barrel) — the pure state machine
+  l1_broadcast -> l1_confirmed -> l2_credited (+ l1_dropped after a
+  3-poll grace), fed by two PUBLIC signals both apps already reach: L1
+  esplora GET /tx/{txid} (status/confirmations/timestamps; 404 =
+  mempool-evicted) and the index GET /deposit/{mainchain_txid} (the
+  sidechain credit + its sidechain block — LIVE-VERIFIED with the real
+  receipts: 19e1cbd8 -> block 431, 842b4b35 -> block 430). 8 tests in
+  the shared suite. NEXT (app wiring): mobile — a usePendingDeposits
+  hook over the local history store (recordTransaction already keeps
+  the txids) + a getThunderDepositCredit(txid) helper in
+  thunderEsplora.ts + an L1 tx-status helper in api/index.ts; wallet —
+  the same as a composable. UI: deposit rows show
+  DEPOSIT_STATE_LABELS + the running confirmation count.
 - MEMPOOL / DEPOSIT-LIFECYCLE TICKET REVIEW (team notes 2026-06-07,
   reviewed 2026-12-01): premise matches the live incident (deposits are
   invisible between L1 confirm and sidechain credit). THE JUNE BLOCKER
