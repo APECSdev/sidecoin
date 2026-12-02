@@ -705,6 +705,47 @@ create tokens-assets (Flush-only) via OUR OWN infra on orch-1:**
   /deposits route shows recent credits 48M/100k/91,100 sats at sidechain
   blocks 410-427, and per the README deposits appear in /utxo like any
   coin, so the balance path is complete once ingested.
+- ZSIDE TRANSPARENT STUDY (GO 2026-12-01, first pass — repo cloned at
+  tmp/zside-review/thunder-orchard): zSide = thunder-rust SIBLING
+  (iwakura-rein/thunder-orchard; same layout, same bip300301_enforcer
+  submodule, headless RPC, Dockerfile). THE MACHINERY IS THE SAME AS
+  THUNDER'S — the port is mostly a new derivation path:
+  - Transparent keys: BIP-32 xpriv along m/43'/1899'/0'/98'/0'/index
+    (hardened-or-not branch on the final index; secret_scalar ->
+    ristretto SigningKey).
+  - Address: blake3 XOF(20 bytes) of the compressed ristretto element —
+    IDENTICAL to Thunder's address scheme (types/authorization.rs
+    get_address). Credit addresses are RAW base58(20 bytes), no version
+    byte — matches the observed mainchain OP_RETURN credits (Z39x…,
+    3oxG…).
+  - Authorization: {verifying_key, signature} borsh, FROST
+    ristretto255 — same family our shared thunder module implements.
+  - Orchard (phase 2, shielded): m/43'/1899'/0'/98'/2'/0' ->
+    orchard::SpendingKey::from_zip32_seed, address_at(index,
+    Scope::External).
+  - Wallet seed: standard BIP-39 12-word (app/gui/seed.rs).
+  PHASE 1 PLAN (transparent "REAL support"): shared
+  packages/shared/src/sidechains/zside/ (reuse the thunder ristretto/
+  FROST/borsh/tx machinery, new keyScheme derivation), registry entry,
+  s98_ deposits (shared builder), balance/history via drivechain-esplora
+  (zside supported natively: node 26098 / index 23098 mainnet), node =
+  thunder-orchard on the Quasar behind our backboned gRPC. Phase 2 =
+  Orchard shielded receive/send (ZIP-32; heavy).
+- MEMPOOL / DEPOSIT-LIFECYCLE TICKET REVIEW (team notes 2026-06-07,
+  reviewed 2026-12-01): premise matches the live incident (deposits are
+  invisible between L1 confirm and sidechain credit). THE JUNE BLOCKER
+  IS RESOLVED: our own pruned backboned IS the mainchain/enforcer
+  endpoint the ticket wanted (local gRPC, orch-1). RECOMMENDED SPLIT:
+  Tier-A (client-side, no infra, ships first): the app KNOWS its own
+  deposit txids — poll the public L1 esplora for status/
+  confirmations/timestamps -> l1_broadcast/l1_confirmed states, plus the
+  sidechain mempool ALREADY served by the thunder index
+  (/address/{a}/txs/mempool, /mempool — the index holds the unconfirmed
+  set). Tier-B (the ticket proper): full lifecycle rows + ctip_seq +
+  reorg/drop + INCOMING-deposit discovery via our backboned gRPC +
+  indexer. Note: l1_confirmations/l1_confirmed_ts for OWN deposits need
+  no enforcer — esplora serves them per-txid; the enforcer adds ctip_seq
+  + authoritative reorgs + discovery.
 - FLUSH SPEC STUDY (GO 2026-11-30, first pass): backbone-flush is the
   FastBlocks+BitAssets template family (the doc set works the "Layers"
   CHN-slot-7 example; flush = eCash slot 46, flx1 bech32, RPC 8254).
