@@ -627,6 +627,27 @@ create tokens-assets (Flush-only) via OUR OWN infra on orch-1:**
   shared networks.ts). orch-1 (2 vCPU / 1.9G RAM / 32G free disk / Docker,
   ufw 22-only) FITS thunder-rust + Postgres + the index; serve via a
   Cloudflare tunnel (no inbound ports on the hardened box).
+- ORCH-1 PARTIAL UPGRADE — PLANNED, owner budget window "upcoming weeks"
+  (decided 2026-12-01; provider/pricing details deliberately NOT recorded
+  here): **+2 GB RAM + 50 GB disk → 4 GB / ~90 GB total, CPU unchanged.**
+  That is the whole ask; it fits the conservative spec. FULLY STAGED AS
+  OF 2026-12-01 (bump day = config + start, no builds, no downloads):
+  (1) backboned v0.2.7 — prebuilt, SHA256SUMS-verified, RUNS on the box
+  (libzmq5 installed), -prune + assumeutxo confirmed in its help text —
+  the pruned mainchain node that serves the enforcer gRPC to BOTH
+  sidechain nodes (~25 GB datadir; the post-fork window is only ~12.7k
+  mostly-empty blocks); (2) flushd 8.4.1 — prebuilt, checksum-verified,
+  flush.conf staged (dbcache=200, mainchain via backboned's local gRPC
+  once it runs); (3) drivechain-esplora docker image BUILT; (4)
+  thunder-rust image building in background (CARGO_BUILD_JOBS=1);
+  (5) compose + tunnel plan in ~/thunder-selfhost/. Bump-day runbook:
+  start backboned pruned (assumeutxo bootstrap, hours not days) ->
+  start flushd (-mainchaingrpc=127.0.0.1:50051 local) -> postgres +
+  esplora up -> indexer live -> honest Flush balances in both wallets ->
+  thunder node + its index flip on the same backboned gRPC.
+  The external ASKS to block-fabric/L2L (gRPC endpoint, balance
+  endpoint, signing timeline, zSide spec) are DROPPED per owner order —
+  the pruned-backbone path removes the need.
 - FLUSH NODE ON CURRENT HARDWARE (owner 2026-11-30/12-01: NO upgrade
   budget) — YES, it fits: flushd itself is small (prebuilt binary
   flush-8.4.1-x86_64-linux-gnu.tar.gz, checksum-verified, staged at
