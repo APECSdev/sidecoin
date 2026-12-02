@@ -933,7 +933,15 @@ deposit tracker on their committed `L1TxStatus`) was in flight all
 session — stage explicit paths only, never `git add -A`.
 
 **Still queued:** BitNames signet (L2L outreach; check orch-1 watchtower
-first), Send coin-control real UTXOs (the Toolbox split tool is DONE —
+first) — extended 2026-12-02: the watchtower now ALSO trips for
+`TRUTHCOIN_SIGNET_UNBLOCKED` (slot 13, owner-armed same day) and
+`BITNAMES_MAINNET_APPEARED` / `TRUTHCOIN_MAINNET_APPEARED` if either
+enters the mainnet slot map; both ghcr node images verified pullable
+(bitnames sha-2a9fd14, truthcoin sha-de1aa6f; neither chain live on
+signet — slots 2/13 both empty CTIP); **BitAssets slot 4 IS live on
+signet but owner-DECLINED (2026-12-02) — Flush is the asset platform,
+do not propose or add it** (it still sits in BASIC entitlements pending
+a removal sweep). Send coin-control real UTXOs (the Toolbox split tool is DONE —
 shipped + live-proven above), the wallet platforms.ts FreeBank scaffold
 gap, apecs.dev cutover (blocked on Worker secrets), MR !59757 reopen
 ONLY on owner sign-off, font-floor audits of legacy surfaces outside
