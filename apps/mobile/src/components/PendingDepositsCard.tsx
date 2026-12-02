@@ -83,16 +83,16 @@ const styles = StyleSheet.create({
   },
   txid: {
     color: "#a1a1aa",
-    fontSize: 12,
+    fontSize: 14,
   },
   state: {
     marginTop: 4,
     color: "#e4e4e7",
-    fontSize: 13,
+    fontSize: 14,
   },
   confirmations: {
     marginTop: 2,
     color: "#52525b",
-    fontSize: 12,
+    fontSize: 14,
   },
 });

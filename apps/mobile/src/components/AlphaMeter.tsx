@@ -226,7 +226,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 1.5,
     textTransform: "uppercase",
-    marginTop: 18,
+    marginTop: 16,
   },
   sheetBody: {
     color: GRAY[300],
@@ -257,6 +257,6 @@ const styles = StyleSheet.create({
     color: GRAY[500],
     fontSize: 14,
     lineHeight: 20,
-    marginTop: 18,
+    marginTop: 16,
   },
 });

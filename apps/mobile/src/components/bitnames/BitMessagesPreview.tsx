@@ -251,7 +251,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   heroEyebrow: {
-    fontSize: 12,
+    fontSize: 14,
     textTransform: "uppercase",
     letterSpacing: 2,
     color: "#fb923c",
@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   livePillText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "900",
     textTransform: "uppercase",
     letterSpacing: 1,
@@ -278,7 +278,7 @@ const styles = StyleSheet.create({
   },
   heroSubtitle: {
     fontSize: 14,
-    lineHeight: 22,
+    lineHeight: 20,
     color: GRAY[400],
   },
   statsRow: {
@@ -301,17 +301,17 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
   },
   statValueAmber: {
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: "900",
     color: "#fbbf24",
   },
   statValueEcash: {
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: "900",
     color: "#fb923c",
   },
   statLabel: {
-    fontSize: 10,
+    fontSize: 14,
     textTransform: "uppercase",
     letterSpacing: 1,
     color: GRAY[500],
@@ -339,14 +339,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   eyebrow: {
-    fontSize: 12,
+    fontSize: 14,
     textTransform: "uppercase",
     letterSpacing: 2,
     color: GRAY[500],
   },
   sectionTitle: {
     marginTop: 8,
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "900",
     color: "#ffffff",
   },
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   resolvedPillText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "900",
     color: "#fdba74",
   },
@@ -400,7 +400,7 @@ const styles = StyleSheet.create({
   infoBoxBody: {
     marginTop: 8,
     fontSize: 14,
-    lineHeight: 22,
+    lineHeight: 20,
     color: GRAY[400],
   },
   primaryButton: {
@@ -439,7 +439,7 @@ const styles = StyleSheet.create({
   },
   contactUseCase: {
     marginTop: 4,
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[500],
   },
   emptyBox: {
@@ -472,12 +472,12 @@ const styles = StyleSheet.create({
   },
   threadBody: {
     fontSize: 14,
-    lineHeight: 22,
+    lineHeight: 20,
     color: GRAY[200],
   },
   threadTime: {
     marginTop: 8,
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[500],
   },
 });

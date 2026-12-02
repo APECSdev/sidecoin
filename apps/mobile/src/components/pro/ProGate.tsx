@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
   },
   description: {
     marginTop: 10,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 20,
     color: GRAY[300],
   },
@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   benefitText: {
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[300],
   },
   check: {

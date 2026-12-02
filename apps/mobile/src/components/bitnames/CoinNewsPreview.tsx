@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   heroEyebrow: {
-    fontSize: 11,
+    fontSize: 14,
     textTransform: "uppercase",
     letterSpacing: 2.5,
     color: ECASH[500],
@@ -434,7 +434,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   livePillText: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "900",
     textTransform: "uppercase",
     letterSpacing: 1,
@@ -447,13 +447,13 @@ const styles = StyleSheet.create({
   },
   heroBody: {
     marginTop: 12,
-    fontSize: 13,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
     color: GRAY[400],
   },
   warningText: {
     marginTop: 12,
-    fontSize: 13,
+    fontSize: 14,
     color: "#eab308",
   },
   statsRow: {
@@ -476,12 +476,12 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
   },
   heroStatValue: {
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: "900",
     color: ECASH[400],
   },
   heroStatLabel: {
-    fontSize: 10,
+    fontSize: 14,
     textTransform: "uppercase",
     letterSpacing: 1,
     color: GRAY[500],
@@ -505,7 +505,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   feedTitle: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "900",
   },
   feedSubtitle: {
@@ -526,7 +526,7 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
   disabledSelectText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: "#ffffff",
   },
@@ -540,14 +540,14 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   broadcastButtonText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "900",
     color: "#ffffff",
   },
   loadingText: {
     paddingHorizontal: 20,
     paddingVertical: 24,
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[400],
   },
   emptyText: {
@@ -564,7 +564,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   th: {
-    fontSize: 11,
+    fontSize: 14,
     textTransform: "uppercase",
     letterSpacing: 2,
     color: GRAY[500],
@@ -577,12 +577,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   tdMono: {
-    fontSize: 11,
+    fontSize: 14,
     color: GRAY[300],
     fontFamily: "monospace",
   },
   tdTitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: "#ffffff",
   },
@@ -600,7 +600,7 @@ const styles = StyleSheet.create({
     borderTopColor: GRAY[900],
     paddingHorizontal: 20,
     paddingVertical: 12,
-    fontSize: 11,
+    fontSize: 14,
     color: GRAY[600],
   },
 });

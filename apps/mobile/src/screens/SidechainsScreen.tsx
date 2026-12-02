@@ -300,7 +300,7 @@ export function SidechainsScreen(): React.JSX.Element {
   return (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={[styles.rootContent, { paddingTop: insets.top + 20 }]}
+      contentContainerStyle={[styles.rootContent, { paddingTop: insets.top + 16 }]}
     >
       <Card style={styles.hero}>
         <Eyebrow>Drivechains Financial Hub</Eyebrow>
@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
   },
   // ScrollView content container -- see the note in ReceiveScreen.tsx.
   rootContent: {
-    padding: 20,
+    padding: 16, // 16dp gutter — M3 compact margin, matches the shared Screen shell
     paddingBottom: 48,
     gap: 16,
   },
@@ -435,12 +435,12 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
   },
   addressErrorText: {
-    fontSize: 13,
+    fontSize: 14,
     color: "#fcd34d",
   },
   loadErrorText: {
     marginTop: 4,
-    fontSize: 13,
+    fontSize: 14,
     // Rendered inside the error-tone Alert, whose background is dark red
     // (#2a0d0d). Without an explicit colour this text falls back to the
     // default dark text colour and is unreadable. Matches
@@ -468,7 +468,7 @@ const styles = StyleSheet.create({
   },
   platformTagline: {
     marginTop: 4,
-    fontSize: 12,
+    fontSize: 14,
   },
   platformBadges: {
     alignItems: "flex-end",
@@ -476,7 +476,7 @@ const styles = StyleSheet.create({
   },
   platformDescription: {
     marginTop: 12,
-    fontSize: 13,
+    fontSize: 14,
   },
   platformMeta: {
     marginTop: 12,
@@ -485,7 +485,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   slotMono: {
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[600],
   },
   openButton: {
@@ -499,12 +499,12 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   addressLabel: {
-    fontSize: 12,
+    fontSize: 14,
     marginBottom: 4,
   },
   addressText: {
     fontFamily: "monospace",
-    fontSize: 12,
+    fontSize: 14,
     color: ECASH[400],
   },
   copyButton: {

@@ -258,7 +258,7 @@ export function DashboardScreen(): React.JSX.Element {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 20 }]}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
     >
       <View style={styles.heading}>
         <View style={styles.headingRow}>
@@ -425,7 +425,7 @@ const styles = StyleSheet.create({
     backgroundColor: GRAY[950],
   },
   content: {
-    padding: 20,
+    padding: 16, // 16dp gutter — M3 compact margin, matches the shared Screen shell
     paddingBottom: 48,
     gap: 24,
   },
@@ -466,7 +466,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   smallLabel: {
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[400],
   },
   chainPill: {
@@ -476,7 +476,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   chainPillText: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "600",
     color: GRAY[400],
   },
@@ -505,11 +505,11 @@ const styles = StyleSheet.create({
   },
   errorTextRed: {
     marginTop: 4,
-    fontSize: 13,
+    fontSize: 14,
     color: "#f87171",
   },
   errorTextYellow: {
-    fontSize: 13,
+    fontSize: 14,
     color: "#eab308",
   },
   retryRed: {
@@ -523,27 +523,27 @@ const styles = StyleSheet.create({
   },
   setupText: {
     marginTop: 8,
-    fontSize: 13,
+    fontSize: 14,
     color: "#eab308",
   },
   balanceValue: {
     marginTop: 8,
-    fontSize: 34,
+    fontSize: 32,
     fontWeight: "700",
     color: ECASH[400],
   },
   balanceUnit: {
-    fontSize: 18,
+    fontSize: 22,
     color: GRAY[500],
   },
   unseenText: {
     marginTop: 8,
-    fontSize: 11,
+    fontSize: 14,
     color: "#ca8a04",
   },
   addressText: {
     marginTop: 8,
-    fontSize: 11,
+    fontSize: 14,
     color: GRAY[600],
     fontFamily: "monospace",
   },
@@ -554,13 +554,13 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   sourcePillText: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "600",
     color: GRAY[400],
   },
   marketTime: {
     marginTop: 8,
-    fontSize: 11,
+    fontSize: 14,
     color: GRAY[600],
     fontFamily: "monospace",
   },
@@ -569,11 +569,11 @@ const styles = StyleSheet.create({
   },
   activitySub: {
     marginTop: 8,
-    fontSize: 13,
+    fontSize: 14,
   },
   activityNote: {
     marginTop: 4,
-    fontSize: 11,
+    fontSize: 14,
     color: GRAY[600],
   },
 });

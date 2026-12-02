@@ -14,6 +14,7 @@ import { SHAPE } from "../theme/shape";
 import { TYPE, TYPE_EMPHASIZED } from "../theme/typography";
 import { ELEVATION } from "../theme/elevation";
 import { ACTIVE_OPACITY, DISABLED_OPACITY, STATE_LAYER_OPACITY } from "../theme/state";
+import { MOTION_DURATION } from "../theme/motion";
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const tailwindConfig = require("../../tailwind.config.js");
@@ -132,5 +133,11 @@ describe("M3 token modules (spacing / shape / typography / elevation / state)", 
     expect(STATE_LAYER_OPACITY).toEqual({ hover: 0.08, focus: 0.1, pressed: 0.1, dragged: 0.16 });
     expect(DISABLED_OPACITY).toBe(0.38);
     expect(ACTIVE_OPACITY).toBeCloseTo(0.9, 10);
+  });
+
+  it("motion durations match androidx MotionTokens", () => {
+    expect(MOTION_DURATION).toEqual({
+      short4: 200, medium1: 250, medium2: 300, medium4: 400, long2: 500, long4: 600,
+    });
   });
 });

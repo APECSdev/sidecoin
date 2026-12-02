@@ -143,7 +143,7 @@ export function MarketsScreen(): React.JSX.Element {
   return (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={[styles.rootContent, { paddingTop: insets.top + 20 }]}
+      contentContainerStyle={[styles.rootContent, { paddingTop: insets.top + 16 }]}
     >
       <View>
         <Eyebrow>Live market data</Eyebrow>
@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
   },
   // ScrollView content container -- see the note in ReceiveScreen.tsx.
   rootContent: {
-    padding: 20,
+    padding: 16, // 16dp gutter — M3 compact margin, matches the shared Screen shell
     paddingBottom: 48,
     gap: 24,
   },
@@ -297,7 +297,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   headLabel: {
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[400],
   },
   headTitle: {
@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   errorText: {
-    fontSize: 13,
+    fontSize: 14,
     color: "#fcd34d",
   },
   retry: {
@@ -329,7 +329,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   tileLabel: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 1.2,
@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
   },
   tileValue: {
     marginTop: 8,
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "900",
     color: "#ffffff",
   },
@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
   },
   tileSub: {
     marginTop: 4,
-    fontSize: 13,
+    fontSize: 14,
   },
   empty: {
     marginTop: 20,
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   dashedTitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "900",
     textTransform: "uppercase",
     letterSpacing: 1.2,

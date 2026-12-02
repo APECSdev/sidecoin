@@ -415,6 +415,6 @@ const styles = StyleSheet.create({
     borderTopColor: GRAY[800],
   },
   tabLabel: {
-    fontSize: 11,
+    fontSize: 14,
   },
 });

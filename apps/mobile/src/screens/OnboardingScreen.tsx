@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   sub: {
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[500],
     marginTop: 4,
   },
@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
   },
   wordText: {
     fontFamily: "monospace",
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[200],
   },
   wordIndex: {
@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   },
   checkLabel: {
     flexShrink: 1,
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[300],
   },
   row: {
@@ -334,13 +334,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   invalid: {
-    fontSize: 12,
+    fontSize: 14,
     color: "#f87171",
     marginTop: -6,
   },
   error: {
     marginTop: 16,
-    fontSize: 13,
+    fontSize: 14,
     color: "#f87171",
   },
 });

@@ -436,7 +436,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   eyebrowBlue: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "900",
     textTransform: "uppercase",
     letterSpacing: 4,
@@ -449,8 +449,8 @@ const styles = StyleSheet.create({
   },
   bodyText: {
     marginTop: 8,
-    fontSize: 13,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
     color: GRAY[400],
   },
   errorText: {
@@ -460,7 +460,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: "#450a0a4d",
     padding: 16,
-    fontSize: 13,
+    fontSize: 14,
     color: "#f87171",
   },
   form: {
@@ -472,7 +472,7 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     marginBottom: 4,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: GRAY[300],
   },
@@ -493,7 +493,7 @@ const styles = StyleSheet.create({
     borderColor: ECASH[500],
   },
   feedOptionText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: "#ffffff",
   },
@@ -514,8 +514,8 @@ const styles = StyleSheet.create({
   },
   helpText: {
     marginTop: 8,
-    fontSize: 11,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     color: GRAY[600],
   },
   aside: {
@@ -526,14 +526,14 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   asideEyebrow: {
-    fontSize: 11,
+    fontSize: 14,
     textTransform: "uppercase",
     letterSpacing: 2.5,
     color: GRAY[500],
   },
   asideTitle: {
     marginTop: 8,
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "900",
   },
   safetyList: {
@@ -549,7 +549,7 @@ const styles = StyleSheet.create({
   },
   safetyText: {
     flexShrink: 1,
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[300],
     lineHeight: 20,
   },
@@ -572,14 +572,14 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   reviewEyebrow: {
-    fontSize: 11,
+    fontSize: 14,
     textTransform: "uppercase",
     letterSpacing: 2.5,
     color: GRAY[500],
   },
   reviewTitle: {
     marginTop: 8,
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "900",
   },
   broadcastButton: {
@@ -597,18 +597,18 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   reviewTileLabel: {
-    fontSize: 11,
+    fontSize: 14,
     textTransform: "uppercase",
     letterSpacing: 2.5,
     color: GRAY[500],
   },
   reviewTileValue: {
     marginTop: 8,
-    fontSize: 13,
+    fontSize: 14,
     color: "#ffffff",
   },
   reviewTileValueSmall: {
-    fontSize: 11,
+    fontSize: 14,
   },
   mono: {
     fontFamily: "monospace",
@@ -616,14 +616,14 @@ const styles = StyleSheet.create({
   hexLabel: {
     marginTop: 20,
     marginBottom: 4,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: GRAY[300],
   },
   hexInput: {
     borderColor: GRAY[800],
     backgroundColor: GRAY[900],
-    fontSize: 11,
+    fontSize: 14,
     fontFamily: "monospace",
     color: GRAY[300],
   },
@@ -641,12 +641,12 @@ const styles = StyleSheet.create({
   },
   receiptText: {
     marginTop: 8,
-    fontSize: 13,
+    fontSize: 14,
     color: ECASH[300],
   },
   receiptTxid: {
     marginTop: 8,
-    fontSize: 11,
+    fontSize: 14,
     color: ECASH[300],
     fontFamily: "monospace",
   },

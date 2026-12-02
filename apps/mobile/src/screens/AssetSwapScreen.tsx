@@ -540,7 +540,7 @@ const styles = StyleSheet.create({
   },
   fromCoinLabel: {
     marginTop: 4,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700",
     color: ECASH[400],
   },
@@ -562,7 +562,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(16, 185, 129, 0.12)",
   },
   chipText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700",
     color: GRAY[300],
   },
@@ -576,7 +576,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: "monospace",
     color: "#ffffff",
   },
@@ -588,7 +588,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   boundsValue: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: "monospace",
     color: "#ffffff",
   },
@@ -609,13 +609,13 @@ const styles = StyleSheet.create({
   },
   depositAddress: {
     marginTop: 8,
-    fontSize: 12,
+    fontSize: 14,
     fontFamily: "monospace",
     color: GRAY[200],
   },
   depositAddressSmall: {
     marginTop: 4,
-    fontSize: 11,
+    fontSize: 14,
     fontFamily: "monospace",
     color: GRAY[500],
   },
@@ -629,11 +629,11 @@ const styles = StyleSheet.create({
   sendButtonText: {
     color: "#ffffff",
     fontWeight: "900",
-    fontSize: 13,
+    fontSize: 14,
   },
   sendLink: {
     marginTop: 6,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "700",
     color: ECASH[400],
   },

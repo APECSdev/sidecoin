@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   cardLabel: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 1,
@@ -78,18 +78,18 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   cardBody: {
-    fontSize: 13,
+    fontSize: 14,
     color: SC.textMuted,
     marginBottom: 8,
   },
   source: {
-    fontSize: 12,
+    fontSize: 14,
     fontFamily: "monospace",
     color: SC.text,
   },
   note: {
     marginTop: 12,
-    fontSize: 12,
+    fontSize: 14,
     color: SC.textMuted,
   },
 });

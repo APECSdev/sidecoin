@@ -691,7 +691,7 @@ const styles = StyleSheet.create({
     backgroundColor: SC.bg,
   },
   content: {
-    padding: 20,
+    padding: 16, // 16dp gutter — M3 compact margin, matches the shared Screen shell
     paddingBottom: 48,
     gap: 24,
   },
@@ -713,18 +713,18 @@ const styles = StyleSheet.create({
   },
   label: {
     marginBottom: 4,
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[400],
   },
   labelStrong: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: GRAY[300],
   },
   hint: {
     marginTop: 4,
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     color: GRAY[500],
   },
   networkGrid: {
@@ -754,22 +754,22 @@ const styles = StyleSheet.create({
   },
   optionDescription: {
     marginTop: 8,
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
   },
   errorText: {
     marginTop: 12,
-    fontSize: 12,
+    fontSize: 14,
     color: "#f87171",
   },
   alertTitle: {
     fontWeight: "600",
-    fontSize: 13,
+    fontSize: 14,
     color: "#fcd34d",
   },
   alertBody: {
     marginTop: 4,
-    fontSize: 12,
+    fontSize: 14,
     color: "#fbbf24",
   },
   form: {
@@ -792,7 +792,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     marginTop: 8,
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: "900",
     color: "#ffffff",
   },
@@ -809,7 +809,7 @@ const styles = StyleSheet.create({
   },
   activeNote: {
     marginTop: 12,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "600",
     color: ECASH[400],
   },
@@ -835,7 +835,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   identityText: {
-    fontSize: 11,
+    fontSize: 14,
     color: GRAY[300],
   },
   proStatusRow: {
@@ -855,19 +855,19 @@ const styles = StyleSheet.create({
   },
   proMessage: {
     marginTop: 12,
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
   },
   amberText: {
     marginTop: 4,
-    fontSize: 12,
+    fontSize: 14,
     color: "#fbbf24",
   },
   debugSummary: {
     paddingVertical: 2,
   },
   debugSummaryText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: GRAY[400],
   },
@@ -879,7 +879,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   debugLine: {
-    fontSize: 11,
+    fontSize: 14,
     color: GRAY[500],
   },
   modalBackdrop: {
@@ -913,8 +913,8 @@ const styles = StyleSheet.create({
   },
   modalIntro: {
     marginTop: 12,
-    fontSize: 13,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
   },
   modalBody: {
     padding: 20,
@@ -944,13 +944,13 @@ const styles = StyleSheet.create({
   },
   checkText: {
     flexShrink: 1,
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[300],
   },
   modalFootnote: {
     marginBottom: 16,
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
   },
   modalActions: {
     gap: 12,

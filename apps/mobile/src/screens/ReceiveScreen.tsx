@@ -262,7 +262,7 @@ export function ReceiveScreen(): React.JSX.Element {
   return (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={[styles.rootContent, { paddingTop: insets.top + 20 }]}
+      contentContainerStyle={[styles.rootContent, { paddingTop: insets.top + 16 }]}
     >
       <Card style={styles.hero}>
         <View style={styles.heroHead}>
@@ -516,7 +516,7 @@ const styles = StyleSheet.create({
   // ScrollView ignores it on the outer style; `flex: 1` stays on the outer
   // style so short content still fills the screen exactly as before.
   rootContent: {
-    padding: 20,
+    padding: 16, // 16dp gutter — M3 compact margin, matches the shared Screen shell
     paddingBottom: 48,
     gap: 16,
   },
@@ -541,7 +541,7 @@ const styles = StyleSheet.create({
     // dark-red error background (same bug as SendScreen's error alert).
     color: "#fca5a5",
     marginTop: 4,
-    fontSize: 12,
+    fontSize: 14,
   },
   panel: {
     padding: 16,
@@ -564,7 +564,7 @@ const styles = StyleSheet.create({
     backgroundColor: ECASH[600],
   },
   tabText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: GRAY[400],
   },
@@ -582,7 +582,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   sectionEyebrow: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 1.2,
@@ -590,7 +590,7 @@ const styles = StyleSheet.create({
   },
   networkHint: {
     marginTop: 4,
-    fontSize: 12,
+    fontSize: 14,
   },
   networkButtons: {
     flexDirection: "row",
@@ -607,7 +607,7 @@ const styles = StyleSheet.create({
     backgroundColor: ECASH[600],
   },
   networkButtonText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: GRAY[400],
   },
@@ -626,8 +626,8 @@ const styles = StyleSheet.create({
   qrNote: {
     marginTop: 20,
     textAlign: "center",
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
   },
   addressCard: {
     padding: 20,
@@ -638,7 +638,7 @@ const styles = StyleSheet.create({
   },
   addressText: {
     fontFamily: "monospace",
-    fontSize: 13,
+    fontSize: 14,
     color: ECASH[400],
   },
   addressActions: {
@@ -661,7 +661,7 @@ const styles = StyleSheet.create({
   },
   detailTileWide: {},
   detailTileLabel: {
-    fontSize: 12,
+    fontSize: 14,
   },
   detailTileValue: {
     marginTop: 4,
@@ -670,7 +670,7 @@ const styles = StyleSheet.create({
   },
   detailTileMono: {
     marginTop: 4,
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[300],
   },
   paymentTab: {
@@ -682,7 +682,7 @@ const styles = StyleSheet.create({
   },
   paymentTitle: {
     marginTop: 8,
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: "900",
     color: "#ffffff",
   },
@@ -699,7 +699,7 @@ const styles = StyleSheet.create({
   },
   previewCode: {
     marginTop: 8,
-    fontSize: 12,
+    fontSize: 14,
     color: ECASH[400],
   },
   paymentCta: {
@@ -710,7 +710,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   amberEyebrow: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "900",
     textTransform: "uppercase",
     letterSpacing: 2.5,
@@ -729,7 +729,7 @@ const styles = StyleSheet.create({
   },
   bitnamesText: {
     flexShrink: 1,
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[300],
   },
   historyTab: {
@@ -756,7 +756,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   historyTh: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 1,
@@ -777,16 +777,16 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   historyTd: {
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[300],
   },
   historyAddress: {
-    fontSize: 11,
+    fontSize: 14,
     color: GRAY[500],
   },
   historyAmount: {
     fontFamily: "monospace",
-    fontSize: 13,
+    fontSize: 14,
     color: ECASH[400],
   },
 });

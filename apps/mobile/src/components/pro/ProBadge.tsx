@@ -27,7 +27,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   text: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "900",
     textTransform: "uppercase",
     letterSpacing: 0.6,

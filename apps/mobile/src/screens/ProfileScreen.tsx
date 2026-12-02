@@ -201,7 +201,7 @@ const styles = StyleSheet.create({
   },
   cardNote: {
     marginTop: 4,
-    fontSize: 12,
+    fontSize: 14,
   },
   value: {
     marginTop: 12,
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
   },
   copiedNote: {
     marginTop: 8,
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[400],
   },
 });

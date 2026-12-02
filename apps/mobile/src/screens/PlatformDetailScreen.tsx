@@ -2350,14 +2350,14 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   eyebrow: {
-    fontSize: 12,
+    fontSize: 14,
     textTransform: "uppercase",
     letterSpacing: 2,
     color: GRAY[500],
   },
   eyebrowMuted: {
     marginBottom: 12,
-    fontSize: 12,
+    fontSize: 14,
     textTransform: "uppercase",
     letterSpacing: 2,
     color: GRAY[500],
@@ -2370,7 +2370,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   heroTitle: {
-    fontSize: 30,
+    fontSize: 32,
     fontWeight: "800",
     color: "#ffffff",
   },
@@ -2396,7 +2396,7 @@ const styles = StyleSheet.create({
     backgroundColor: GRAY[800],
   },
   statusPillText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "600",
   },
   statusPillTextActive: {
@@ -2412,14 +2412,14 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   useCasePillText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "600",
     color: GRAY[300],
   },
   heroDescription: {
     marginTop: 24,
     fontSize: 14,
-    lineHeight: 24,
+    lineHeight: 20,
     color: GRAY[300],
   },
   metricGrid: {
@@ -2446,7 +2446,7 @@ const styles = StyleSheet.create({
   },
   metricCaption: {
     marginTop: 4,
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[500],
   },
   gateWrap: {
@@ -2498,7 +2498,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   menuItemText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "600",
     color: GRAY[200],
   },
@@ -2539,14 +2539,14 @@ const styles = StyleSheet.create({
     gap: 24,
   },
   sectionHeading: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "700",
     color: "#ffffff",
   },
   sectionBody: {
     marginTop: 12,
     fontSize: 14,
-    lineHeight: 24,
+    lineHeight: 20,
     color: GRAY[400],
   },
   sectionCaption: {
@@ -2602,7 +2602,7 @@ const styles = StyleSheet.create({
   },
   soonNote: {
     marginTop: 8,
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[400],
   },
   outlineButtonText: {
@@ -2637,13 +2637,13 @@ const styles = StyleSheet.create({
   },
   tableHeader: {
     flex: 1,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "600",
     color: GRAY[500],
   },
   tableCell: {
     flex: 1,
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[300],
   },
   tableCellGrow: {
@@ -2665,7 +2665,7 @@ const styles = StyleSheet.create({
   },
   formTitle: {
     marginTop: 8,
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: "900",
     color: "#ffffff",
   },
@@ -2685,7 +2685,7 @@ const styles = StyleSheet.create({
   },
   disabledInputMono: {
     fontFamily: "monospace",
-    fontSize: 12,
+    fontSize: 14,
   },
   liveInput: {
     marginTop: 8,
@@ -2700,8 +2700,8 @@ const styles = StyleSheet.create({
   },
   feeNote: {
     marginTop: 8,
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     color: GRAY[500],
   },
   resultBox: {
@@ -2719,13 +2719,13 @@ const styles = StyleSheet.create({
     color: ECASH[400],
   },
   resultText: {
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     color: GRAY[300],
   },
   resultMono: {
     fontFamily: "monospace",
-    fontSize: 11,
+    fontSize: 14,
     color: GRAY[400],
   },
   reviewBox: {
@@ -2785,14 +2785,14 @@ const styles = StyleSheet.create({
   },
   asideTitle: {
     marginTop: 8,
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "900",
     color: "#ffffff",
   },
   asideBody: {
     marginTop: 12,
     fontSize: 14,
-    lineHeight: 24,
+    lineHeight: 20,
     color: GRAY[400],
   },
   bulletList: {
@@ -2854,7 +2854,7 @@ const styles = StyleSheet.create({
   recommendationBody: {
     marginTop: 8,
     fontSize: 14,
-    lineHeight: 24,
+    lineHeight: 20,
     color: GRAY[400],
   },
   priorityPill: {
@@ -2864,7 +2864,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   priorityPillText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "600",
     color: GRAY[300],
   },
@@ -2890,7 +2890,7 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   amberEyebrow: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "900",
     textTransform: "uppercase",
     letterSpacing: 4,
@@ -2937,7 +2937,7 @@ const styles = StyleSheet.create({
   },
   contactMeta: {
     marginTop: 4,
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[500],
   },
   contactActions: {
@@ -2953,7 +2953,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   contactActionText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "700",
     color: ECASH[400],
   },
@@ -2965,7 +2965,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   contactActionTextNeutral: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "600",
     color: GRAY[300],
   },
@@ -2977,7 +2977,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   contactProfileName: {
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: "900",
     color: "#ffffff",
   },

@@ -862,7 +862,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   heroEyebrow: {
-    fontSize: 11,
+    fontSize: 14,
     letterSpacing: 2,
     textTransform: "uppercase",
     color: ECASH[500],
@@ -876,7 +876,7 @@ const styles = StyleSheet.create({
   heroBody: {
     marginTop: 8,
     fontSize: 14,
-    lineHeight: 22,
+    lineHeight: 20,
     color: GRAY[400],
   },
   badgeRow: {
@@ -923,14 +923,14 @@ const styles = StyleSheet.create({
   },
   panelTitle: {
     marginTop: 8,
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "900",
     color: "#ffffff",
   },
   panelBody: {
     marginTop: 8,
     fontSize: 14,
-    lineHeight: 22,
+    lineHeight: 20,
     color: GRAY[500],
   },
   field: {
@@ -953,7 +953,7 @@ const styles = StyleSheet.create({
     backgroundColor: GRAY[900],
     paddingHorizontal: 12,
     paddingVertical: 12,
-    fontSize: 15,
+    fontSize: 16,
     color: "#ffffff",
   },
   addressInput: {
@@ -975,7 +975,7 @@ const styles = StyleSheet.create({
   },
   fieldFooter: {
     marginTop: 8,
-    fontSize: 12,
+    fontSize: 14,
     lineHeight: 20,
     color: GRAY[600],
   },
@@ -988,7 +988,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   smallLabel: {
-    fontSize: 11,
+    fontSize: 14,
     letterSpacing: 2,
     textTransform: "uppercase",
     color: GRAY[500],
@@ -1027,7 +1027,7 @@ const styles = StyleSheet.create({
   },
   proEyebrow: {
     marginTop: 12,
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "900",
     letterSpacing: 3,
     textTransform: "uppercase",
@@ -1036,7 +1036,7 @@ const styles = StyleSheet.create({
   proBody: {
     marginTop: 12,
     fontSize: 14,
-    lineHeight: 22,
+    lineHeight: 20,
     color: GRAY[300],
   },
   proButton: {
@@ -1062,7 +1062,7 @@ const styles = StyleSheet.create({
   },
   previewHint: {
     marginTop: 4,
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[500],
   },
   proGate: {
@@ -1078,7 +1078,7 @@ const styles = StyleSheet.create({
     borderBottomColor: GRAY[800],
   },
   tableHeadCell: {
-    fontSize: 11,
+    fontSize: 14,
     letterSpacing: 2,
     textTransform: "uppercase",
     color: GRAY[500],
@@ -1106,7 +1106,7 @@ const styles = StyleSheet.create({
   },
   tableMono: {
     flexShrink: 1,
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[500],
   },
   disabledRow: {
@@ -1126,13 +1126,13 @@ const styles = StyleSheet.create({
   },
   reviewValueGreen: {
     marginTop: 4,
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: "900",
     color: ECASH[400],
   },
   reviewValue: {
     marginTop: 4,
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: "900",
     color: GRAY[200],
   },
@@ -1142,13 +1142,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   txidText: {
-    fontSize: 12,
+    fontSize: 14,
     color: ECASH[400],
   },
   hexInput: {
     minHeight: 96,
     textAlignVertical: "top",
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[300],
     backgroundColor: GRAY[950],
   },
@@ -1164,7 +1164,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   receiptEyebrow: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "900",
     letterSpacing: 3,
     textTransform: "uppercase",
@@ -1175,7 +1175,7 @@ const styles = StyleSheet.create({
     color: ECASH[400],
   },
   receiptTitle: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "900",
     color: "#ffffff",
   },
@@ -1184,6 +1184,6 @@ const styles = StyleSheet.create({
     color: ECASH[100],
   },
   mono: {
-    fontSize: 13,
+    fontSize: 14,
   },
 });

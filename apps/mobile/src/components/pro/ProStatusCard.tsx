@@ -63,7 +63,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   heading: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "700",
     color: "#ffffff",
   },
@@ -72,7 +72,7 @@ const styles = StyleSheet.create({
   },
   body: {
     marginTop: 4,
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[500],
   },
   cta: {

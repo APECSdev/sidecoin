@@ -232,10 +232,10 @@ export function ProBenefitsScreen(): React.JSX.Element {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    gap: 28,
+    gap: 24,
   },
   hero: {
-    padding: 28,
+    padding: 24,
   },
   heroEyebrow: {
     color: "#fbbf24",
@@ -251,14 +251,14 @@ const styles = StyleSheet.create({
   heroBody: {
     marginTop: 16,
     fontSize: 16,
-    lineHeight: 26,
+    lineHeight: 24,
   },
   heroCtas: {
-    marginTop: 28,
+    marginTop: 24,
     gap: 12,
   },
   heroMention: {
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 20,
   },
   heroTitleAccent: {
@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
   heroUrlText: {
     color: ECASH[400],
     fontFamily: "monospace",
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "800",
     letterSpacing: 0.5,
   },
@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
   },
   founderBody: {
     marginTop: 12,
-    fontSize: 13,
+    fontSize: 14,
   },
   founderGrid: {
     marginTop: 20,
@@ -334,12 +334,12 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   columnTitle: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "900",
     color: "#ffffff",
   },
   columnTitleAmber: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "900",
     color: "#fbbf24",
   },
@@ -359,7 +359,7 @@ const styles = StyleSheet.create({
   },
   listText: {
     flexShrink: 1,
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[300],
   },
 });

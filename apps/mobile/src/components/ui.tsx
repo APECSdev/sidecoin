@@ -33,7 +33,6 @@ import React from "react";
 import {
   ActivityIndicator,
   Animated,
-  Easing,
   ScrollView,
   StyleSheet,
   Text,
@@ -51,6 +50,7 @@ import { SPACE } from "../theme/spacing";
 import { SHAPE } from "../theme/shape";
 import { TYPE, TYPE_EMPHASIZED } from "../theme/typography";
 import { ACTIVE_OPACITY, DISABLED_OPACITY } from "../theme/state";
+import { MOTION_DURATION, MOTION_EASING } from "../theme/motion";
 
 // ──────────────────────────────────────────────────────
 // Screen shell — the per-view <div> root.
@@ -455,16 +455,18 @@ export function Skeleton({
   React.useEffect(() => {
     const loop = Animated.loop(
       Animated.sequence([
+        // M3 motion tokens: emphasized easing, 500ms per leg (the site's
+        // "Emphasized 500ms begin and end on screen" pair).
         Animated.timing(pulse, {
           toValue: 1,
-          duration: 700,
-          easing: Easing.inOut(Easing.ease),
+          duration: MOTION_DURATION.long2,
+          easing: MOTION_EASING.emphasized,
           useNativeDriver: true,
         }),
         Animated.timing(pulse, {
           toValue: 0,
-          duration: 700,
-          easing: Easing.inOut(Easing.ease),
+          duration: MOTION_DURATION.long2,
+          easing: MOTION_EASING.emphasized,
           useNativeDriver: true,
         }),
       ]),

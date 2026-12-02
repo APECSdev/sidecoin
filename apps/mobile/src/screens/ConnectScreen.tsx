@@ -271,15 +271,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    marginTop: 18,
+    marginTop: 16,
     justifyContent: "center",
   },
   workingText: {
     color: "#d1d5db",
-    fontSize: 15,
+    fontSize: 16,
   },
   actions: {
-    marginTop: 18,
+    marginTop: 16,
     gap: 10,
   },
 });

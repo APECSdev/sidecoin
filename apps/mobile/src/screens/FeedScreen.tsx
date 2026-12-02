@@ -146,7 +146,7 @@ export function FeedScreen(): React.JSX.Element {
 const styles = StyleSheet.create({
   warningText: {
     marginTop: 12,
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[400],
   },
   list: {
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   meta: {
-    fontSize: 12,
+    fontSize: 14,
     color: GRAY[500],
   },
   body: {

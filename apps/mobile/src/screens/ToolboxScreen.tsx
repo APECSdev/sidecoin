@@ -126,7 +126,7 @@ export function ToolboxScreen(): React.JSX.Element {
   return (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={[styles.rootContent, { paddingTop: insets.top + 20 }]}
+      contentContainerStyle={[styles.rootContent, { paddingTop: insets.top + 16 }]}
     >
       <View>
         <Eyebrow>Wallet utilities</Eyebrow>
@@ -387,7 +387,7 @@ const styles = StyleSheet.create({
   },
   // ScrollView content container -- see the note in ReceiveScreen.tsx.
   rootContent: {
-    padding: 20,
+    padding: 16, // 16dp gutter — M3 compact margin, matches the shared Screen shell
     paddingBottom: 48,
     gap: 24,
   },
@@ -413,7 +413,7 @@ const styles = StyleSheet.create({
   },
   toolDescription: {
     marginTop: 8,
-    fontSize: 13,
+    fontSize: 14,
   },
   splitSection: {
     padding: 20,
@@ -428,13 +428,13 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   splitTitle: {
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: "900",
     color: ECASH[400],
   },
   splitIntro: {
     marginTop: 8,
-    fontSize: 13,
+    fontSize: 14,
   },
   wizard: {
     marginTop: 24,
@@ -471,7 +471,7 @@ const styles = StyleSheet.create({
     backgroundColor: ECASH[500],
   },
   stepBadgeText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "900",
     color: GRAY[400],
   },
@@ -482,7 +482,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   stepEyebrow: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 2,
@@ -490,14 +490,14 @@ const styles = StyleSheet.create({
   },
   stepTitle: {
     marginTop: 4,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: "#ffffff",
   },
   stepSummary: {
     marginTop: 12,
-    fontSize: 11,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     color: GRAY[500],
   },
   wizardPanel: {
@@ -508,7 +508,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   panelEyebrow: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 2,
@@ -516,14 +516,14 @@ const styles = StyleSheet.create({
   },
   panelTitle: {
     marginTop: 4,
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "900",
     color: "#ffffff",
   },
   panelSummary: {
     marginTop: 8,
-    fontSize: 13,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
     color: GRAY[400],
   },
   step1: {
@@ -544,19 +544,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   qrPlaceholderText: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "900",
     color: GRAY[950],
   },
   qrCaption: {
     marginTop: 8,
-    fontSize: 11,
+    fontSize: 14,
   },
   step1Address: {
     flexShrink: 1,
   },
   fieldLabel: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 2,
@@ -572,7 +572,7 @@ const styles = StyleSheet.create({
   },
   addressText: {
     fontFamily: "monospace",
-    fontSize: 11,
+    fontSize: 14,
     color: ECASH[400],
   },
   copyAddress: {
@@ -587,7 +587,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   stepTileLabel: {
-    fontSize: 11,
+    fontSize: 14,
   },
   stepTileValue: {
     marginTop: 8,
@@ -595,7 +595,7 @@ const styles = StyleSheet.create({
     color: "#ffffff",
   },
   stepTileEyebrow: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 2,
@@ -606,7 +606,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   checkItem: {
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[300],
   },
   step3: {
@@ -623,16 +623,16 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   disabledInputText: {
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[400],
   },
   disabledPlaceholder: {
-    fontSize: 13,
+    fontSize: 14,
     color: GRAY[500],
   },
   fieldHint: {
     marginTop: 4,
-    fontSize: 11,
+    fontSize: 14,
     color: GRAY[600],
   },
   warningBox: {
@@ -643,7 +643,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   warningText: {
-    fontSize: 11,
+    fontSize: 14,
     color: "#fbbf24",
   },
   step5: {
@@ -656,8 +656,8 @@ const styles = StyleSheet.create({
   },
   step5Body: {
     marginTop: 8,
-    fontSize: 13,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
   },
   wizardFooter: {
     marginTop: 24,
@@ -677,8 +677,8 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   footnoteText: {
-    fontSize: 11,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     color: "#eab308",
   },
 });
