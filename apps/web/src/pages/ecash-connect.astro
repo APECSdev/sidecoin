@@ -496,7 +496,17 @@ Content-Type: application/json
 tag     = "ecc1"                                    (fixed; never taken from a request)
 tagHash = SHA256("ecc1")                            = c82285b925bdcd8827d965b24b389102c6b06bbb2258cdaaa65b6b17abee3469
 digest  = SHA256( tagHash || tagHash || message )   (BIP-340 tagged-hash construction)
-sig     = BIP-340 Schnorr signature of digest (64 bytes)</code></pre>
+sig     = BIP-340 Schnorr signature of digest (64 bytes)
+
+Signers SHOULD derive the BIP-340 auxiliary nonce deterministically:
+
+aux     = SHA256( privkey || digest || "ecc1-aux" )
+
+— BIP-340 explicitly permits deterministic aux_rand. It is never reused
+across distinct messages (the digest and the private key both feed the
+hash, and a hash collision would be required to force reuse), and it makes
+implementations byte-reproducible against §8 for interop testing.
+Random aux_rand is also valid — the platform side only ever verifies.</code></pre>
     <ul class="mt-4 space-y-2 text-base leading-6 text-gray-300">
       <li>
         <strong class="text-white">domain[:port]</strong> — exactly the host
@@ -676,7 +686,10 @@ sig     = BIP-340 Schnorr signature of digest (64 bytes)</code></pre>
     <p class="mt-3 text-base leading-6 text-gray-300">
       The identity vector is NIP-06's own published test mnemonic, so any
       NIP-06 implementation reproduces the key independently. The signature
-      uses the §5 construction; the challenge is the example offer's:
+      uses the §5 construction with the deterministic nonce
+      (<code class="text-ecash-300">aux = SHA256(privkey ‖ digest ‖ "ecc1-aux")</code>,
+      which BIP-340 permits), so every implementation reproduces the SAME
+      signature bytes — the challenge is the example offer's:
     </p>
     <pre
       class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-sm leading-6 text-gray-300"><code>mnemonic:  leader monkey parrot ring guide accident before fence cannon height naive bean
@@ -691,9 +704,9 @@ challenge: Xk3vLpQ7RdN2mWz9YbTfHcJ5sGaEuVi1
 message:   sidecoin.app_ecashconnect_connect_Xk3vLpQ7RdN2mWz9YbTfHcJ5sGaEuVi1
 tagHash:   c82285b925bdcd8827d965b24b389102c6b06bbb2258cdaaa65b6b17abee3469
 digest:    ef4f2841d5583323120ba66654b5480f26c7234547aefbb2da7dc9e42cb35add
-signature: 7c784cef0c4eb4a729168c35d9dee34b03c5d0e27ff39c356e7dfae9e52a4072
-           a2d538e2abf1abd1879e07933285955ff21780e4e954fed214663d490ac793e6
-sig(b64):  fHhM7wxOtKcpFow12d7jSwPF0OJ/85w1bn366eUqQHKi1Tjiq/Gr0YeeB5MyhZVf8heA5OlU/tIUZj1JCseT5g==</code></pre>
+signature: f680ef5ca47f6d21c98c5f2f8cd4999bc785a1b5ed890c226f16994ee6ef12fe
+           80dc186d3acb3584f4a6acc1cd9dd3a2eef70e9d2a0797b33ec2102fdfd2e40a
+sig(b64):  9oDvXKR/bSHJjF8vjNSZm8eFobXtiQwibxaZTubvEv6A3BhtOss1hPSmrMHNndOi7vcOnSoHl7M+whAv39LkCg==</code></pre>
     <p class="mt-4 text-base leading-6 text-gray-300">
       Verification: check the BIP-340 signature over
       <code class="text-ecash-300">digest</code> against the x-only
