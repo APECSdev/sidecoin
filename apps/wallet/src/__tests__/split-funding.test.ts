@@ -162,4 +162,25 @@ describe("mirrorFundingToEcash", () => {
     });
     expect(outcomes[1]).toMatchObject({ txid: "cc".repeat(32), status: "mirrored" });
   });
+
+  it("classifies the relay's -27 'already in utxo set' as already-present, not a failure", async () => {
+    // Live-observed 2026-12-02: when the BTC→eCash replay relay has
+    // already confirmed the funding on eCash (or an eCash leg spent it),
+    // the mirror broadcast answers code -27 "Transaction outputs already
+    // in utxo set" — success-shaped information, never an error state.
+    vi.mocked(fetchBitcoinTxHex).mockResolvedValue("fundinghex");
+    vi.mocked(broadcastOnEcash).mockRejectedValue(
+      new Error(
+        'Esplora broadcast failed (HTTP 400): sendrawtransaction RPC error: ' +
+          '{"code":-27,"message":"Transaction outputs already in utxo set"}',
+      ),
+    );
+
+    const outcomes = await mirrorFundingToEcash(BTC_FUNDING, new Set());
+    expect(outcomes[0]).toMatchObject({
+      txid: BTC_FUNDING[0].txid,
+      status: "already-present",
+      error: expect.stringContaining("already in utxo set"),
+    });
+  });
 });

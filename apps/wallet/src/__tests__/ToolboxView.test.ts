@@ -47,6 +47,7 @@ vi.mock("../split/chains", async (importOriginal) => {
     fetchEcashTxHex: vi.fn(),
     fetchBitcoinTxStatus: vi.fn(),
     fetchEcashTxStatus: vi.fn(),
+    fetchOutpointSplitState: vi.fn(),
     broadcastOnBitcoin: vi.fn(),
     broadcastOnEcash: vi.fn(),
     detectFundingSourceAddress: vi.fn(),
@@ -62,7 +63,9 @@ import {
   fetchEcashFeeRate,
   fetchBitcoinFeeRate,
   fetchEcashTxStatus,
+  fetchOutpointSplitState,
 } from "../split/chains";
+import { deriveSplitStagingKey, type OutpointSplitCheck } from "@sidecoin/shared";
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -113,6 +116,15 @@ function findButton(wrapper: ReturnType<typeof mount>, text: string) {
   return wrapper
     .findAll("button")
     .find((b) => b.text().includes(text));
+}
+
+/** The Splittable Coin Checker's txid input (identified by its placeholder). */
+function findCheckerTxidInput(wrapper: ReturnType<typeof mount>) {
+  const input = wrapper
+    .findAll("input")
+    .find((i) => (i.attributes("placeholder") ?? "").includes("64-character"));
+  if (!input) throw new Error("checker txid input not found");
+  return input;
 }
 
 async function mountView(opts: {
@@ -382,5 +394,145 @@ describe("ToolboxView.vue", () => {
 
     expect(reviewed.text()).toContain("eCash-only split");
     expect(reviewed.text()).toContain("stays where it is");
+  });
+
+  // -----------------------------------------------------------------------
+  // Splittable Coin Checker
+  // -----------------------------------------------------------------------
+
+  it("renders the Splittable Coin Checker section", async () => {
+    const wrapper = await mountView();
+    expect(wrapper.text()).toContain("Splittable Coin Checker");
+    expect(wrapper.text()).toContain("Read-only");
+    expect(wrapper.text()).toContain("nothing is broadcast");
+  });
+
+  it("blocks a malformed txid before any lookup", async () => {
+    const wrapper = await mountView();
+    const txidInput = findCheckerTxidInput(wrapper);
+    await txidInput.setValue("not-a-txid");
+    const checkButton = findButton(wrapper, "Check coin")!;
+    expect(checkButton.attributes("disabled")).toBeDefined();
+    expect(fetchOutpointSplitState).not.toHaveBeenCalled();
+  });
+
+  it("shows the verdict for a shared (splittable) coin", async () => {
+    vi.mocked(fetchOutpointSplitState).mockResolvedValue({
+      state: "shared",
+      splittable: true,
+      bitcoinSpent: false,
+      ecashSpent: false,
+      bitcoinSpendingTxid: null,
+      ecashSpendingTxid: null,
+      bitcoinSpendConfirmed: null,
+      ecashSpendConfirmed: null,
+      ecashSpendHasMarker: null,
+      sameSpendOnBoth: null,
+      headline: "Splittable — unspent on both chains",
+      detail:
+        "This coin exists UNSPENT on both Bitcoin and eCash (a shared pre-fork-descended coin).",
+    } as OutpointSplitCheck);
+    const wrapper = await mountView();
+    await findCheckerTxidInput(wrapper).setValue("ab".repeat(32));
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+
+    expect(fetchOutpointSplitState).toHaveBeenCalledWith("ab".repeat(32), 0);
+    expect(wrapper.text()).toContain("Splittable — unspent on both chains");
+    expect(wrapper.text()).toContain("Splittable (shared)");
+    expect(wrapper.text()).toContain("unspent");
+  });
+
+  it("shows the replay-risk verdict for an eCash spend without the marker", async () => {
+    vi.mocked(fetchOutpointSplitState).mockResolvedValue({
+      state: "ecash-spent",
+      splittable: false,
+      bitcoinSpent: false,
+      ecashSpent: true,
+      bitcoinSpendingTxid: null,
+      ecashSpendingTxid: "cd".repeat(32),
+      bitcoinSpendConfirmed: null,
+      ecashSpendConfirmed: true,
+      ecashSpendHasMarker: false,
+      sameSpendOnBoth: null,
+      headline: "eCash side spent WITHOUT the marker — BTC side at replay risk",
+      detail: "Anyone can relay that spend onto Bitcoin.",
+    } as OutpointSplitCheck);
+    const wrapper = await mountView();
+    await findCheckerTxidInput(wrapper).setValue("ab".repeat(32));
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("eCash side spent WITHOUT the marker");
+    expect(wrapper.text()).toContain("ABSENT on the eCash spend");
+    expect(wrapper.text()).toContain("spent by " + "cd".repeat(32).slice(0, 16));
+  });
+
+  it("surfaces checker lookup errors honestly", async () => {
+    vi.mocked(fetchOutpointSplitState).mockRejectedValue(
+      new Error("The transaction has no output 5 — check the vout index."),
+    );
+    const wrapper = await mountView();
+    await findCheckerTxidInput(wrapper).setValue("ab".repeat(32));
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("no output 5");
+  });
+
+  it("offers the mirror when BTC funding is not known on eCash", async () => {
+    const wrapper = await mountView({
+      funding: {
+        bitcoin: snapshot("bitcoin", [fundingUtxo("bitcoin")]),
+        ecash: snapshot("ecash", []),
+      },
+    });
+    const fundButton = findButton(wrapper, "Detect funding")!;
+    await fundButton.trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Mirror funding to eCash");
+    // Two-step explicit confirmation: arming reveals the confirm button.
+    await findButton(wrapper, "Mirror funding to eCash")!.trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Confirm mirror broadcast");
+    expect(wrapper.text()).toContain("Cancel");
+  });
+
+  it("suppresses the mirror once the eCash leg exists (resume), even with an empty eCash UTXO set", async () => {
+    // Resume scenario: the eCash leg already spent the staged funding on
+    // eCash (UTXO set empty), the BTC side remains — the mirror would be
+    // pointless and the eCash node would answer -27 "already in utxo set".
+    const stagingAddress = deriveSplitStagingKey(TEST_MNEMONIC, "mainnet", 0).address;
+    localStorage.setItem(
+      "sidecoin.split.v1",
+      JSON.stringify({
+        version: 1,
+        stagingIndex: 0,
+        stagingAddress,
+        stagingPath: "m/84'/0'/100'/0/0",
+        createdAt: 1_700_000_000_000,
+        mirroredTxids: [],
+        destinations: null,
+        acknowledgements: {
+          ecashConfirmed: false,
+          bitcoinReturnConfirmed: false,
+          exchangeWarningAcknowledged: false,
+        },
+        ecashLeg: { txid: "ee".repeat(32), hex: "00" },
+        bitcoinLeg: null,
+      }),
+    );
+    const wrapper = await mountView({
+      funding: {
+        bitcoin: snapshot("bitcoin", [fundingUtxo("bitcoin")]),
+        ecash: snapshot("ecash", []),
+      },
+    });
+    const fundButton = findButton(wrapper, "Detect funding")!;
+    await fundButton.trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain("Mirror funding to eCash");
   });
 });

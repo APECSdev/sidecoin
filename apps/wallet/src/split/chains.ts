@@ -33,7 +33,10 @@ import {
   type Utxo,
 } from "../api";
 import {
+  classifyOutpointSplitState,
   SPLIT_FEE_RATE_FALLBACK_SAT_PER_VB,
+  type OutpointObservation,
+  type OutpointSplitCheck,
   type SplitChain,
   type SplitUtxo,
 } from "@sidecoin/shared";
@@ -340,4 +343,135 @@ export async function detectFundingSourceAddress(
   } catch {
     return null; // Detection is best-effort; absence is not an error.
   }
+}
+
+// ---------------------------------------------------------------------------
+// Split-state lookup — "is this coin splittable?" (pre-broadcast, read-only)
+// ---------------------------------------------------------------------------
+// The official eCash mobile wallet's "Check for splittable coins" flags a
+// coin only while Bitcoin's explorer still shows it unspent (fast-facts
+// 02). This is the same observation generalized to both chains via
+// Esplora's GET /tx/{txid}/outspends, then classified by the shared
+// classifier. NO broadcasting is involved.
+
+/** Shape of one Esplora outspend entry: { spent, txid?, vin?, status? }. */
+interface EsploraOutspend {
+  spent?: boolean;
+  txid?: string;
+  status?: { confirmed?: boolean };
+}
+
+/** Read one chain's observation of the outpoint. An HTTP error means
+ * the tx is not known on this chain; a NETWORK failure propagates so
+ * the caller can report "unknown" instead of a false "not on chain". */
+async function lookupOutpointSpend(
+  base: string,
+  txid: string,
+  vout: number,
+): Promise<OutpointObservation> {
+  const res = await globalThis.fetch(
+    `${base}/tx/${encodeURIComponent(txid)}/outspends`,
+    { headers: { accept: "application/json" } },
+  );
+  if (!res.ok) {
+    return {
+      txExists: false,
+      spent: false,
+      spendingTxid: null,
+      spendConfirmed: null,
+    };
+  }
+  const body = (await res.json()) as EsploraOutspend[];
+  if (!Array.isArray(body) || body.length <= vout) {
+    throw new Error(
+      `The transaction has no output ${vout} — check the vout index.`,
+    );
+  }
+  const entry = body[vout];
+  const spent = entry?.spent === true;
+  return {
+    txExists: true,
+    spent,
+    spendingTxid: spent ? (entry.txid ?? null) : null,
+    spendConfirmed: spent ? entry.status?.confirmed === true : null,
+  };
+}
+
+/**
+ * Fetch the eCash SPENDING transaction's on-wire locktime + input
+ * sequences (Esplora /tx/{txid} JSON) for the replay-marker check.
+ * Best-effort: a failure degrades the verdict to "marker unverifiable".
+ */
+async function lookupEcashSpendFields(
+  spendingTxid: string,
+): Promise<{ lockTime: number; inputSequences: number[] } | null> {
+  try {
+    const body = (await esploraJson(
+      `${ECASH_ESPLORA_BASE_URL}/tx/${encodeURIComponent(spendingTxid)}`,
+    )) as { locktime?: number; vin?: Array<{ sequence?: number }> };
+    const lockTime = body?.locktime;
+    const sequences = (body?.vin ?? [])
+      .map((v) => v.sequence)
+      .filter((s): s is number => typeof s === "number");
+    if (typeof lockTime !== "number" || sequences.length === 0) {
+      return null;
+    }
+    return { lockTime, inputSequences: sequences };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Classify one outpoint's split state across the fork — the pre-broadcast
+ * answer to "is this coin splittable?". Read-only on both explorers:
+ * Esplora GET /tx/{txid}/outspends per chain, plus the eCash spending
+ * tx's fields when the eCash side is spent (for the marker check).
+ *
+ * @throws on malformed input (bad txid, negative/non-integer vout) or a
+ *         vout that does not exist in the transaction.
+ */
+export async function fetchOutpointSplitState(
+  txid: string,
+  vout: number,
+): Promise<OutpointSplitCheck> {
+  const id = txid.trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(id)) {
+    throw new Error("Enter the full 64-character transaction id.");
+  }
+  if (!Number.isInteger(vout) || vout < 0) {
+    throw new Error("The output index (vout) must be a non-negative integer.");
+  }
+
+  const [bitcoin, ecash] = await Promise.allSettled([
+    lookupOutpointSpend(BITCOIN_ESPLORA_BASE_URL, id, vout),
+    lookupOutpointSpend(ECASH_ESPLORA_BASE_URL, id, vout),
+  ]);
+
+  const bitcoinObs =
+    bitcoin.status === "fulfilled"
+      ? bitcoin.value
+      : null; // network failure — not "missing on chain"
+  const ecashObs = ecash.status === "fulfilled" ? ecash.value : null;
+
+  // vout-out-of-range is a real error on whichever chain knows the tx.
+  for (const settled of [bitcoin, ecash]) {
+    if (settled.status === "rejected") {
+      const reason = settled.reason as Error;
+      if (reason instanceof Error && reason.message.includes("no output")) {
+        throw reason;
+      }
+    }
+  }
+
+  const ecashSpendFields =
+    ecashObs?.spent && ecashObs.spendingTxid
+      ? await lookupEcashSpendFields(ecashObs.spendingTxid)
+      : null;
+
+  return classifyOutpointSplitState({
+    bitcoin: bitcoinObs,
+    ecash: ecashObs,
+    ecashSpendFields,
+  });
 }

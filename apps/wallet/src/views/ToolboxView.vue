@@ -18,6 +18,8 @@ import {
   SPLIT_FUNDING_MIN_CONFIRMATIONS,
   SPLIT_FEE_RATE_FALLBACK_SAT_PER_VB,
   SPLIT_LARGE_VALUE_WARNING_SATS,
+  type OutpointSplitCheck,
+  type OutpointSplitState,
   type SplitPlan,
   type SplitSignedLeg,
   type SplitBroadcastReceipt,
@@ -32,6 +34,7 @@ import {
   fetchBitcoinFeeRate,
   fetchEcashFeeRate,
   fetchEcashTxStatus,
+  fetchOutpointSplitState,
   explorerTxUrl,
   validateBitcoinReturnAddress,
 } from "../split/chains";
@@ -253,15 +256,23 @@ function fundingStateLabel(state: SplitFundingSnapshot["state"]): string {
 }
 
 /**
- * Funding txs seen on Bitcoin but not on eCash need the explicit mirror
- * broadcast before a two-leg split is possible.
+ * Funding txs seen on Bitcoin but not known on eCash need the explicit
+ * mirror broadcast before a two-leg split is possible. "Known on eCash"
+ * = present in the eCash UTXO set, already mirrored (session record or
+ * a recorded mirror outcome — including the relay's -27 "already in
+ * utxo set" answers), or moot because the eCash leg already exists.
  */
 const mirrorNeeded = computed(() => {
   if (!funding.value) return false;
   const btc = funding.value.bitcoin;
   if (btc.utxos.length === 0) return false;
-  const ecashTxids = new Set(funding.value.ecash.utxos.map((u) => u.txid));
-  return btc.utxos.some((u) => !ecashTxids.has(u.txid));
+  // Once the eCash leg exists, the staged outpoint's eCash side is
+  // handled — mirroring can only be redundant.
+  if (signedEcash.value) return false;
+  const knownOnEcash = new Set<string>(funding.value.ecash.utxos.map((u) => u.txid));
+  for (const txid of session.value?.mirroredTxids ?? []) knownOnEcash.add(txid);
+  for (const outcome of mirrorOutcomes.value) knownOnEcash.add(outcome.txid);
+  return btc.utxos.some((u) => !knownOnEcash.has(u.txid));
 });
 
 async function confirmMirror() {
@@ -638,6 +649,88 @@ async function checkEcashLegStatus() {
     // export-only verdict with the high-severity warning.
     ecashLegConfirmations.value = null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Splittable Coin Checker — "is this coin splittable?" (pre-broadcast,
+// read-only on both explorers; the same method the official eCash wallet
+// uses for "Check for splittable coins": flag a coin only while the
+// other chain still shows it unspent).
+// ---------------------------------------------------------------------------
+
+const checkTxid = ref("");
+const checkVout = ref("0");
+const checking = ref(false);
+const checkResult = ref<OutpointSplitCheck | null>(null);
+const checkError = ref<string | null>(null);
+
+const checkTxidValid = computed(() =>
+  /^[0-9a-fA-F]{64}$/.test(checkTxid.value.trim()),
+);
+
+const checkVoutValid = computed(() => {
+  const n = Number(checkVout.value);
+  return Number.isInteger(n) && n >= 0;
+});
+
+async function runSplittableCheck() {
+  checkError.value = null;
+  checkResult.value = null;
+  if (!checkTxidValid.value) {
+    checkError.value = "Enter the full 64-character transaction id.";
+    return;
+  }
+  if (!checkVoutValid.value) {
+    checkError.value = "The output index (vout) must be a non-negative integer.";
+    return;
+  }
+  checking.value = true;
+  try {
+    checkResult.value = await fetchOutpointSplitState(
+      checkTxid.value.trim(),
+      Number(checkVout.value),
+    );
+  } catch (e) {
+    checkError.value = e instanceof Error ? e.message : String(e);
+  } finally {
+    checking.value = false;
+  }
+}
+
+function stateLabel(state: OutpointSplitState): string {
+  switch (state) {
+    case "shared":
+      return "Splittable (shared)";
+    case "ecash-spent":
+      return "eCash side spent";
+    case "btc-spent":
+      return "Bitcoin side spent";
+    case "fully-spent":
+      return "Spent on both chains";
+    case "btc-only":
+      return "Bitcoin-only";
+    case "ecash-only":
+      return "eCash-only";
+    case "not-found":
+      return "Not found";
+    case "unknown":
+      return "Unknown";
+  }
+}
+
+function stateBadgeClass(check: OutpointSplitCheck): string {
+  if (check.state === "shared") return "bg-emerald-900 text-emerald-400";
+  if (
+    check.state === "ecash-spent" &&
+    check.ecashSpendHasMarker === true
+  ) {
+    return "bg-emerald-900 text-emerald-400";
+  }
+  if (check.state === "ecash-spent" && check.ecashSpendHasMarker === false) {
+    return "bg-red-900 text-red-400";
+  }
+  if (check.state === "btc-spent") return "bg-amber-900 text-amber-400";
+  return "bg-gray-800 text-gray-400";
 }
 
 // ---------------------------------------------------------------------------
@@ -1492,6 +1585,130 @@ onBeforeUnmount(() => {
         Coin splitting should use this wallet's local keystore, wallet-controlled
         UTXOs, explicit coin selection, and full transaction review. Do not
         paste your seed phrase into a separate website or third-party tool.
+      </div>
+    </section>
+
+    <!-- Splittable Coin Checker -->
+    <section class="mt-8 rounded-xl border border-gray-800 bg-gray-900 p-5">
+      <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-white">Splittable Coin Checker</h3>
+          <p class="mt-2 max-w-3xl text-sm leading-6 text-gray-400">
+            Check whether any coin is split or still shared — read-only on both
+            chains, nothing is broadcast. Paste the transaction id and output
+            index of the coin you want to inspect (for example, before sending
+            it to a staging address).
+          </p>
+        </div>
+        <span class="rounded-full bg-gray-800 px-3 py-1 text-xs font-semibold text-gray-300">
+          Read-only
+        </span>
+      </div>
+
+      <form class="mt-5 grid gap-3 md:grid-cols-[1fr_10rem_auto] md:items-start" @submit.prevent="runSplittableCheck">
+        <label class="block">
+          <span class="mb-1 block text-sm font-semibold text-gray-300">Transaction id</span>
+          <input
+            v-model="checkTxid"
+            type="text"
+            autocapitalize="none"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="64-character txid of the coin's creating transaction"
+            class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 font-mono text-sm text-white placeholder-gray-600 focus:border-ecash-500 focus:outline-none"
+          />
+        </label>
+        <label class="block">
+          <span class="mb-1 block text-sm font-semibold text-gray-300">Output (vout)</span>
+          <input
+            v-model="checkVout"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="0"
+            class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-ecash-500 focus:outline-none"
+          />
+        </label>
+        <button
+          type="submit"
+          class="mt-6 h-fit rounded-lg bg-ecash-600 px-5 py-2 text-sm font-bold text-white hover:bg-ecash-500 disabled:cursor-not-allowed disabled:opacity-40 md:mt-0"
+          :disabled="checking || !checkTxidValid || !checkVoutValid"
+        >
+          {{ checking ? "Checking…" : "Check coin" }}
+        </button>
+      </form>
+
+      <p
+        v-if="checkError"
+        class="mt-4 rounded-lg border border-red-800 bg-red-950/30 p-3 text-sm text-red-400"
+      >
+        {{ checkError }}
+      </p>
+
+      <div
+        v-if="checkResult"
+        class="mt-4 rounded-xl border border-gray-800 bg-gray-950 p-4"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-sm font-semibold text-white">{{ checkResult.headline }}</p>
+          <span
+            class="rounded-full px-3 py-1 text-xs font-semibold"
+            :class="stateBadgeClass(checkResult)"
+          >
+            {{ stateLabel(checkResult.state) }}
+          </span>
+        </div>
+        <p class="mt-2 text-sm leading-6 text-gray-400">{{ checkResult.detail }}</p>
+
+        <div class="mt-4 grid gap-2 sm:grid-cols-2">
+          <div class="rounded-lg border border-gray-800 bg-gray-900 p-3 text-xs text-gray-400">
+            <p class="font-semibold text-gray-300">{{ BITCOIN_CHAIN_LABEL }}</p>
+            <p class="mt-1">
+              {{
+                checkResult.bitcoinSpent === null
+                  ? "lookup unavailable"
+                  : checkResult.bitcoinSpent
+                    ? "spent"
+                    : "unspent"
+              }}{{ checkResult.bitcoinSpent ? " by " + (checkResult.bitcoinSpendingTxid ?? "?").slice(0, 16) + "…" : "" }}
+            </p>
+          </div>
+          <div class="rounded-lg border border-gray-800 bg-gray-900 p-3 text-xs text-gray-400">
+            <p class="font-semibold text-gray-300">{{ ECASH_CHAIN_LABEL }}</p>
+            <p class="mt-1">
+              {{
+                checkResult.ecashSpent === null
+                  ? "lookup unavailable"
+                  : checkResult.ecashSpent
+                    ? "spent"
+                    : "unspent"
+              }}{{ checkResult.ecashSpent ? " by " + (checkResult.ecashSpendingTxid ?? "?").slice(0, 16) + "…" : "" }}
+            </p>
+            <p v-if="checkResult.ecashSpendHasMarker !== null" class="mt-1">
+              Replay marker:
+              {{ checkResult.ecashSpendHasMarker ? "VERIFIED (replay-protected spend)" : "ABSENT on the eCash spend" }}
+            </p>
+          </div>
+        </div>
+
+        <div class="mt-4 flex flex-wrap gap-2">
+          <a
+            :href="explorerTxUrl('bitcoin', checkTxid.trim())"
+            target="_blank"
+            rel="noopener"
+            class="rounded border border-gray-700 px-3 py-1.5 text-xs font-semibold text-gray-400 hover:bg-gray-800"
+          >
+            BTC explorer ↗
+          </a>
+          <a
+            :href="explorerTxUrl('ecash', checkTxid.trim())"
+            target="_blank"
+            rel="noopener"
+            class="rounded border border-gray-700 px-3 py-1.5 text-xs font-semibold text-gray-400 hover:bg-gray-800"
+          >
+            eCash explorer ↗
+          </a>
+        </div>
       </div>
     </section>
   </div>

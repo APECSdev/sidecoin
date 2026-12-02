@@ -21,6 +21,7 @@ import {
   fetchEcashUtxos,
   feeEstimateToRate,
   fetchEcashTxStatus,
+  fetchOutpointSplitState,
   validateBitcoinReturnAddress,
 } from "../split/chains";
 
@@ -229,6 +230,103 @@ describe("validateBitcoinReturnAddress (strict bc1q P2WPKH)", () => {
       valid: false,
       reason: /not a valid Bitcoin mainnet address/,
     });
+  });
+});
+
+describe("fetchOutpointSplitState (splittable-coin check, read-only)", () => {
+  const TXID = "ab".repeat(32);
+
+  it("classifies a shared coin: unspent on both chains", async () => {
+    mockFetch([
+      [
+        `/tx/${TXID}/outspends`,
+        JSON.stringify([{ spent: false }, { spent: false }]),
+      ],
+    ]);
+    const check = await fetchOutpointSplitState(TXID, 0);
+    expect(check.state).toBe("shared");
+    expect(check.splittable).toBe(true);
+    expect(check.headline).toMatch(/Splittable/);
+  });
+
+  it("classifies an eCash marker split and verifies the marker from the spend tx", async () => {
+    const spendTxid = "cd".repeat(32);
+    mockFetch([
+      // Bitcoin: unspent. eCash: spent by a marker tx (unconfirmed).
+      [
+        `mempool.space/api/tx/${TXID}/outspends`,
+        JSON.stringify([{ spent: false }]),
+      ],
+      [
+        `esplora.ecash.ninja/tx/${TXID}/outspends`,
+        JSON.stringify([
+          { spent: true, txid: spendTxid, status: { confirmed: false } },
+        ]),
+      ],
+      // The eCash spending tx's fields for the marker check.
+      [
+        `esplora.ecash.ninja/tx/${spendTxid}`,
+        JSON.stringify({ locktime: 499999998, vin: [{ sequence: 0xfffffffd }] }),
+      ],
+    ]);
+    const check = await fetchOutpointSplitState(TXID, 0);
+    expect(check.state).toBe("ecash-spent");
+    expect(check.ecashSpendHasMarker).toBe(true);
+    expect(check.splittable).toBe(false);
+    expect(check.detail).toMatch(/in mempool/);
+  });
+
+  it("classifies a btc-only coin when eCash does not know the tx", async () => {
+    mockFetch([
+      [
+        `mempool.space/api/tx/${TXID}/outspends`,
+        JSON.stringify([{ spent: false }]),
+      ],
+      [
+        `esplora.ecash.ninja/tx/${TXID}/outspends`,
+        new Response("bad request", { status: 400 }),
+      ],
+    ]);
+    const check = await fetchOutpointSplitState(TXID, 0);
+    expect(check.state).toBe("btc-only");
+    expect(check.splittable).toBe(false);
+  });
+
+  it("returns unknown when a chain's lookup fails at network level", async () => {
+    // BTC answers normally; the eCash fetch REJECTS at the network level,
+    // which must surface as "unknown" — never as "not on chain".
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("esplora.ecash.ninja")) {
+        throw new TypeError("fetch failed");
+      }
+      return new Response(JSON.stringify([{ spent: false }]), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const check = await fetchOutpointSplitState(TXID, 0);
+    expect(check.state).toBe("unknown");
+    expect(check.splittable).toBeNull();
+  });
+
+  it("rejects malformed txids, bad vouts, and nonexistent outputs", async () => {
+    await expect(fetchOutpointSplitState("nothex", 0)).rejects.toThrow(
+      /64-character/,
+    );
+    await expect(fetchOutpointSplitState(TXID, -1)).rejects.toThrow(
+      /non-negative/,
+    );
+    mockFetch([
+      [
+        "/outspends",
+        JSON.stringify([{ spent: false }]),
+      ],
+    ]);
+    await expect(fetchOutpointSplitState(TXID, 5)).rejects.toThrow(
+      /no output 5/,
+    );
   });
 });
 

@@ -73,6 +73,18 @@ split itself is executed by THIS wallet's own key.
    rejects it with "missing inputs", those funding coins do not exist
    on eCash (post-fork Bitcoin, or already split) — the tool tells you
    so instead of pretending otherwise.
+
+   > **Live observation (2026-12-02):** a systematic BTC→eCash replay
+   > relay is operating on the eCash network — every sampled Bitcoin
+   > tip-block transaction was found in the eCash mempool, and the
+   > practice-run funding transaction confirmed on BOTH chains with the
+   > same txid without any mirroring. In practice the mirror step is a
+   > fallback for relay lag/failure, and it means nearly ANY circulating
+   > Bitcoin coin (anything descended from the pre-fork UTXO set, i.e.
+   > almost everything except fresh miner coinbase output) can be split
+   > through a staging address. It ALSO means a prematurely broadcast
+   > Bitcoin leg would certainly be replayed onto eCash — the 6-conf
+   > gate is load-bearing, not theoretical.
 4. **Destinations (both explicit)** — the eCash side defaults to this
    wallet's own receive address (still requires your confirmation);
    the BTC return address must be entered and confirmed by you. A
@@ -101,6 +113,35 @@ with a reset difficulty and elevated reorg risk; a reorg that reversed
 the eCash leg would re-expose the staged coins to replay. Exchanges are
 advised to wait for deep confirmation; for consumer UX the wallet gates
 at 6 and warns.
+
+## Checking split state BEFORE you spend (the Splittable Coin Checker)
+
+A coin's split state is public, read-only, and observable **without
+broadcasting anything** — it is nothing more than the outpoint's
+spent-status on each chain (Esplora `GET /tx/{txid}/outspends` per
+chain). The wallet's Toolbox ships a **Splittable Coin Checker** that
+classifies any `txid:vout` into one of the fork's states — the same
+method the official eCash wallet's "Check for splittable coins" uses
+(it "flags a coin only while Bitcoin's explorer still shows it
+unspent", fast-facts 02):
+
+| Bitcoin | eCash | Verdict | Meaning |
+| --- | --- | --- | --- |
+| unspent | unspent | **shared** | UNSPLIT — exists unspent on both chains; the split target |
+| unspent | spent | **eCash side spent** | with the replay marker → BTC side cleanly separated; without it → the eCash spend is still valid on Bitcoin and the BTC side is at replay risk |
+| spent | unspent | **Bitcoin side spent** | a BTC spend never carries the marker, so it is valid on eCash too — claim the eCash side (with the marker) before anyone relays the BTC spend |
+| spent | spent | **fully spent** | same spending txid on both → merely MOVED (still shared at the new outpoint); different txids → genuinely split |
+
+Existence states: a transaction on only one chain has no counterpart
+coin at all (post-fork Bitcoin transactions, coinbase-descended
+value). Caveats: a **mempool spend is not final** (the checker labels
+it), and the verdict is as of the current chain tips — fast-facts 03:
+"a reorg past your split transactions would re-expose you to replay."
+
+The helper behind it is `fetchOutpointSplitState(txid, vout)`
+(`apps/wallet/src/split/chains.ts`), classified by the pure
+`classifyOutpointSplitState` (`packages/shared/src/tx/split/state.ts`)
+— reusable by mobile/desktop.
 
 ## Why the BTC return address must be confirmed by you
 
@@ -209,11 +250,13 @@ wallet the cheapest safe rehearsal on mainnet:
 | Split constants (marker, gates, staging account) | `packages/shared/src/tx/split/constants.ts` |
 | Domain types | `packages/shared/src/tx/split/types.ts` |
 | Replay-safety (raw-tx decoder, marker predicate, gates) | `packages/shared/src/tx/split/safety.ts` |
+| Split-state classifier ("is this coin splittable?") | `packages/shared/src/tx/split/state.ts` |
 | Plan + local signing | `packages/shared/src/tx/split/build.ts` |
 | `nLockTime` support in the P2WPKH builder | `packages/shared/src/tx/p2wpkh.ts` |
 | Staging key derivation (account 100) | `packages/shared/src/wallet/signing.ts` (`deriveSplitStagingKey`) |
 | Per-chain explorers (BTC: mempool.space API, eCash: esplora.ecash.ninja) | `apps/wallet/src/split/chains.ts` |
 | Funding detection + eCash mirror | `apps/wallet/src/split/funding.ts` |
+| Splittable-coin lookup (outspends on both chains) | `apps/wallet/src/split/chains.ts` (`fetchOutpointSplitState`) |
 | Session persistence | `apps/wallet/src/split/session.ts` |
 | The wizard UI | `apps/wallet/src/views/ToolboxView.vue` |
 

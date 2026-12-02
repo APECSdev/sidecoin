@@ -143,11 +143,17 @@ export async function mirrorFundingToEcash(
       await broadcastOnEcash(hex);
       outcomes.push({ txid, status: "mirrored" });
     } catch (e) {
-      outcomes.push({
-        txid,
-        status: "failed",
-        error: e instanceof Error ? e.message : String(e),
-      });
+      const message = e instanceof Error ? e.message : String(e);
+      // "already in utxo set" / "txn-already-known" / "already have":
+      // the transaction is ALREADY on the eCash chain (confirmed by the
+      // live relay, a prior mirror, or an eCash leg spending it). That
+      // is success-shaped information, not a failure — classify it so
+      // the UI stops offering the mirror.
+      if (/already/i.test(message)) {
+        outcomes.push({ txid, status: "already-present", error: message });
+      } else {
+        outcomes.push({ txid, status: "failed", error: message });
+      }
     }
   }
 

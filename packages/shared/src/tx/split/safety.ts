@@ -187,8 +187,15 @@ export function decodeRawTransactionFields(hex: string): RawTransactionFields {
  * nLockTime === 499999998 AND at least one input nSequence < 0xffffffff.
  * Both halves are required — the magic locktime with ALL-final sequences
  * is ignored by Bitcoin and protects nothing.
+ *
+ * The parameter is the lockTime/sequences SUBSET of RawTransactionFields
+ * (structural typing: full RawTransactionFields still typechecks), so
+ * callers that only have an explorer's locktime + vin sequences — e.g. the
+ * split-state classifier observing an eCash spend — can use it directly.
  */
-export function hasEcashReplayMarker(fields: RawTransactionFields): boolean {
+export function hasEcashReplayMarker(
+  fields: Pick<RawTransactionFields, "lockTime" | "inputSequences">,
+): boolean {
   return (
     fields.lockTime === ECASH_MAINNET_REPLAY_LOCKTIME &&
     fields.inputSequences.some((s) => s < SEQUENCE_FINAL)
