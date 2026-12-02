@@ -3,7 +3,8 @@
 
   The live eCash Connect surface for sidecoin.app/connect.
 
-  Contract (documented at /ecash-connect, Testbed section):
+  Contract (documented in EIP-1337, Reference implementations —
+  github.com/APECSdev/ecash-connect):
     GET  /v1/connect/offer   -> { "uri": "ecashconnect://connect?v=1&domain=…&path=…&proto=https&chal=…&cookie=…&name=…", "cookie": "…", "expiresAt": "ISO-8601" }
     GET  /v1/connect/status?cookie=…  -> { "status": "pending" } | { "status": "connected", "pubkey": "<hex>", "npub": "<npub>" } | { "status": "expired" }
 
@@ -103,7 +104,7 @@
         />
       </div>
       <p class="mt-4 text-sm text-gray-500">
-        Spec &amp; open review:
+        How it works &amp; open review:
         <a
           href="/ecash-connect"
           class="text-ecash-300 underline hover:text-ecash-200"
@@ -122,7 +123,7 @@ type Phase = "loading" | "pending" | "connected" | "expired" | "unavailable";
 
 /**
  * The spec's canonical example offer — MUST stay byte-identical to the
- * example documented at /ecash-connect (and to the example QR asset).
+ * example documented in EIP-1337 §3 (and to the example QR asset).
  */
 const EXAMPLE_URI =
   "ecashconnect://connect?v=1&domain=sidecoin.app&path=/v1/connect&proto=https&chal=Xk3vLpQ7RdN2mWz9YbTfHcJ5sGaEuVi1&cookie=1e0f2d3c4b5a69788796a5b4c3d2e1f0&name=Sidecoin%20PRO";

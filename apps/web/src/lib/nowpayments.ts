@@ -83,7 +83,8 @@ export interface CreatePaymentRequest {
   plan: "monthly" | "yearly";
   quantity: number;
   /** Optional since eCash Connect: when absent, the Worker binds the payer's
-   *  identity from the connected session (see /ecash-connect). */
+   *  identity from the connected session (see EIP-1337,
+   *  github.com/APECSdev/ecash-connect). */
   publicKey?: string;
   payCurrency: string;
   email?: string;
