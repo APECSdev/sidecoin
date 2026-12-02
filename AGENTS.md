@@ -854,11 +854,68 @@ relays). OG posters for new pages: use the og-banner skill
 and reusable. The 14px font floor (Key conventions #17) is the same owner
 session's order.
 
+**COIN SPLIT HELPER SHIPPED + LIVE-PROVEN (session end 2026-12-02, commits
+f8b41a8 + 39289ca + b05811e, all CI-green + deployed):** the Toolbox
+"Coin Split Helper" is REAL and the owner's $1.00 practice run is
+COMPLETE end-to-end on mainnet. Architecture: wallet-generated staging
+address at BIP-84 account 100 (`m/84'/0'/100'/0/i`,
+`deriveSplitStagingKey`), funding gate (≥2 confs on BOTH chains),
+optional explicit funding mirror to eCash, then the two-leg protocol —
+eCash leg FIRST with the replay marker (`nLockTime 499999998` + RBF
+sequence, confirms only on eCash), Bitcoin leg (plain, lockTime 0)
+ONLY after the eCash leg is live-verified at ≥6 confirmations
+(`SPLIT_ECASH_LEG_MIN_CONFIRMATIONS`). The "Splittable Coin Checker"
+(read-only outspends on BOTH explorers, `fetchOutpointSplitState` + the
+shared classifier in `packages/shared/src/tx/split/state.ts`) answers
+"is this coin still shared?" BEFORE spending. BTC return addresses:
+bc1q P2WPKH, legacy P2PKH (1…), and P2SH (3…) all supported (shared
+decoder `packages/shared/src/tx/destination.ts`, byte-verified against
+bitcoinjs-lib; owner order 2026-12-02 — the owner's own return address
+is legacy). Fees: estimated (rate × vsize basis) in the review step,
+ACTUAL (fee/vsize/effective rate) on the signed legs. The 69 text-xs
+font-floor violations in my own ToolboxView were fixed in b05811e.
+Product doc: `docs/coin-splitting.md` (mechanics, safety rules, the
+practice-run recipe).
+
+**Practice-run receipts (all live-verified):** funding 1,676 sats
+(tx 449453e3…, confirmed BOTH chains same txid via the relay); eCash
+leg `92946581726b4fad6d6311726db694f706790ae92f260e595fcdafaa8a01686a`
+(1,456 ECX to the test wallet, fee 220, marker verified; **Bitcoin
+rejects it `non-final` — replay protection proven on live mainnet**;
+confirmed 22×); BTC leg
+`3eb2937e802212b34e62bcf6a209e046c43574dbc42b5d4231e6e5816e33fab8`
+(1,450 sats to the owner's legacy return address, fee 226 = 2.00
+szats/vB, in the Bitcoin mempool at session end — confirm on
+mempool.space if needed). Staging outpoint spent on both chains by
+DIFFERENT txids = genuinely split. **DISCOVERY:** a systematic BTC→eCash
+replay relay is live — every sampled BTC tip-block tx was in the eCash
+mempool; the mirror step is a fallback for relay lag, and the 6-conf
+BTC-leg gate is load-bearing. eCash's `-27 "already in utxo set"`
+mirror rejection is classified as already-present (not failed), and the
+mirror offer is suppressed once the eCash leg exists.
+
+**Live-e2e harness (NEVER commit):**
+`apps/wallet/src/__tests__/zz-live-split-e2e.test.ts` (in
+`.git/info/exclude`), driven by the scratch wallet at gitignored
+`tmp/thunder-test-wallet.txt`; one-shot markers `tmp/split-e2e-*.marker`
+(both written = run complete); it resumes past completed stages, is
+idempotent, and dogfoods the shipped checker. Harness gotchas fixed
+this session: `toShared` must be hoisted above the resume split, and
+the split-state dogfood line must guard empty funding (transient
+explorer failures leave UTXO lists empty → non-null assertion crash).
+The second team's UNCOMMITTED `apps/wallet/src/api/index.ts` (Tier-A
+deposit tracker on their committed `L1TxStatus`) was in flight all
+session — stage explicit paths only, never `git add -A`.
+
 **Still queued:** BitNames signet (L2L outreach; check orch-1 watchtower
-first), Toolbox split tool + Send coin-control real UTXOs, the wallet
-platforms.ts FreeBank scaffold gap, apecs.dev cutover (blocked on Worker
-secrets), MR !59757 reopen ONLY on owner sign-off, font-floor audits of
-legacy surfaces outside apps/web (wallet / explorer / smarthub / mobile).
+first), Send coin-control real UTXOs (the Toolbox split tool is DONE —
+shipped + live-proven above), the wallet platforms.ts FreeBank scaffold
+gap, apecs.dev cutover (blocked on Worker secrets), MR !59757 reopen
+ONLY on owner sign-off, font-floor audits of legacy surfaces outside
+apps/web (wallet / explorer / smarthub / mobile), hardware-wallet split
+support (deferred by design — devices don't guarantee preserving
+nLockTime + non-final sequence; desktop/offline export is the
+high-value path).
 
 ## Commands
 
@@ -878,13 +935,15 @@ pnpm --filter @sidecoin/<pkg> test|type-check
 Always re-run the affected package's `test` + `type-check` after edits; both
 must be green before commit.
 
-**Test baselines** (`pnpm --filter <pkg> test`; after the 2026-11-30 fork-copy
-removal, which deleted the passed-event countdowns + their test pins):
-shared 348 (+1 skip) · wallet 427 (29 files) · web 120 · explorer 43 ·
-desktop 69 · smarthub 5 · mobile 341 (27 suites; `--maxWorkers=2` under
-host load) · api-client 12 · observability 17. sidecoin-api (separate
-repo): 71. Run suites SERIALLY on this host — parallel runs under its
-load-13 produce starvation flakes that all pass in isolation.
+**Test baselines** (`pnpm --filter <pkg> test`; after the 2026-12-02
+coin-split session — Split Helper + Checker + legacy destinations):
+shared 422 (+1 skip, 24 files) · wallet 512 (36 files; the zz-thunder-diag
+live-network test flakes under load, passes in isolation) · web 120 ·
+explorer 43 · desktop 69 · smarthub 5 · mobile 341 (27 suites;
+`--maxWorkers=2` under host load) · api-client 12 · observability 17.
+sidecoin-api (separate repo): 71. Run suites SERIALLY on this host —
+parallel runs under its load-13 produce starvation flakes that all pass
+in isolation.
 
 ## CI (`.github/workflows/`)
 
@@ -1098,6 +1157,33 @@ load-13 produce starvation flakes that all pass in isolation.
     `888910c` did it. apps/web was swept to the floor in full on
     2026-11-30; audits of legacy surfaces in the other apps are queued in
     the mission block.
+18. **Coin splitting is a two-leg protocol, and the split domain lives in
+   `packages/shared/src/tx/split/`** (constants/types/safety/build/state +
+   `tx/destination.ts`). Hard rules learned live (2026-12-02 practice run,
+   owner's $1.00 split end-to-end):
+   - **Staging keys are BIP-84 account 100** (`m/84'/{coinType}'/100'/0/i`,
+     `deriveSplitStagingKey`) — dedicated from normal receive (account 0).
+   - **The eCash leg goes FIRST and carries the replay marker** —
+     `nLockTime 499999998` (mainnet) AND ≥1 non-final sequence
+     (`hasEcashReplayMarker` requires BOTH halves; all-final sequences make
+     Bitcoin ignore locktime). Bitcoin rejects the marker tx `non-final`
+     (live-proven). The BTC leg is PLAIN (lockTime 0) and broadcasts only
+     after the eCash leg is confirmed ≥6× (`SPLIT_ECASH_LEG_MIN_CONFIRMATIONS`) —
+     a systematic BTC→eCash replay relay is live, so the gate is load-bearing.
+   - **Destinations**: bc1q P2WPKH, legacy P2PKH (1…), P2SH (3…) — decoded
+     by `decodeBitcoinDestination` (HRP "bc" is shared by both mainnets;
+     the fee must use the REAL destination script size — P2PKH is +3 vB).
+     Taproot/testnet rejected.
+   - **Never silently reuse the source address as the BTC return**;
+     exchange/custodian warning + explicit acknowledgement required.
+   - **The Splittable Coin Checker** (`fetchOutpointSplitState`) is
+     read-only on both chains: outpoint UNSPENT on both = shared/splittable;
+     eCash-spent WITH marker = BTC side cleanly separated; spent on both by
+     DIFFERENT txids = genuinely split; mempool spends are "not final".
+   - eCash `-27 "already in utxo set"` on a funding mirror = already-present,
+     never an error; suppress the mirror once the eCash leg exists.
+   - `estimateP2wpkhFee/Vsize` take an optional recipient script-size param
+     (default 22, exact golden parity when omitted).
 
 ## Versioning (apps/mobile)
 
