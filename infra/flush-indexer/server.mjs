@@ -151,8 +151,16 @@ const server = createServer(async (req, res) => {
     }
     return send(res, 404, { error: "NOT_FOUND", message: "Unknown route." });
   } catch (e) {
-    const message = String(e?.message ?? e);
-    if (/HTTP 401|ECONNREFUSED|ENOTFOUND/.test(message)) {
+    // Node 18's fetch wraps transport failures in TypeError "fetch failed"
+    // with the real code (ECONNREFUSED, ENOTFOUND, …) on e.cause — walk the
+    // cause chain so "flushd is down" reads as FLUSHD_UNAVAILABLE, not a bare
+    // UPSTREAM_ERROR.
+    const chain = [];
+    for (let cur = e; cur; cur = cur.cause) {
+      if (cur.message) chain.push(String(cur.message));
+    }
+    const message = chain.join(": ") || String(e);
+    if (/HTTP 401|ECONNREFUSED|ENOTFOUND|fetch failed/.test(message)) {
       return send(res, 503, {
         error: "FLUSHD_UNAVAILABLE",
         message: "flushd is not up (or not synced) yet — try again later.",
