@@ -547,7 +547,7 @@ adb -s <serial> shell am start -n app.sidecoin/.MainActivity
     header showed 98 while the engine had already drained to 92. Regression-
     pinned by `AlphaMeter.test.tsx`'s fake-timer countdown test.
 
-## NEXT SESSION MISSION (live, 2026-11-30 — mid-batch)
+## NEXT SESSION MISSION (updated at session end 2026-12-02 — shuffle core shipped)
 
 **THE PIXEL 5 (`0C151FDD400648`) IS IN USE BY ANOTHER TEAM (owner order
 2026-11-30): DO NOT adb-install, launch, tap, or otherwise touch the
@@ -840,11 +840,21 @@ repins. Baselines: shared 348 (+1 skip) · wallet 427 · mobile 338 + tsc ·
 web 120 · explorer 43 · desktop 69 · smarthub 5 · api-client 12 ·
 observability 17 · sidecoin-api 77.
 
-**eCash Shuffle (owner orders 2026-11-30, session start):** the /shuffle
+**NEXT (owner order 2026-12-02): WALLET UI WIRING — the "pool of shuffled
+coins."** FULL HANDOFF:
+docs/HANDOFF-SIDECOIN-20261202-SHUFFLE-CORE.md — read it FIRST. It has the
+complete API surface (assemblePool / new ShuffleRound / Action[]), the
+build order (relay adapter → Esplora input adapter → the wallet UI: two
+balances Shuffled/Unshuffled + per-coin badges + the Shuffle view), and the
+10 pinned gotchas (own-echo recording, unsigned Fisher-Yates entropy, ring
+ONION keys vs round signing keys, the other team's WIP staging
+ discipline).
+
+**eCash Shuffle (owner orders 2026-11-30, updated 2026-12-02):** the /shuffle
 spec draft is LIVE (commit 442b0e1: CashShuffle v300 adapted to eCash —
 six-phase CoinShuffle machine + blame set, Nostr relay transport kinds
-20010/20011 + NIP-59 gift-wrapped unicast, deterministic time-slotted
-pools, nLockTime 499999998, P2WPKH-only v0.1). Standing orders: (1) the
+20010/20011 + NIP-59 gift-wrapped unicast, continuous pools, nLockTime
+499999998, P2WPKH-only v0.1). Standing orders: (1) the
 web AND mobile wallets get FULL shuffle support with TWO separate balances
 (Shuffled / Unshuffled) + per-coin shuffle badges — a user always knows
 which coins carry round provenance; (2) a fixed Sidecoin LIQUIDITY PLAYER on
