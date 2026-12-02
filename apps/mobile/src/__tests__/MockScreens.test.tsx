@@ -181,7 +181,14 @@ describe("ExploreScreen (real WebView)", () => {
 
   it("renders the verified bookmarks", () => {
     render(<ExploreScreen />);
-    for (const label of ["eCash", "Sidechain Fun", "Sidepot"]) {
+    // 2026-12-02 owner orders: sidechain.fun relabeled "Sidechain Arena"
+    // (the site's own title), ecash.exchange added ahead of Sidepot.
+    for (const label of [
+      "eCash",
+      "Sidechain Arena",
+      "eCash Exchange",
+      "Sidepot",
+    ]) {
       expect(screen.getByTestId(`explore-bookmark-${label}`)).toBeTruthy();
     }
   });

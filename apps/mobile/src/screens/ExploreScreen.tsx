@@ -18,6 +18,7 @@ import React, { useCallback, useRef, useState } from "react";
 import {
   Keyboard,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -28,7 +29,11 @@ import type { WebViewNavigation } from "react-native-webview";
 import MaterialIcons from "react-native-vector-icons/MaterialIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { GRAY, SC } from "../theme/colors";
+import { GRAY, ROLES, SC } from "../theme/colors";
+import { SPACE } from "../theme/spacing";
+import { SHAPE } from "../theme/shape";
+import { TYPE } from "../theme/typography";
+import { ACTIVE_OPACITY } from "../theme/state";
 
 /** A bookmarked destination. Every `url` here was verified to return HTTP 200. */
 interface Bookmark {
@@ -41,10 +46,16 @@ interface Bookmark {
 /**
  * Default / recently-visited bookmarks. Only verified-reachable hosts are
  * listed; see the header note. Ordered most-relevant first.
+ *
+ * 2026-12-02 (owner orders): added https://ecash.exchange ("eCash Exchange")
+ * AHEAD OF Sidepot, and renamed the sidechain.fun label to "Sidechain
+ * Arena" — the site's own <title> is "Sidechain Arena | eCash Hard Fork
+ * Community & Games". All four URLs re-verified HTTP 200 today.
  */
 const BOOKMARKS: Bookmark[] = [
   { label: "eCash", url: "https://ecash.com" },
-  { label: "Sidechain Fun", url: "https://sidechain.fun" },
+  { label: "Sidechain Arena", url: "https://sidechain.fun" },
+  { label: "eCash Exchange", url: "https://ecash.exchange" },
   { label: "Sidepot", url: "https://sidepot.cash" },
 ];
 
@@ -121,7 +132,7 @@ export function ExploreScreen(): React.JSX.Element {
         >
           <MaterialIcons
             name="chevron-left"
-            size={22}
+            size={24}
             color={canGoBack ? SC.text : GRAY[600]}
           />
         </Pressable>
@@ -135,7 +146,7 @@ export function ExploreScreen(): React.JSX.Element {
         >
           <MaterialIcons
             name="chevron-right"
-            size={22}
+            size={24}
             color={canGoForward ? SC.text : GRAY[600]}
           />
         </Pressable>
@@ -146,7 +157,7 @@ export function ExploreScreen(): React.JSX.Element {
           onPress={() => webRef.current?.reload()}
           style={styles.iconButton}
         >
-          <MaterialIcons name="refresh" size={20} color={SC.text} />
+          <MaterialIcons name="refresh" size={24} color={SC.text} />
         </Pressable>
 
         <TextInput
@@ -164,8 +175,16 @@ export function ExploreScreen(): React.JSX.Element {
         />
       </View>
 
-      {/* Bookmark strip. Sits above the WebView so it is visible while empty. */}
-      <View style={styles.bookmarks}>
+      {/* Bookmark strip — pill chips in a horizontally scrolling row
+          (owner order: bookmarks are pills, and the row scrolls once the
+          set outgrows the screen width). Sits above the WebView so it is
+          visible while empty. */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.bookmarks}
+        contentContainerStyle={styles.bookmarksContent}
+      >
         {BOOKMARKS.map((bookmark) => (
           <Pressable
             key={bookmark.url}
@@ -173,12 +192,15 @@ export function ExploreScreen(): React.JSX.Element {
             accessibilityRole="button"
             accessibilityLabel={bookmark.label}
             onPress={() => load(bookmark.url)}
-            style={styles.chip}
+            style={({ pressed }) => [
+              styles.chip,
+              pressed ? styles.chipPressed : null,
+            ]}
           >
             <Text style={styles.chipText}>{bookmark.label}</Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
 
       {loading ? (
         <View style={styles.progressTrack}>
@@ -224,52 +246,64 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
+    gap: SPACE[50],
+    paddingHorizontal: SPACE[200],
+    paddingVertical: SPACE[100],
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: GRAY[800],
   },
   iconButton: {
     alignItems: "center",
     justifyContent: "center",
-    width: 34,
-    height: 34,
-    borderRadius: 8,
+    width: SPACE[500],
+    height: SPACE[500],
+    borderRadius: SHAPE.small,
   },
   iconDisabled: {
     opacity: 0.5,
   },
+  // M3 search bar: 56dp container, fully rounded, body-large label text
+  // (androidx SearchBarTokens + AppBarTokens.SearchLabelTextFont).
   input: {
     flex: 1,
-    height: 36,
-    borderRadius: 8,
+    height: SPACE[700],
+    borderRadius: SHAPE.full,
     borderWidth: 1,
-    borderColor: GRAY[800],
+    borderColor: ROLES.outlineVariant,
     backgroundColor: GRAY[900],
     color: SC.text,
-    paddingHorizontal: 12,
-    fontSize: 14,
+    paddingHorizontal: SPACE[200],
+    fontSize: TYPE.bodyLarge.size,
   },
   bookmarks: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    flexGrow: 0,
   },
+  bookmarksContent: {
+    flexDirection: "row",
+    gap: SPACE[100],
+    paddingHorizontal: SPACE[200],
+    paddingVertical: SPACE[100],
+  },
+  // Pill chip: 32dp tall (14/20 label + 6+6 padding), fully rounded per the
+  // owner's "pills" order (M3's default assist-chip corner is 8dp — the pill
+  // overrides the default the same way the 14px floor overrides M3's
+  // label-small). Pressed = the 10% state layer.
   chip: {
-    borderRadius: 9999,
+    borderRadius: SHAPE.full,
     borderWidth: 1,
-    borderColor: GRAY[800],
+    borderColor: ROLES.outlineVariant,
     backgroundColor: GRAY[900],
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: SPACE[200],
+    paddingVertical: SPACE[75],
+  },
+  chipPressed: {
+    opacity: ACTIVE_OPACITY,
   },
   chipText: {
     color: SC.text,
-    fontSize: 13,
-    fontWeight: "600",
+    fontSize: TYPE.labelLarge.size,
+    lineHeight: TYPE.labelLarge.lineHeight,
+    fontWeight: TYPE.labelLarge.weight,
   },
   progressTrack: {
     height: 2,
