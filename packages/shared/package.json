@@ -21,6 +21,11 @@
       "import": "./src/sidechains/index.ts",
       "require": "./src/sidechains/index.ts"
     },
+    "./shuffle": {
+      "types": "./src/shuffle/index.ts",
+      "import": "./src/shuffle/index.ts",
+      "require": "./src/shuffle/index.ts"
+    },
     "./types": {
       "types": "./src/types/index.ts",
       "import": "./src/types/index.ts",
@@ -36,6 +41,7 @@
     "lint": "eslint src/"
   },
   "dependencies": {
+    "@noble/ciphers": "2.2.0",
     "@noble/curves": "2.2.0",
     "@noble/hashes": "1.8.0",
     "@scure/base": "1.2.6",

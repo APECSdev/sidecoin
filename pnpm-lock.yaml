@@ -662,6 +662,9 @@ importers:
 
   packages/shared:
     dependencies:
+      '@noble/ciphers':
+        specifier: 2.2.0
+        version: 2.2.0
       '@noble/curves':
         specifier: 2.2.0
         version: 2.2.0
