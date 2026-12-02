@@ -485,10 +485,15 @@ Content-Type: application/json
   <section id="signature" class="mx-auto max-w-3xl px-6 pt-12">
     <h2 class="text-2xl font-bold text-white">5 · Signature computation</h2>
     <p class="mt-3 text-base leading-6 text-gray-300">
-      Every operation signs one ASCII string with the NIP-06 identity key,
+      Every operation builds one ASCII
+      <code class="text-ecash-300">message</code> with the NIP-06 identity key,
       using the construction NexID defines for its
-      <code class="text-ecash-300">ecdsv</code> mode — a BIP-340 Schnorr
-      signature over a BIP-340-style tagged hash:
+      <code class="text-ecash-300">ecdsv</code> mode. Two steps, in order:
+      first the message is collapsed to a 32-byte
+      <code class="text-ecash-300">digest</code> by the double-tagged hash
+      below, and then the BIP-340 signature is taken
+      <strong class="text-white">over those digest bytes</strong> — never
+      over the raw message string:
     </p>
     <pre
       class="mt-4 overflow-x-auto rounded-lg border border-gray-800 bg-gray-900 p-4 text-sm leading-6 text-gray-300"><code>message = "&#123;domain[:port]&#125;_ecashconnect_&#123;op&#125;_&#123;challenge-or-message&#125;"
@@ -496,7 +501,7 @@ Content-Type: application/json
 tag     = "ecc1"                                    (fixed; never taken from a request)
 tagHash = SHA256("ecc1")                            = c82285b925bdcd8827d965b24b389102c6b06bbb2258cdaaa65b6b17abee3469
 digest  = SHA256( tagHash || tagHash || message )   (BIP-340 tagged-hash construction)
-sig     = BIP-340 Schnorr signature of digest (64 bytes)
+sig     = BIP-340 Schnorr signature OF THE DIGEST BYTES — schnorr.sign(digest, priv, aux) — (64 bytes)
 
 Signers SHOULD derive the BIP-340 auxiliary nonce deterministically:
 
@@ -507,6 +512,17 @@ across distinct messages (the digest and the private key both feed the
 hash, and a hash collision would be required to force reuse), and it makes
 implementations byte-reproducible against §8 for interop testing.
 Random aux_rand is also valid — the platform side only ever verifies.</code></pre>
+    <p class="mt-4 text-base leading-6 text-gray-300">
+      <strong class="text-white">Pitfall (found the hard way by a real
+      implementer):</strong> the signed input is the 32-byte
+      <code class="text-ecash-300">digest</code>, not the ASCII message.
+      BIP-340 signing applies its own internal challenge hash
+      (<code class="text-ecash-300">BIP0340/challenge</code>) on top of
+      whatever 32-byte preimage it is fed — here that preimage is the ecc1
+      digest. Feeding it the raw message string (or a single-tagged hash of
+      it) still produces a structurally valid BIP-340 signature that fails
+      every compliant verifier.
+    </p>
     <ul class="mt-4 space-y-2 text-base leading-6 text-gray-300">
       <li>
         <strong class="text-white">domain[:port]</strong> — exactly the host
