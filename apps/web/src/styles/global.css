@@ -18,6 +18,92 @@
   --color-ecash-800: #166534;
   --color-ecash-900: #14532d;
   --color-ecash-950: #052e16;
+
+  /* ──────────────────────────────────────────────────
+     Motion tokens (Tailwind v4: --animate-* -> animate-* utilities).
+     Ambient loops only — entrance/scroll reveals are handled by the
+     [data-reveal] system below. All loops are disabled under
+     prefers-reduced-motion (see the reduce block at the end of this file).
+     ────────────────────────────────────────────────── */
+
+  /* Hero art: slow drifting zoom so the backdrop breathes. */
+  --animate-kenburns: kenburns 46s ease-in-out infinite alternate;
+
+  /* Emerald glow layers behind hero content. */
+  --animate-aurora-breathe: aurora-breathe 13s ease-in-out infinite alternate;
+  --animate-aurora-drift: aurora-drift 19s ease-in-out infinite alternate;
+
+  /* Portal diagram: gate glow + rotating dashed orbit. */
+  --animate-glow-breathe: glow-breathe 5.5s ease-in-out infinite alternate;
+  --animate-rotate-slow: rotate-slow 30s linear infinite;
+
+  /* Live-status dot on sidechain badges. */
+  --animate-pulse-dot: pulse-dot 2.6s ease-in-out infinite;
+}
+
+/* ──────────────────────────────────────────────────────
+   Keyframes for the motion tokens above
+   ────────────────────────────────────────────────────── */
+
+@keyframes kenburns {
+  from {
+    transform: scale(1.08) translate(-0.8%, -0.4%);
+  }
+  to {
+    transform: scale(1.16) translate(0.8%, 0.4%);
+  }
+}
+
+@keyframes aurora-breathe {
+  from {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0.9;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes aurora-drift {
+  from {
+    opacity: 0.4;
+    transform: translate(0, 0);
+  }
+  to {
+    opacity: 0.75;
+    transform: translate(-3rem, 2rem);
+  }
+}
+
+@keyframes glow-breathe {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rotate-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
 }
 
 /* ──────────────────────────────────────────────────────
@@ -33,4 +119,54 @@ body {
     "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* ──────────────────────────────────────────────────────
+   Scroll-reveal system (progressive enhancement)
+
+   Elements marked [data-reveal] fade/slide in when they enter the
+   viewport. The initial hidden state is keyed on the .has-js class
+   (set by an inline script) so content is NEVER hidden when
+   JavaScript is unavailable. Per-element stagger via the
+   --reveal-delay custom property (inline style).
+   ────────────────────────────────────────────────────── */
+
+.has-js [data-reveal] {
+  opacity: 0;
+  transform: translateY(20px);
+  transition:
+    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+.has-js [data-reveal].is-revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ──────────────────────────────────────────────────────
+   prefers-reduced-motion: ambient loops stop, reveals render
+   instantly, and every animation/transition collapses — the page
+   must be a fully readable static document.
+   ────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .has-js [data-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  html {
+    scroll-behavior: auto;
+  }
 }

@@ -117,7 +117,8 @@ export const SIDECHAINS: SidechainView[] = LAUNCH_SIDECHAINS.map((sc) => ({
   ...(PRESENTATION[sc.id] ?? { tagline: "", features: [] }),
 }));
 
-// 7 active at launch; RISCy (slot 3) is proposed.
+// Counted from the registry — 9 active on mainnet as of the 2026-11
+// slot map; RISCy (slot 3) and five peers remain proposed.
 export const ACTIVE_SIDECHAIN_COUNT = SIDECHAINS.filter(
   (sc) => sc.status === "active",
 ).length;

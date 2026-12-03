@@ -23,10 +23,11 @@ const slotLabel = slotNumber == null ? "TBD" : String(slotNumber);
     <h3 class="text-lg font-semibold text-white">{name}</h3>
     <span
       class:list={[
-        "rounded-full px-2.5 py-0.5 text-sm font-medium",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-medium",
         isActive ? "bg-ecash-900/50 text-ecash-400" : "bg-gray-800 text-gray-500",
       ]}
     >
+      {isActive && <span class="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-ecash-400"></span>}
       {statusLabel}
     </span>
   </div>
