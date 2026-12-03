@@ -30,6 +30,7 @@ export const SCREEN_SOURCES = {
   dashboard: "apps/wallet/src/views/DashboardView.vue",
   send: "apps/wallet/src/views/SendView.vue",
   receive: "apps/wallet/src/views/ReceiveView.vue",
+  shuffle: "apps/wallet/src/views/ShuffleView.vue",
   settings: "apps/wallet/src/views/SettingsView.vue",
   swap: "apps/wallet/src/views/AssetSwapView.vue",
   markets: "apps/wallet/src/views/MarketsView.vue",
@@ -57,6 +58,7 @@ export { ProBenefitsScreen } from "./ProBenefitsScreen";
 export { ProfileScreen } from "./ProfileScreen";
 export { ReceiveScreen } from "./ReceiveScreen";
 export { SendScreen } from "./SendScreen";
+export { ShuffleScreen } from "./ShuffleScreen";
 export { SidechainsScreen } from "./SidechainsScreen";
 export { SettingsScreen } from "./SettingsScreen";
 export { ToolboxScreen } from "./ToolboxScreen";

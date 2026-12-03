@@ -24,6 +24,8 @@
     "@sidecoin/api-client": "workspace:*",
     "@sidecoin/observability": "workspace:*",
     "@sidecoin/shared": "workspace:*",
+    "@noble/hashes": "1.8.0",
+    "nostr-tools": "2.23.5",
     "@tanstack/react-query": "5.90.8",
     "mobx": "6.15.0",
     "mobx-persist-store": "1.1.8",

@@ -406,8 +406,11 @@ export async function broadcastTransaction(
  *  index went dark 2026-11-27. */
 export type L1Network = "signet" | "mainnet";
 
-/** Public Esplora base URLs per L1 network (from drivechain.dev/config). */
-const ESPLORA_BASES: Record<L1Network, string> = {
+/** Public Esplora base URLs per L1 network (from drivechain.dev/config).
+ * Exported so shuffle-flow modules (src/shuffle/) can read the bases for
+ * input-value fetches + funding-tx classification without duplicating the
+ * constant — the same precedent as the web wallet's api export. */
+export const ESPLORA_BASES: Record<L1Network, string> = {
   signet: "https://esplora.signet.drivechain.info",
   mainnet: "https://esplora.ecash.ninja",
 };

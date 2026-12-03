@@ -67,6 +67,7 @@ import {
   ReceiveScreen,
   SendScreen,
   SettingsScreen,
+  ShuffleScreen,
   SidechainsScreen,
   ToolboxScreen,
   makePlaceholder,
@@ -322,6 +323,11 @@ export function RootNavigator(): React.JSX.Element {
           name="receive"
           component={ReceiveScreen}
           options={{ title: "Receive" }}
+        />
+        <Stack.Screen
+          name="shuffle"
+          component={ShuffleScreen}
+          options={{ title: "Shuffle" }}
         />
         <Stack.Screen
           name="settings"

@@ -186,6 +186,9 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@noble/hashes':
+        specifier: 1.8.0
+        version: 1.8.0
       '@op-engineering/op-sqlite':
         specifier: 18.2.5
         version: 18.2.5(react-native@0.81.1(@babel/core@7.25.2)(@react-native-community/cli@20.0.0(typescript@5.8.3))(@react-native/metro-config@0.81.1(@babel/core@7.25.2))(@types/react@19.1.0)(react@19.1.0))(react@19.1.0)
@@ -228,6 +231,9 @@ importers:
       nativewind:
         specifier: 4.2.7
         version: 4.2.7(b235xzl22fxlnozltb4dpyh2pa)
+      nostr-tools:
+        specifier: 2.23.5
+        version: 2.23.5(typescript@5.8.3)
       numeral:
         specifier: 2.0.6
         version: 2.0.6

@@ -46,6 +46,16 @@ import {
 } from "../api";
 import { deriveReceiveAddress } from "@sidecoin/shared";
 import { loadWallet } from "../keystore";
+import {
+  ShuffleProvenanceStore,
+  makeEsploraShuffleTxFetcher,
+  type ShuffleProvenanceSummary,
+} from "../shuffle/provenance";
+import {
+  classifyScanCoins,
+  fetchScanUtxos,
+  walletScanKeys,
+} from "../shuffle/scan";
 import { claimAlphaGrant } from "../alpha";
 import { AlphaMeter } from "../components/AlphaMeter";
 import { CoinNewsPreview } from "../components/bitnames/CoinNewsPreview";
@@ -116,6 +126,10 @@ export function DashboardScreen(): React.JSX.Element {
   // balance route.
   const [l1Address, setL1Address] = useState("");
   const [l1Balance, setL1Balance] = useState<ChainBalance | null>(null);
+  // eCash Shuffle provenance split (owner order: TWO balances + the toxic
+  // bucket), over the whole scan set — index-0 plus every shuffle-issued
+  // address — so shuffled coins are counted.
+  const [shuffleSummary, setShuffleSummary] = useState<ShuffleProvenanceSummary | null>(null);
   const [l1Loading, setL1Loading] = useState(true);
   const [l1Error, setL1Error] = useState<string | null>(null);
 
@@ -211,6 +225,52 @@ export function DashboardScreen(): React.JSX.Element {
     }
   }, []);
 
+  /** Classify the scan-set coins into the Shuffled / Unshuffled /
+   * toxic buckets for the balance card. Best-effort: a failure leaves
+   * the split hidden and never masks the balance itself. */
+  const loadShuffleSummary = useCallback(async () => {
+    const wallet = await loadWallet({ authenticate: false });
+    if (!wallet) {
+      setShuffleSummary(null);
+      return;
+    }
+    try {
+      const keys = await walletScanKeys(wallet.mnemonic, wallet.network);
+      const scanned = await fetchScanUtxos(keys, wallet.network);
+      const store = new ShuffleProvenanceStore();
+      await store.load();
+      const coins = await classifyScanCoins(scanned.utxos, {
+        store,
+        fetchTx: makeEsploraShuffleTxFetcher(wallet.network),
+      });
+      const summary = {
+        shuffledCount: 0,
+        shuffledSats: 0n,
+        unshuffledCount: 0,
+        unshuffledSats: 0n,
+        toxicCount: 0,
+        toxicSats: 0n,
+      };
+      for (const coin of coins) {
+        if (coin.provenance.shuffled) {
+          summary.shuffledCount += 1;
+          summary.shuffledSats += coin.utxo.valueSats;
+        } else if (coin.provenance.toxic) {
+          summary.toxicCount += 1;
+          summary.toxicSats += coin.utxo.valueSats;
+        } else {
+          summary.unshuffledCount += 1;
+          summary.unshuffledSats += coin.utxo.valueSats;
+        }
+      }
+      setShuffleSummary(summary);
+    } catch (e) {
+      // Never mask the balance: the split simply stays hidden.
+      console.error("[DashboardScreen] Shuffle summary failed:", e);
+      setShuffleSummary(null);
+    }
+  }, []);
+
   const loadMarketPrice = useCallback(async () => {
     setMarketLoading(true);
     setMarketError(null);
@@ -244,7 +304,8 @@ export function DashboardScreen(): React.JSX.Element {
   useFocusEffect(
     useCallback(() => {
       void loadL1Balance();
-    }, [loadL1Balance]),
+      void loadShuffleSummary();
+    }, [loadL1Balance, loadShuffleSummary]),
   );
 
   function openSettings(): void {
@@ -317,6 +378,42 @@ export function DashboardScreen(): React.JSX.Element {
                 ) : (
                   <Text style={styles.addressText}>{l1Address}</Text>
                 )}
+                {/* eCash Shuffle provenance split (owner order: two
+                    balances + the toxic bucket). */}
+                {shuffleSummary &&
+                shuffleSummary.shuffledCount +
+                  shuffleSummary.unshuffledCount +
+                  shuffleSummary.toxicCount >
+                  0 ? (
+                  <View style={styles.shuffleSplit} testID="dashboard-shuffle-split">
+                    <View style={styles.splitRow}>
+                      <Text style={styles.splitShuffled}>
+                        Shuffled ({shuffleSummary.shuffledCount})
+                      </Text>
+                      <Text style={styles.splitShuffledValue}>
+                        {satsToBtc(shuffleSummary.shuffledSats)}
+                      </Text>
+                    </View>
+                    <View style={styles.splitRow}>
+                      <Text style={styles.splitUnshuffled}>
+                        Unshuffled ({shuffleSummary.unshuffledCount})
+                      </Text>
+                      <Text style={styles.splitUnshuffledValue}>
+                        {satsToBtc(shuffleSummary.unshuffledSats)}
+                      </Text>
+                    </View>
+                    {shuffleSummary.toxicCount > 0 ? (
+                      <View style={styles.splitRow}>
+                        <Text style={styles.splitToxic}>
+                          Toxic waste ({shuffleSummary.toxicCount})
+                        </Text>
+                        <Text style={styles.splitToxicValue}>
+                          {satsToBtc(shuffleSummary.toxicSats)}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
               </>
             )}
           </Card>
@@ -540,6 +637,46 @@ const styles = StyleSheet.create({
     marginTop: 8,
     fontSize: 14,
     color: "#ca8a04",
+  },
+  shuffleSplit: {
+    marginTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: GRAY[800],
+    paddingTop: 8,
+    gap: 4,
+  },
+  splitRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  splitShuffled: {
+    fontSize: 14,
+    color: ECASH[300],
+  },
+  splitShuffledValue: {
+    fontSize: 14,
+    color: ECASH[300],
+    fontFamily: "monospace",
+  },
+  splitUnshuffled: {
+    fontSize: 14,
+    color: GRAY[300],
+  },
+  splitUnshuffledValue: {
+    fontSize: 14,
+    color: GRAY[300],
+    fontFamily: "monospace",
+  },
+  splitToxic: {
+    fontSize: 14,
+    color: "#fca5a5",
+  },
+  splitToxicValue: {
+    fontSize: 14,
+    color: "#fca5a5",
+    fontFamily: "monospace",
   },
   addressText: {
     marginTop: 8,

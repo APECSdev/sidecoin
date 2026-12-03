@@ -53,6 +53,7 @@ export type RootStackParamList = {
    */
   connect: { offer: string } | undefined;
   receive: undefined;
+  shuffle: undefined;
   settings: undefined;
   swap: undefined;
   markets: undefined;

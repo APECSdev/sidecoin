@@ -111,6 +111,9 @@ const config: Config = {
       // (derivation/signing), so Jest must transform them too.
       + "|@noble"
       + "|@scure"
+      // nostr-tools ships untranspiled ESM (the relay transport's
+      // signing + NIP-59 glue imports it at module scope).
+      + "|nostr-tools"
       + "|micro-key-producer"
       + "|micro-packed"
     + ")/)",

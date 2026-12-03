@@ -45,6 +45,7 @@ jest.mock("../api", () => {
     ...actual,
     getMainnetSidechains: jest.fn(),
     getL1Balance: jest.fn(),
+    getL1Utxos: jest.fn(),
     getCoinNewsFeeds: jest.fn(),
     getCoinNewsPosts: jest.fn(),
     getMarketPrice: jest.fn(),
@@ -84,14 +85,17 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   getMainnetSidechains,
   getL1Balance,
+  getL1Utxos,
   getCoinNewsFeeds,
   getCoinNewsPosts,
   getMarketPrice,
 } from "../api";
+import { deriveReceiveAddress } from "@sidecoin/shared";
 import { loadWallet } from "../keystore";
 
 const mockGetMainnetSidechains = getMainnetSidechains as jest.Mock;
 const mockGetL1Balance = getL1Balance as jest.Mock;
+const mockGetL1Utxos = getL1Utxos as jest.Mock;
 const mockGetCoinNewsFeeds = getCoinNewsFeeds as jest.Mock;
 const mockGetCoinNewsPosts = getCoinNewsPosts as jest.Mock;
 const mockGetMarketPrice = getMarketPrice as jest.Mock;
@@ -447,6 +451,67 @@ describe("DashboardScreen", () => {
       expect(screen.getAllByText(/1\.337/).length).toBeGreaterThan(0);
     });
     expect(screen.getAllByText("eCash").length).toBeGreaterThan(0);
+  });
+
+  it("splits the balance card into Shuffled / Unshuffled / Toxic waste (owner order)", async () => {
+    mockLoadWallet.mockResolvedValue({
+      mnemonic: VALID_12,
+      network: "mainnet",
+      createdAt: 1787320000000,
+      version: 1,
+    });
+    mockGetL1Balance.mockResolvedValue(chainBalance(133700000n, true));
+
+    // Seed the provenance cache: one shuffled coin, one toxic churn
+    // residual, one plain unshuffled — all at the wallet's index-0
+    // address (the scan-set fetch is keyed by address, not by index).
+    const l1Address = deriveReceiveAddress(VALID_12, "mainnet", 0);
+    const seeded = { version: 1, outpoints: {} as Record<string, unknown> };
+    seeded.outpoints[`${"aa".repeat(32)}:0`] = {
+      shuffled: true, toxic: false, source: "own-round", tierSats: "1000000", classifiedAt: 1,
+    };
+    seeded.outpoints[`${"bb".repeat(32)}:0`] = {
+      shuffled: false, toxic: true, toxicReason: "churn-residual", source: "own-round", classifiedAt: 1,
+    };
+    await AsyncStorage.setItem(
+      "sidecoin.shuffle.provenance.v1",
+      JSON.stringify(seeded),
+    );
+
+    const utxo = (txid: string, valueSats: bigint) => ({
+      chainId: "signet",
+      address: l1Address,
+      txid,
+      vout: 0,
+      valueSats,
+      scriptPubKey: "0014" + "ab".repeat(20),
+      confirmations: 6,
+      blockHeight: 700_000,
+      isCoinbase: false,
+    });
+    mockGetL1Utxos.mockResolvedValue({
+      chainId: "signet",
+      address: l1Address,
+      truncated: false,
+      utxos: [
+        utxo("aa".repeat(32), 1_000_032n), // shuffled
+        utxo("bb".repeat(32), 99_400n), // toxic churn residual
+        utxo("cc".repeat(32), 500_000n), // plain unshuffled
+      ],
+    });
+
+    render(<DashboardScreen />);
+    // Key derivation is real BIP-39 PBKDF2 (~hundreds of ms) — wait for
+    // the async scan + classify chain to land.
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("dashboard-shuffle-split")).toBeTruthy();
+      },
+      { timeout: 4000 },
+    );
+    expect(screen.getByText(/Shuffled \(1\)/)).toBeTruthy();
+    expect(screen.getByText(/Unshuffled \(1\)/)).toBeTruthy();
+    expect(screen.getByText(/Toxic waste \(1\)/)).toBeTruthy();
   });
 
   it("should show a balance skeleton while the L1 balance is in flight", async () => {
