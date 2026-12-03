@@ -5,9 +5,9 @@ import { computed, onMounted, ref, defineAsyncComponent } from "vue";
 import { useRoute } from "vue-router";
 import { parsePaymentUri } from "../components/paymenturi";
 import { toSpendableUtxo, parseCoinsToSats } from "../send";
+import { fetchScanUtxos, walletScanKeys } from "../shuffle/scan";
 import { loadWallet } from "../keystore";
 import {
-  getL1Utxos,
   broadcastTransaction,
   satsToBtc,
   L1_CHAIN_ID,
@@ -15,7 +15,6 @@ import {
   type BroadcastReceipt,
 } from "../api";
 import {
-  deriveSigningKey,
   selectCoins,
   buildAndSignP2wpkhTransaction,
   type SignedTransaction,
@@ -169,21 +168,24 @@ async function handleSend() {
     // Parse the amount up front so a bad value fails fast (before any network).
     const amountSatoshis = parseCoinsToSats(amount.value);
 
-    // Index-0 signing key — identical path to deriveReceiveAddress(.., 0).
-    const key = deriveSigningKey(wallet.mnemonic, wallet.network, 0);
+    // The FULL scan-set keys: the index-0 key plus every shuffle-issued
+    // address's key. eCash Shuffle rounds pay their uniform outputs and
+    // changes on the dedicated account-101 addresses — without this,
+    // shuffled coins would show in balances but be unspendable here.
+    const keys = walletScanKeys(wallet.mnemonic, wallet.network);
 
-    // Spendable set for this one address (the only coins we hold a key for).
-    // Reads from the public Esplora endpoint for the wallet's current
-    // network (signet or mainnet).
-    const utxoSet = await getL1Utxos(key.address, {}, wallet.network);
-    if (utxoSet.truncated) {
+    // Spendable set across the whole scan set. Reads from the public
+    // Esplora endpoint for the wallet's current network (signet or
+    // mainnet).
+    const scanned = await fetchScanUtxos(keys, wallet.network);
+    if (scanned.truncated) {
       error.value =
         "The UTXO set was truncated upstream; refusing to build from an " +
         "incomplete set. Please try again shortly.";
       return;
     }
 
-    const spendable = utxoSet.utxos.map(toSpendableUtxo);
+    const spendable = scanned.utxos.map(toSpendableUtxo);
 
     const selection = selectCoins({
       utxos: spendable,
@@ -197,8 +199,8 @@ async function handleSend() {
       toAddress: address.value.trim(),
       amountSatoshis,
       feeSatoshis: selection.feeSatoshis,
-      changeScriptPubKey: key.scriptPubKey, // change returns to index 0
-      signingKeys: [key],
+      changeScriptPubKey: keys[0].scriptPubKey, // change returns to index 0
+      signingKeys: keys,
     });
 
     built.value = { ...signed, amountSatoshis };

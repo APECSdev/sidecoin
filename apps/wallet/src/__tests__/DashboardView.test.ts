@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createRouter, createWebHashHistory } from "vue-router";
+import { deriveReceiveAddress } from "@sidecoin/shared";
 import DashboardView from "../views/DashboardView.vue";
 import { saveWallet } from "../keystore";
 
@@ -24,16 +25,18 @@ vi.mock("../api", async () => {
     ...actual,
     getMainnetSidechains: vi.fn(),
     getL1Balance: vi.fn(),
+    getL1Utxos: vi.fn(),
     getCoinNewsFeeds: vi.fn(),
     getCoinNewsPosts: vi.fn(),
     getMarketPrice: vi.fn(),
   };
 });
 
-import { getMainnetSidechains, getL1Balance, getCoinNewsFeeds, getCoinNewsPosts, getMarketPrice } from "../api";
+import { getMainnetSidechains, getL1Balance, getL1Utxos, getCoinNewsFeeds, getCoinNewsPosts, getMarketPrice } from "../api";
 
 const mockGetMainnetSidechains = vi.mocked(getMainnetSidechains);
 const mockGetL1Balance = vi.mocked(getL1Balance);
+const mockGetL1Utxos = vi.mocked(getL1Utxos);
 const mockGetCoinNewsFeeds = vi.mocked(getCoinNewsFeeds);
 const mockGetCoinNewsPosts = vi.mocked(getCoinNewsPosts);
 const mockGetMarketPrice = vi.mocked(getMarketPrice);
@@ -135,6 +138,14 @@ describe("DashboardView.vue", () => {
     vi.clearAllMocks();
     localStorage.clear(); // ensure the no-wallet (setup-required) L1 state
     mockGetMainnetSidechains.mockResolvedValue(MAINNET_ROWS);
+    // The shuffle provenance split scans UTXOs across the scan set — an
+    // empty set by default (individual tests override it).
+    mockGetL1Utxos.mockResolvedValue({
+      chainId: "signet",
+      address: "",
+      truncated: false,
+      utxos: [],
+    });
     mockGetCoinNewsFeeds.mockResolvedValue([
       {
         id: "us-weekly",
@@ -349,6 +360,65 @@ describe("DashboardView.vue", () => {
     // 133700000 sats = 1.337 eCash.
     expect(wrapper.text()).toContain("1.337");
     expect(wrapper.text()).toContain("eCash");
+  });
+
+  it("splits the balance card into Shuffled / Unshuffled / Toxic waste (owner order)", async () => {
+    await saveWallet(VALID_12, "test-password-123");
+    mockGetL1Balance.mockResolvedValue(chainBalance(133700000n, true));
+
+    // Seed the provenance cache: one shuffled coin, one toxic churn
+    // residual, one plain unshuffled — all at the wallet's index-0
+    // address (the scan set fetch is keyed by address, not by index).
+    const l1Address = deriveReceiveAddress(VALID_12, "mainnet", 0);
+    const seeded = { version: 1, outpoints: {} as Record<string, unknown> };
+    seeded.outpoints[`${"aa".repeat(32)}:0`] = {
+      shuffled: true, toxic: false, source: "own-round", tierSats: "1000000", classifiedAt: 1,
+    };
+    seeded.outpoints[`${"bb".repeat(32)}:0`] = {
+      shuffled: false, toxic: true, toxicReason: "churn-residual", source: "own-round", classifiedAt: 1,
+    };
+    localStorage.setItem(
+      "sidecoin.shuffle.provenance.v1",
+      JSON.stringify(seeded),
+    );
+
+    const utxo = (txid: string, valueSats: bigint) => ({
+      chainId: "signet",
+      address: l1Address,
+      txid,
+      vout: 0,
+      valueSats,
+      scriptPubKey: "0014" + "ab".repeat(20),
+      confirmations: 6,
+      blockHeight: 700_000,
+      isCoinbase: false,
+    });
+    mockGetL1Utxos.mockResolvedValue({
+      chainId: "signet",
+      address: l1Address,
+      truncated: false,
+      utxos: [
+        utxo("aa".repeat(32), 1_000_032n), // shuffled
+        utxo("bb".repeat(32), 99_400n), // toxic churn residual
+        utxo("cc".repeat(32), 500_000n), // plain unshuffled
+      ],
+    });
+
+    const wrapper = await mountDashboard();
+    // Key derivation is real BIP-39 PBKDF2 (~hundreds of ms) — poll for
+    // the async scan + classify chain to land, bounded at ~2 s (re-find
+    // each pass: a stale DOMWrapper never re-queries).
+    let split = wrapper.find('[data-test="dashboard-shuffle-split"]');
+    for (let i = 0; i < 40 && !split.exists(); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await flushPromises();
+      split = wrapper.find('[data-test="dashboard-shuffle-split"]');
+    }
+    expect(split.exists()).toBe(true);
+    const text = split.text();
+    expect(text).toContain("Shuffled");
+    expect(text).toContain("Unshuffled");
+    expect(text).toContain("Toxic waste");
   });
 
   it("should show a not-yet-indexed note when the address is unseen", async () => {

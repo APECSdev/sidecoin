@@ -7,6 +7,8 @@ import type { ChainBalance, MarketPrice, MainnetSidechain } from "../api";
 import { deriveReceiveAddress } from "@sidecoin/shared";
 import { loadWallet, WALLET_NETWORK_EVENT } from "../keystore";
 import type { WalletNetwork } from "../keystore";
+import { ShuffleProvenanceStore, makeEsploraShuffleTxFetcher, type ShuffleProvenanceSummary } from "../shuffle/provenance";
+import { classifyScanCoins, fetchScanUtxos, walletScanKeys } from "../shuffle/scan";
 import { canAccessPlatform, isProPlatform } from "../entitlements";
 import { claimAlphaGrant } from "../alpha";
 import { getPlatformById } from "../data/platforms";
@@ -45,6 +47,11 @@ const l1Error = ref<string | null>(null);
 // The wallet's persisted L1 network (signet or mainnet). Reactive so a
 // Settings toggle re-derives the address + re-fetches the balance live.
 const walletNetwork = ref<WalletNetwork>("mainnet");
+
+// eCash Shuffle provenance split (owner order: TWO balances + the toxic
+// bucket). Computed over the whole scan set — the index-0 address plus
+// every shuffle-issued address — so shuffled coins are counted.
+const shuffleSummary = ref<ShuffleProvenanceSummary | null>(null);
 
 const networkLabel = computed(() =>
   walletNetwork.value === "mainnet" ? "Mainnet" : "Signet",
@@ -102,6 +109,50 @@ async function load() {
       "We couldn't load your dashboard. Please check your connection and try again.";
   } finally {
     loading.value = false;
+  }
+}
+
+/** Classify the scan-set coins into the Shuffled / Unshuffled / toxic
+ * buckets for the balance card. Best-effort: a failure leaves the split
+ * hidden and never masks the balance itself. */
+async function loadShuffleSummary() {
+  const wallet = loadWallet();
+  if (!wallet) {
+    shuffleSummary.value = null;
+    return;
+  }
+  try {
+    const keys = walletScanKeys(wallet.mnemonic, wallet.network);
+    const scanned = await fetchScanUtxos(keys, wallet.network);
+    const coins = await classifyScanCoins(scanned.utxos, {
+      store: new ShuffleProvenanceStore(),
+      fetchTx: makeEsploraShuffleTxFetcher(wallet.network),
+    });
+    const summary = {
+      shuffledCount: 0,
+      shuffledSats: 0n,
+      unshuffledCount: 0,
+      unshuffledSats: 0n,
+      toxicCount: 0,
+      toxicSats: 0n,
+    };
+    for (const coin of coins) {
+      if (coin.provenance.shuffled) {
+        summary.shuffledCount += 1;
+        summary.shuffledSats += coin.utxo.valueSats;
+      } else if (coin.provenance.toxic) {
+        summary.toxicCount += 1;
+        summary.toxicSats += coin.utxo.valueSats;
+      } else {
+        summary.unshuffledCount += 1;
+        summary.unshuffledSats += coin.utxo.valueSats;
+      }
+    }
+    shuffleSummary.value = summary;
+  } catch (e) {
+    // Never mask the balance: the split simply stays hidden.
+    console.error("[DashboardView] Shuffle summary failed:", e);
+    shuffleSummary.value = null;
   }
 }
 
@@ -173,12 +224,14 @@ function handleWalletNetworkChanged() {
     walletNetwork.value = wallet.network;
   }
   loadL1Balance();
+  loadShuffleSummary();
 }
 
 onMounted(() => {
   window.addEventListener(WALLET_NETWORK_EVENT, handleWalletNetworkChanged);
   load();
   loadL1Balance();
+  loadShuffleSummary();
   loadMarketPrice();
 });
 
@@ -285,6 +338,38 @@ function platformHref(platformId: string): string {
             <p v-else class="mt-2 break-all font-mono text-xs text-gray-600">
               {{ l1Address }}
             </p>
+            <!-- eCash Shuffle provenance split (owner order: two balances +
+                 the toxic bucket), over the whole scan set. -->
+            <div
+              v-if="shuffleSummary && shuffleSummary.shuffledCount + shuffleSummary.unshuffledCount + shuffleSummary.toxicCount > 0"
+              class="mt-4 space-y-1 border-t border-gray-800 pt-3"
+              data-test="dashboard-shuffle-split"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm text-ecash-300">
+                  Shuffled
+                  <span class="text-gray-500">({{ shuffleSummary.shuffledCount }})</span>
+                </span>
+                <span class="font-mono text-sm text-ecash-300">{{ satsToBtc(shuffleSummary.shuffledSats) }}</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm text-gray-300">
+                  Unshuffled
+                  <span class="text-gray-500">({{ shuffleSummary.unshuffledCount }})</span>
+                </span>
+                <span class="font-mono text-sm text-gray-300">{{ satsToBtc(shuffleSummary.unshuffledSats) }}</span>
+              </div>
+              <div
+                v-if="shuffleSummary.toxicCount > 0"
+                class="flex items-center justify-between gap-2"
+              >
+                <span class="text-sm text-red-300">
+                  Toxic waste
+                  <span class="text-gray-500">({{ shuffleSummary.toxicCount }})</span>
+                </span>
+                <span class="font-mono text-sm text-red-300">{{ satsToBtc(shuffleSummary.toxicSats) }}</span>
+              </div>
+            </div>
           </template>
         </div>
 

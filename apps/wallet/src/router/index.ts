@@ -5,6 +5,7 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import DashboardView from "../views/DashboardView.vue";
 import SendView from "../views/SendView.vue";
 import ReceiveView from "../views/ReceiveView.vue";
+import ShuffleView from "../views/ShuffleView.vue";
 import AssetSwapView from "../views/AssetSwapView.vue";
 import MarketsView from "../views/MarketsView.vue";
 import SidechainsView from "../views/SidechainsView.vue";
@@ -26,6 +27,7 @@ const router = createRouter({
     { path: "/", name: "dashboard", component: DashboardView },
     { path: "/send", name: "send", component: SendView },
     { path: "/receive", name: "receive", component: ReceiveView },
+    { path: "/shuffle", name: "shuffle", component: ShuffleView },
     { path: "/swap", name: "swap", component: AssetSwapView },
     { path: "/markets", name: "markets", component: MarketsView },
     { path: "/platforms", name: "platforms", component: SidechainsView },
