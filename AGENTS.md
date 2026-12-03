@@ -635,14 +635,27 @@ list (GitLab MR-creation recipe, project ids, amend-needs-add,
 sdkmanager/JDK, Docker DNS, asset-filename rule).
 
 The next session's focus, per owner order: **Privacy UI/UX**. The second
-team landed the mobile shuffle integration right AFTER the v26.12.3 tag
-(`3a50a69` — churn driver, screen, two-balance split, 27 files; verify
-their CI went green + reconcile the mobile test baseline). Per owner
-order shuffle ships in the NEXT release. Standing privacy-surface orders:
-TWO balances (Shuffled/Unshuffled) + per-coin badges in BOTH wallets; the
-zSide shielded study (S1–S3) is the long arc. Read
+team's shuffle integration is COMPLETE and VERIFIED — the mobile port
+(`3a50a69` — churn driver, screen, two-balance split, 27 files) plus the
+whole web-wallet stack (`dd604f9`…`cb90652`: shared coordinator/wire/
+ladder/classifier, relay transport, intake, provenance, churn driver,
+UI) are CI-green across runs `47045820312`/`47187853724`/`47190252547`
+(all desktop platforms incl. macos on the covering run), baselines
+reconciled: **shared 529+1 skip · wallet 576 · mobile 439 tests / 37
+suites**. The device is DEPLOYED per owner order (Pixel 5 runs the
+shuffle build; dashboard split + FAB→Shuffle verified live; screenshots
+in `tmp/shuffle-device-review/`) — the device wallet's only coin (exactly
+0.001 ECX) is 268 sats below the smallest tier's entry threshold, so it
+correctly shows Toxic waste; a LIVE pilot needs a coin ≥ tier + feeShare
+(min 0.00100268 ECX). Per owner order shuffle ships in the NEXT release.
+FULL HANDOFF for the privacy work:
+`docs/HANDOFF-SIDECOIN-20261203-SHUFFLE-WALLETS.md` — read it FIRST
+(the module map, the standing owner orders, the live-pilot funding note,
+the concrete next-step options, and this session's gotchas). Also read
 `docs/HANDOFF-SIDECOIN-20261202-SHUFFLE-CORE.md` + the eCash Shuffle
-section below first.
+section below. Standing privacy-surface orders: TWO balances
+(Shuffled/Unshuffled) + per-coin badges in BOTH wallets; the zSide
+shielded study (S1–S3) is the long arc.
 
 Release watch items: (1) respond FAST to any maintainer feedback on MR
 !60403 (each round costs days); (2) after merge + buildbot publish, verify
@@ -1035,8 +1048,14 @@ comm_timeout). Build order: protocol core — SHIPPED
 (packages/shared/src/shuffle/: six-phase state machine, onion, pool
 assembly with the verified v300 amount rule, N−1 blame/restart, tx builder
 byte-identical to btc-signer, 29 new tests incl. full simulated rounds;
-commit c503572) → liquidity bot (public relays) → wallet integration (web
-+ mobile, two balances) → live pilot. OG posters for new pages: use the
+commit c503572) → wallet integration — SHIPPED on BOTH wallets
+(2026-12-03: shared coordinator+wire+relay-transport+intake+provenance+
+churn-driver (dd604f9…ecd36cd), web UI (/shuffle view + dashboard split +
+scan-set Send) (cb90652), the FULL mobile port incl. screen + FAB action
+(3a50a69); automatic-after-first-tap churn, toxic-waste flags — see
+docs/HANDOFF-SIDECOIN-20261203-SHUFFLE-WALLETS.md) → liquidity bot
+(public relays; owner decision pending on funding/custody) → live pilot
+(needs a coin ≥ tier + feeShare on the device: fund ≥ 0.00100268 ECX). OG posters for new pages: use the
 og-banner skill
 (.agents/skills/og-banner) — the flux-1-schnell + Inter recipe is scripted
 and reusable. The 14px font floor (Key conventions #17) is the same owner
