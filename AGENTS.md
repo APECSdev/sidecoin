@@ -125,7 +125,10 @@ the F-Droid buildbot queue — verify with
 junkerderprovinz, ianrosswilliams — each cost fix rounds, see findings below).
 **Current state: 26.12.3 IS RELEASED AND FULLY VERIFIED — the fdroiddata MR
 is the only remaining step (owner review + go).** Tag v26.12.3 / commit
-`c6960e3` (`versionCode 20261203`); GitHub release asset `app-fdroid-release.apk`
+`e422aaa` (RE-TAGGED 2026-12-03 from `c6960e3` to carry the listing fix
+"news from supaqt.com" → sidecoin.app proxy; APK source byte-identical,
+only store-metadata/docs files differ — release + asset re-created, sha256
+unchanged; `versionCode 20261203`); GitHub release asset `app-fdroid-release.apk`
 20,465,604 bytes, sha256 `d4be9eff…6cc2f0`, curl-verified HTTP 200 +
 byte-identical to the built APK, signer cert matches `AllowedAPKSigningKeys`;
 installed + launched on the Pixel 5 (versionName 26.12.3 confirmed).

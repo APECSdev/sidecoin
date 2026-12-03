@@ -79,7 +79,8 @@
 #   NOTE: `Binaries:` uses %v -> versionName, so it currently resolves to the
 #   v26.12.3 release, which must be tagged and uploaded before submission.
 #
-#   The binary is REBUILT at commit c6960e3 (26.12.3; was ec2a847 at
+#   The binary is REBUILT at commit e422aaa (26.12.3; was c6960e3 at
+#   26.11.30, ec2a847 at
 #   26.11.30, 570f2663 at
 #   26.10.29, 06745903 at 26.10.22,
 #   66a95bb2 at 26.10.12, 2eb9a668 at 26.10.5). 26.10.22 answers junkerderprovinz's review (note
@@ -229,7 +230,7 @@ Builds:
     # allowed signer 42126930…65d4", ~16 min); earlier commits embed absolute
     # build paths and the build-machine IP in resources.arsc (see the
     # SIGNING note).
-    commit: c6960e3f09683895caf822c2f7ce2ead3eab7c20
+    commit: e422aaa8165c0b75d35e5cc1530a7a57704632e1
     # `subdir` is the MODULE directory, not the Gradle project root. fdroidserver
     # roots both the gradle invocation (build.py) and the APK search at
     # `root_dir = build_dir/subdir` (common.prepare_source), and its default
