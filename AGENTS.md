@@ -123,16 +123,19 @@ the F-Droid buildbot queue — verify with
 `curl -s https://f-droid.org/api/v1/packages/app.sidecoin` (JSON when live,
 404 before). Three tester reviews carried it through (mezinster,
 junkerderprovinz, ianrosswilliams — each cost fix rounds, see findings below).
-**Current state:** 26.11.30 (`versionCode 20261130`, recipe commit
-`cd2b6e1065`, source commit `ec2a8471b691aeead0cac155c24039bea0fceafb` =
-peeled v26.11.30; GitHub release v26.11.30 asset `app-fdroid-release.apk`
-20,367,932 bytes, sha256 `3b7a816c…f0fa34`, curl-verified HTTP 200 +
-byte-identical to the built APK, signer cert matches `AllowedAPKSigningKeys`).
-**fdroiddata MR !59757 was opened 2026-11-30 WITHOUT the owner's on-device
-review and was CLOSED same day (owner order) — it stays closed until the
-owner reviews 26.11.30 on the Pixel 5 and says go; then `glab mr reopen
-59757`.** Nothing reached end users: the live index still serves 26.10.29
-only (verified via `curl -s https://f-droid.org/api/v1/packages/app.sidecoin`).
+**Current state: 26.12.3 IS RELEASED AND FULLY VERIFIED — the fdroiddata MR
+is the only remaining step (owner review + go).** Tag v26.12.3 / commit
+`c6960e3` (`versionCode 20261203`); GitHub release asset `app-fdroid-release.apk`
+20,465,604 bytes, sha256 `d4be9eff…6cc2f0`, curl-verified HTTP 200 +
+byte-identical to the built APK, signer cert matches `AllowedAPKSigningKeys`;
+installed + launched on the Pixel 5 (versionName 26.12.3 confirmed).
+**The local reproducibility pre-flight PASSED on the apecsdev build VPS**
+(2026-12-03, ~16 min: "compared built binary to supplied reference binary
+successfully"). The 26.11.30 release is SUPERSEDED (its MR !59757 was opened
+without the owner's on-device review and closed same day — owner order; it
+stays closed, the 26.12.3 recipe ships as a NEW MR). Nothing has reached end
+users: the live index still serves 26.10.29 only (verified via
+`curl -s https://f-droid.org/api/v1/packages/app.sidecoin`).
 The 26.11.30 release ALSO rewrote the store listing against the current
 app (16 sidechains, 9 mainnet-live, mainnet-first copy, live deposit
 claims, the real host list) and added the FreeBank scaffold to
@@ -328,12 +331,39 @@ pushing a recipe update.
 11. **Reproducible-build pre-flight — run `fdroid build app.sidecoin`
     locally BEFORE any MR.** The 26.11.30 pipeline failed ONLY on this:
     F-Droid's clean build of the tag produced a byte-different
-    `index.android.bundle` than our released APK (Metro module-ordering
-    nondeterminism; first divergence at the Hermes sourceHash, byte 13 —
-    same strings, +84 bytes, everything else byte-identical). The local
+    `index.android.bundle` than our released APK (+84 bytes at the Hermes
+    sourceHash, everything else byte-identical).
+    **ROOT CAUSE CLOSED 2026-12-03 — it was never Metro nondeterminism.**
+    The 26.11.30 APK was built in the main checkout's LIVED-IN
+    `node_modules`, which had drifted from the tag's lockfile state; a
+    clean git worktree at the same tag + `pnpm install --frozen-lockfile`
+    on this host reproduces F-Droid's clean build BYTE-FOR-BYTE (the
+    failed pipeline's built APK was recovered from the GitLab job
+    artifacts, still downloadable under `expire_in: 1 month`, and
+    `cmp`-identical to our fresh-worktree HBC). F-Droid's bundle is the
+    canonical one; ours was the deviant. RULE: build release APKs ONLY
+    from a clean git worktree of the tag with a fresh frozen install —
+    NEVER from the lived-in main checkout. The local
     `fdroid build` runs the exact comparison F-Droid's CI runs — catch it
     before the ~25-minute pipeline round does. Recipe/lint/rewritemeta
     were all green; only the bundle comparison failed.
+    LOCAL PRE-FLIGHT RECIPE (proven 2026-12-03, ~16 min): run it ON THE
+    apecsdev BUILD VPS, in F-Droid's own CI image — `docker run
+    registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie`,
+    `git config --global --add safe.directory "*"` + a `nameserver 1.1.1.1`
+    /etc/resolv.conf override inside the container (belt-and-braces; VPS DNS
+    is clean, the laptop's Docker DNS was not), mount the
+    fdroiddata checkout + the VPS's `/opt/android-sdk` (installed via
+    sdkmanager: `platform-tools build-tools;31.0.0 platforms;android-35
+    ndk;27.1.12297006` — never mount the laptop's host SDK: its broken/
+    partial NDK dirs crash fdroidserver's scanner), clone fdroidserver
+    pinned at the CI's commit (a35fdfddd9c66823987a410566a6101186e39c84
+    + ff-only), then `fdroid build --verbose --test --refresh-scanner
+    --no-tarball app.sidecoin:<vercode>`. NOTE: plain `fdroid build` as
+    root SKIPS the recipe's `sudo:` block — preinstall its effects
+    yourself first (forky nodejs+npm, `npm i -g pnpm@9.15.4`, bookworm
+    openjdk-17) or the build dies at `init:` with "pnpm: command not
+    found".
 12. **Release sequencing — push the fdroiddata recipe LAST, and ONLY after
     the OWNER'S on-device review (standing order, 2026-11-30).** Pushing
     the recipe branch triggers the MR pipeline immediately, and the `fdroid
@@ -428,6 +458,18 @@ pushing a recipe update.
   bare `/api` 404s). Betanet has none.
 
 ### Build & deploy (Android)
+
+**ABSOLUTE BUILD-BOX RULE (owner order, reasserted 2026-12-03): NO builds on
+shomari-elitebook — none, ever. The host crashed 2026-12-03 under a
+containerized gradle build (unbounded, stacked on host load). ALL
+compile-class work — gradle/NDK, jest/vitest/tsc suites, any `pnpm build` —
+runs on the `apecsdev` VPS (the shared APECS build box for the whole
+/Workspace/apecsdev family; 8 vCPU / 12 GB / 240 GB SSD / 16 GB swap; ssh
+alias `apecsdev`, user `apecs`, passwordless sudo, `~/build/<project>`
+layout; the name moved from the local VBox VM 2026-12-03 — the VM's alias
+is `apecsvm` and it retains the hush/pusd ZK state until migrated). adb
+against the Pixel 5 stays host-side (install the VPS-built APK via scp +
+`adb install -r`). The gradle command below therefore runs ON the VPS.**
 
 **STANDING ORDER (owner, 2026-11-30): do NOT build a release while we are
 working on updates. For every update, build the fdroid APK and PUSH it to

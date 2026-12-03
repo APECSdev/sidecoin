@@ -64,20 +64,23 @@
 #
 #   Route (a) additionally needs a HOSTED binary at `Binaries:`/`binary:` for
 #   publish.py to fetch and compare. The signed release APK is attached to the
-#   v26.11.30 GitHub release (asset app-fdroid-release.apk, 20,367,932 bytes,
-#   SHA-256 3b7a816cbdf51b8764f9a4b0d2d6b408a88f451cdd0d32a11532caf124f0fa34,
+#   v26.12.3 GitHub release (asset app-fdroid-release.apk, 20,465,604 bytes,
+#   SHA-256 d4be9effc2137668a0dcd9439ad90c59d6d9f38d498afd7a08784be4946cc2f0,
 #   re-verified by curl -sL against the hosted asset on release day: HTTP 200,
-#   content-length 20367932, downloaded sha256 byte-identical to the built
+#   content-length 20465604, downloaded sha256 byte-identical to the built
 #   APK), so `Binaries:` below resolves to it via %v -> versionName. If
 #   verification ever fails, publish is SKIPPED (publish.py counts it as
 #   failed), not silently re-signed, so an upstream mismatch can never ship a
-#   wrong APK. The 26.10.29 asset was 20,287,580 bytes / SHA-256
+#   wrong APK. The 26.11.30 asset was 20,367,932 bytes / SHA-256
+#   3b7a816cbdf51b8764f9a4b0d2d6b408a88f451cdd0d32a11532caf124f0fa34; the
+#   26.10.29 asset was 20,287,580 bytes / SHA-256
 #   3f8517359b5a5cbd82c59326f82a5da44f3c6c06c4448403f67e05618a928b83.
 #
 #   NOTE: `Binaries:` uses %v -> versionName, so it currently resolves to the
-#   v26.11.30 release, which must be tagged and uploaded before submission.
+#   v26.12.3 release, which must be tagged and uploaded before submission.
 #
-#   The binary is REBUILT at commit ec2a847 (26.11.30; was 570f2663 at
+#   The binary is REBUILT at commit c6960e3 (26.12.3; was ec2a847 at
+#   26.11.30, 570f2663 at
 #   26.10.29, 06745903 at 26.10.22,
 #   66a95bb2 at 26.10.12, 2eb9a668 at 26.10.5). 26.10.22 answers junkerderprovinz's review (note
 #   4064134145): the fdroid flavor now unlocks every platform and feature
@@ -212,15 +215,21 @@ Builds:
   # Keep ONLY the latest block: F-Droid builds and publishes every entry, and
   # mezinster (MR fdroiddata!50457) asked for the 26.10.1 block to be dropped
   # — it was the build that still shipped prebuilt OpenSSL.
-  - versionName: 26.11.30
-    versionCode: 20261130
+  - versionName: 26.12.3
+    versionCode: 20261203
     # FULL 40-char hash, not the v26.11.30 tag. Build_Metadata_Reference:
     # "Don't use branch name or tag name. The full commit hash should be used."
     # The 26.10.29 commit's build was CI-verified byte-identical to the hosted
     # reference binary (fdroid build: "compared built binary to supplied
-    # reference binary successfully"); earlier commits embed absolute build
-    # paths and the build-machine IP in resources.arsc (see the SIGNING note).
-    commit: ec2a8471b691aeead0cac155c24039bea0fceafb
+    # reference binary successfully"), and the 26.12.3 commit's build passed
+    # the same comparison in the local reproducibility pre-flight on the
+    # apecsdev build VPS (2026-12-03, fdroidserver a35fdfdd in the
+    # buildserver-trixie container: "compared built binary to supplied
+    # reference binary successfully" + "supplied reference binary has
+    # allowed signer 42126930…65d4", ~16 min); earlier commits embed absolute
+    # build paths and the build-machine IP in resources.arsc (see the
+    # SIGNING note).
+    commit: c6960e3f09683895caf822c2f7ce2ead3eab7c20
     # `subdir` is the MODULE directory, not the Gradle project root. fdroidserver
     # roots both the gradle invocation (build.py) and the APK search at
     # `root_dir = build_dir/subdir` (common.prepare_source), and its default
@@ -369,8 +378,8 @@ AllowedAPKSigningKeys:
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 26.11.30
-CurrentVersionCode: 20261130
+CurrentVersion: 26.12.3
+CurrentVersionCode: 20261203
 
 # NonFreeNet: the wallet talks to third-party hosted services that are not
 # free software and cannot be self-hosted by the user from within the app:
