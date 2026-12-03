@@ -622,6 +622,34 @@ adb -s <serial> shell am start -n app.sidecoin/.MainActivity
     flattenable style with borderWidth + backgroundColor). Fix: commit
     4354728.
 
+## NEXT SESSION MISSION (session end 2026-12-03 — 26.12.3 SUBMITTED; next focus: PRIVACY UI/UX)
+
+FULL HANDOFF: read `docs/HANDOFF-SIDECOIN-20261203-FDROID-RELEASE.md`
+FIRST in the next session. It contains the complete release state (MR
+!60403, pipeline green on GitLab's own runners, every receipt), the CLOSED
+reproducibility root cause (lived-in node_modules — release APKs build ONLY
+from a clean worktree of the tag), the new **apecsdev build VPS** (the
+shared APECS build box; the laptop builds NOTHING, ever — owner order
+reasserted after the 2026-12-03 host crash), and the session's landmine
+list (GitLab MR-creation recipe, project ids, amend-needs-add,
+sdkmanager/JDK, Docker DNS, asset-filename rule).
+
+The next session's focus, per owner order: **Privacy UI/UX**. The second
+team landed the mobile shuffle integration right AFTER the v26.12.3 tag
+(`3a50a69` — churn driver, screen, two-balance split, 27 files; verify
+their CI went green + reconcile the mobile test baseline). Per owner
+order shuffle ships in the NEXT release. Standing privacy-surface orders:
+TWO balances (Shuffled/Unshuffled) + per-coin badges in BOTH wallets; the
+zSide shielded study (S1–S3) is the long arc. Read
+`docs/HANDOFF-SIDECOIN-20261202-SHUFFLE-CORE.md` + the eCash Shuffle
+section below first.
+
+Release watch items: (1) respond FAST to any maintainer feedback on MR
+!60403 (each round costs days); (2) after merge + buildbot publish, verify
+the live index `curl -s
+https://f-droid.org/api/v1/packages/app.sidecoin` shows versionCode 20261203
+(it serves 26.10.29 today); (3) !59757 stays closed — superseded.
+
 ## NEXT SESSION MISSION (M3 makeover session end 2026-12-02 — NEXT: prepare the 1st F-Droid UPDATE)
 
 FULL HANDOFF: read `docs/HANDOFF-SIDECOIN-20261202-M3-MAKEOVER.md` FIRST
