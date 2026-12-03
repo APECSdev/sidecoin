@@ -345,10 +345,16 @@ describe("ShuffleChurnDriver — the full automatic churn", () => {
     simActionsToWire(simB, simB.round.begin(), pool, pool1.roundIdHex);
 
     // The wire pump: drain every queued event through the sims until the
-    // driver reports round 1 complete.
+    // driver reports round 1 complete AND the sims have processed the
+    // driver's final signature (the driver records its OWN emissions at
+    // emit time — it can complete before its last packet round-trips the
+    // publish chain — so both sides' completions are required, else the
+    // loop can exit with the sims one packet short).
     let guard = 0;
     while (
-      !events.some((e) => e.kind === "round-complete" && e.roundNumber === 1) &&
+      (!events.some((e) => e.kind === "round-complete" && e.roundNumber === 1) ||
+        simA.completions.length === 0 ||
+        simB.completions.length === 0) &&
       guard < 500
     ) {
       guard += 1;
@@ -409,7 +415,12 @@ describe("ShuffleChurnDriver — the full automatic churn", () => {
     simActionsToWire(simD, simD.round.begin(), pool, pool2.roundIdHex);
 
     guard = 0;
-    while (!events.some((e) => e.kind === "churn-terminal") && guard < 500) {
+    while (
+      (!events.some((e) => e.kind === "churn-terminal") ||
+        simC.completions.length === 0 ||
+        simD.completions.length === 0) &&
+      guard < 500
+    ) {
       guard += 1;
       while (pool.wireQueue.length > 0) {
         const event = pool.wireQueue.shift()!;
