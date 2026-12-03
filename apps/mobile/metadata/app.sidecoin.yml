@@ -383,15 +383,16 @@ CurrentVersionCode: 20261203
 
 # NonFreeNet: the wallet talks to third-party hosted services that are not
 # free software and cannot be self-hosted by the user from within the app:
-#   • https://sidecoin.app/v1        (Sidecoin adapter: swap proxy, drivechain index, entitlements)
+#   • https://sidecoin.app/v1        (Sidecoin adapter: swap proxy, drivechain index, entitlements, Coin News proxy)
 #   • https://esplora.ecash.ninja    (eCash mainnet block explorer / API)
 #   • https://esplora.signet.drivechain.info (Signet block explorer / API)
 #   • https://flush.markets/api/v1    (Flush chain data: status/assets/stats)
 #   • https://sideshift.ai/api/v2    (SideShift coin catalog + swap)
 #   • https://ecashfarm.com/v1       (ECX market price)
-#   • https://supaqt.com/v1          (SupaQt Coin News feeds)
+#   (Coin News reaches the app via the sidecoin.app proxy above — the app
+#   itself no longer contacts any news origin directly, b23c1eb.)
 # This is an anti-feature, not a blocker. The reason is carried in the
 # localized-string form below so linsui's "Add the reasons." request is met.
 AntiFeatures:
   NonFreeNet:
-    en-US: Talks to hosted sidecoin.app, Esplora, Flush, SideShift, eCash Farm and SupaQt services
+    en-US: Talks to hosted sidecoin.app, Esplora, Flush, SideShift and eCash Farm services
