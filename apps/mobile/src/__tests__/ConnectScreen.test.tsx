@@ -101,9 +101,17 @@ describe("ConnectScreen connect flow", () => {
 
     fireEvent.press(screen.getByText("Connect"));
 
-    await waitFor(() => {
-      expect(screen.getByText("Connected ✓")).toBeTruthy();
-    });
+    // The connect flow signs (crypto) and fetches before "Connected ✓"
+    // renders; waitFor's 5s default is not enough under this host's load-13
+    // (starvation-flake class documented in AGENTS.md — the same suite passed
+    // in 4s settled and failed at 80s loaded, identical code, 2026-12-02),
+    // so this and the two waits below carry an explicit timeout.
+    await waitFor(
+      () => {
+        expect(screen.getByText("Connected ✓")).toBeTruthy();
+      },
+      { timeout: 15_000 },
+    );
 
     // The response URL is built from the golden identity: the REAL shared
     // signer produced pub/sig and they are pinned here.
@@ -134,11 +142,14 @@ describe("ConnectScreen connect flow", () => {
 
     fireEvent.press(screen.getByText("Connect"));
 
-    await waitFor(() => {
-      expect(
-        screen.getByText(/The platform rejected the connection \(HTTP 403\)/),
-      ).toBeTruthy();
-    });
+    await waitFor(
+      () => {
+        expect(
+          screen.getByText(/The platform rejected the connection \(HTTP 403\)/),
+        ).toBeTruthy();
+      },
+      { timeout: 15_000 },
+    );
     // Retry is offered.
     expect(screen.getByText("Try again")).toBeTruthy();
   });
@@ -149,12 +160,15 @@ describe("ConnectScreen connect flow", () => {
 
     fireEvent.press(screen.getByText("Connect"));
 
-    await waitFor(() => {
-      expect(
-        screen.getByText(
-          "Create or import a wallet first — your eCash Identity is derived from your wallet's seed.",
+    await waitFor(
+      () => {
+        expect(
+          screen.getByText(
+            "Create or import a wallet first — your eCash Identity is derived from your wallet's seed.",
         ),
       ).toBeTruthy();
-    });
+      },
+      { timeout: 15_000 },
+    );
   });
 });

@@ -188,7 +188,9 @@ truth stays `src/theme/colors.ts`; `tailwind.config.js` MIRRORS it and
 `tailwindParity.test.ts` fails on drift. Adoption is incremental —
 className and `style` coexist (`style` wins); `Eyebrow` in
 `components/ui.tsx` is the pilot conversion. Do NOT rewrite screens
-big-bang. css-interop 0.2.7 also resolves the trigger that motivated the
+big-bang. FUNCTION styles are BANNED in release paths — css-interop
+drops them (see mobile gotcha 17). css-interop 0.2.7 also resolves the
+trigger that motivated the
 original removal: it registers `react-native-safe-area-context`'s
 SafeAreaView (`dist/runtime/components.js:49`), NOT RN core's deprecated
 export, so the dev-only SafeAreaView deprecation badge does not return
@@ -546,6 +548,72 @@ adb -s <serial> shell am start -n app.sidecoin/.MainActivity
     value until a blur/navigation forces a settle: found on-device, the
     header showed 98 while the engine had already drained to 92. Regression-
     pinned by `AlphaMeter.test.tsx`'s fake-timer countdown test.
+17. **NativeWind (css-interop) silently drops FUNCTION styles in release
+    builds.** `react-native-css-interop` 0.2.7 wraps every RN component
+    (its `components.js` registers `Pressable` with
+    `cssInterop({className: "style"})`) and resolves className by building
+    a style ARRAY — RN only invokes a function style as the TOP-LEVEL
+    `style` prop, so `style={({pressed}) => [...]}` nested inside the
+    interop array is silently discarded and the element renders with NO
+    style at all. Found 2026-12-02 from the owner's report (the Explore
+    bookmark pills shipped as bare white text — chip node 55px naked vs
+    88px styled in the device dumps), and the pre-existing AlphaMeter
+    pill had been rendering naked on metered appstore/dev builds all
+    along (fdroid never mounts it). Jest CANNOT catch this class: the
+    NativeWind babel preset is excluded under Jest (gotcha above), so
+    tests render UNWRAPPED components where function styles work. RULE:
+    never pass a function style to an RN component here — use
+    `TouchableOpacity` + a static style + `activeOpacity` (the 10% state
+    layer) for pressed feedback, the pattern of `ui.tsx` Button.
+    Pattern-pinned by MockScreens.test.tsx + AlphaMeter.test.tsx (static
+    flattenable style with borderWidth + backgroundColor). Fix: commit
+    4354728.
+
+## NEXT SESSION MISSION (M3 makeover session end 2026-12-02 — NEXT: prepare the 1st F-Droid UPDATE)
+
+FULL HANDOFF: read `docs/HANDOFF-SIDECOIN-20261202-M3-MAKEOVER.md` FIRST
+in the next mobile session. The Material 3 makeover of apps/mobile
+shipped in four commits — 5c6eb94 (design tokens + primitives),
+cdab958 (Explore bookmark pills + eCash Exchange), 81da2e0 (type-scale
++ 14px-floor sweep + gutters + motion), 4354728 (the function-style pill
+fix) — all CI-green, all device-verified on the Pixel 5 under the
+owner's explicit go (before/after screenshot sets + uiautomator dumps
+in gitignored `tmp/ui-makeover/`). Mobile baseline is now **376 tests /
+29 suites**. The device currently runs the post-Phase-2 REVIEW BUILD
+(versionCode 20261130 unchanged — review-only; no tags, no GitHub
+releases, no fdroiddata pushes were made).
+
+Standing owner orders from the 2026-12-02 session (do not re-litigate):
+- **DO NOT TOUCH the bottom tab bar.** It stays 64dp, default
+  `BottomTabBar`, no pill indicators, no restyling — the owner was
+  explicit after two misreads.
+- **The Explore bookmark pills ARE the pill pattern**: 32dp `SHAPE.full`
+  chips (the owner's "pills" order overrides M3's 8dp assist-chip default
+  the same way the 14px floor overrides M3 label tokens), in a
+  horizontally scrolling strip, four verified-200 URLs: eCash · "Sidechain
+  Arena" (sidechain.fun — matches the site's own `<title>`) · "eCash
+  Exchange" (ecash.exchange) · Sidepot.
+- **No FUNCTION styles anywhere** (mobile gotcha 17 — css-interop drops
+  them in release builds and Jest cannot catch it).
+- Buttons 16dp horizontal padding (Expressive pick); state layers 10%
+  focus/press; nav bar stays 64dp (owner pick = current Compose token);
+  color roles = no-new-hex aliases over the existing ramps (`ROLES` in
+  `theme/colors.ts`, mirrored into tailwind.config.js, parity-pinned).
+- The 14px font floor is now ENFORCED across all mobile screens (the
+  192-instance sweep closed the queued audit); typography uses only the
+  M3 scale 14/16/22/24/28/32 via `theme/typography.ts`.
+
+NEXT SESSION = prepare the FIRST F-Droid update (the fix batch after the
+failed 26.11.30 pipeline). Run the "F-Droid release review checklist"
+gates 1–12 in full, bump per "Versioning (apps/mobile)" (date-based
+versionCode, all three files together, maintenance copy in the SAME
+change), and the sequence is MANDATORY: bump + tag + push master → build
+APK → GitHub release + EXACT `app-fdroid-release.apk` asset → `curl -sIL`
+the `v%v` URL → install on the Pixel 5 → OWNER REVIEWS ON THE DEVICE →
+owner says go → ONLY THEN open (or reopen !59757) the fdroiddata MR. The
+reproducible-build pre-flight (`fdroid build app.sidecoin` locally) is
+REQUIRED before any MR — the 26.11.30 pipeline failed exactly there
+(Metro bundle nondeterminism, +84 bytes at the Hermes sourceHash).
 
 ## NEXT SESSION MISSION (updated at session end 2026-12-02 — shuffle core shipped)
 
@@ -984,10 +1052,16 @@ must be green before commit.
 
 **Test baselines** (`pnpm --filter <pkg> test`; after the 2026-12-02
 coin-split session — Split Helper + Checker + legacy destinations):
-shared 422 (+1 skip, 24 files) · wallet 512 (36 files; the zz-thunder-diag
-live-network test flakes under load, passes in isolation) · web 120 ·
-explorer 43 · desktop 69 · smarthub 5 · mobile 341 (27 suites;
-`--maxWorkers=2` under host load) · api-client 12 · observability 17.
+shared 530 at the 2026-12-02 session end (the shuffle suite grew it; 1
+known timing failure: shuffle-round's N=4 restart exceeds vitest's 5s
+default under load-13 — passes on timing, needs a testTimeout bump,
+second team's call) · wallet 512 baseline (currently red against the
+second team's in-flight `api/index.ts` WIP + the documented
+zz-thunder-diag live-network flake — theirs to reconcile) · web 120 ·
+explorer 43 · desktop 69 · smarthub 5 · mobile 376 (29 suites;
+`--maxWorkers=2` under host load; ConnectScreen connect-flow waitFors
+carry explicit 15s timeouts — the crypto+fetch flow blew the 5s default
+under load, 2026-12-02) · api-client 12 · observability 17.
 sidecoin-api (separate repo): 71. Run suites SERIALLY on this host —
 parallel runs under its load-13 produce starvation flakes that all pass
 in isolation.
