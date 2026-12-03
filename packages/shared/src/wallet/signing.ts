@@ -238,3 +238,97 @@ export function deriveSplitStagingKey(
     index,
   };
 }
+
+/**
+ * The dedicated BIP-84 account for eCash Shuffle round outputs + changes
+ * (owner orders 2026-11-30/2026-12-03). Account 101 — one above the split
+ * flow's staging account 100, two above the wallet's normal receive
+ * account 0 — so the shuffle's fresh, single-use addresses can never
+ * collide with receive or split addresses, and a round's uniform output
+ * and change land on never-before-seen scripts (the anonymity property:
+ * an observer of the round tx cannot match any output to the wallet's
+ * known identity address).
+ */
+export const SHUFFLE_OUTPUT_ACCOUNT = 101;
+
+/**
+ * Derive an eCash Shuffle round-output key:
+ *
+ *   m/84'/{coinType}'/{SHUFFLE_OUTPUT_ACCOUNT}'/0/{index}
+ *
+ * — account 101 instead of account 0, so the wallet's normal receive
+ * scanning (account 0) never observes or collides with a shuffle index,
+ * and every round gets fresh, single-purpose addresses. The derivation
+ * is otherwise byte-identical to deriveSigningKey: same P2WPKH witness
+ * program, same bech32 HRP, same private-key handling rules. The wallet
+ * persists a per-round counter so each round allocates a fresh output +
+ * change pair at consecutive indices.
+ *
+ * SECURITY: identical rules to deriveSigningKey — the privateKey is
+ * RAW key material, used only to sign locally in-process.
+ *
+ * @param mnemonic - BIP-39 mnemonic (will be normalized + validated)
+ * @param network  - Target network; selects coinType + bech32 HRP
+ * @param index    - Shuffle output address index (the wallet persists a
+ *                   counter; one round takes two consecutive indices)
+ * @returns The shuffle SigningKey (private key, address, scriptPubKey)
+ * @throws If the mnemonic is invalid or key derivation fails
+ */
+export function deriveShuffleKey(
+  mnemonic: string,
+  network: NetworkId,
+  index: number = 0,
+): SigningKey {
+  const normalized = normalizeMnemonic(mnemonic);
+
+  if (!validateMnemonic(normalized)) {
+    throw new Error(
+      "Cannot derive a signing key from an invalid BIP-39 mnemonic.",
+    );
+  }
+
+  if (!Number.isInteger(index) || index < 0) {
+    throw new Error(`Address index must be a non-negative integer, got ${index}.`);
+  }
+
+  const config = getNetworkOrThrow(network);
+  const hrp = config.bech32.hrp;
+  const coinType = coinTypeFor(network);
+
+  // BIP-39 seed (empty passphrase — matches wallet default + receive path).
+  const seed = mnemonicToSeedSync(normalized);
+
+  const root = HDKey.fromMasterSeed(seed);
+  const path = `m/84'/${coinType}'/${SHUFFLE_OUTPUT_ACCOUNT}'/0/${index}`;
+  const child = root.derive(path);
+
+  if (!child.privateKey) {
+    throw new Error("Key derivation failed: HDKey produced no private key.");
+  }
+  if (!child.publicKey) {
+    throw new Error("Key derivation failed: HDKey produced no public key.");
+  }
+
+  // P2WPKH witness program: the 20-byte hash160 of the compressed pubkey.
+  const program = hash160(child.publicKey);
+
+  // scriptPubKey = OP_0 (0x00) <push 20 bytes> (0x14) <program>.
+  const scriptPubKey = new Uint8Array(2 + program.length);
+  scriptPubKey[0] = 0x00; // OP_0 — witness version 0
+  scriptPubKey[1] = program.length; // 0x14 — 20-byte data push
+  scriptPubKey.set(program, 2);
+
+  // Same bech32 encoding as deriveReceiveAddress, so address round-trips.
+  const words = [0, ...bech32.toWords(program)];
+  const address = bech32.encode(hrp, words);
+
+  return {
+    privateKey: child.privateKey,
+    publicKey: child.publicKey,
+    address,
+    scriptPubKey,
+    path,
+    network,
+    index,
+  };
+}
