@@ -130,7 +130,10 @@ its FULL pipeline is GREEN on GitLab's own runners: fdroid build + check
 apk both SUCCESS — the reproducibility comparison passed on the real CI
 infrastructure, third time overall (twice in the local apecsdev VPS
 pre-flight, once on their runners). Branch bump-app.sidecoin-26.12.3 @
-9ffd891dc0 → fork nyusternie/fdroiddata-sidecoin. !59757 stays closed
+b867d716f1 → fork nyusternie/fdroiddata-sidecoin; the recipe carries BOTH
+Builds blocks (26.12.3 on top of the KEPT 26.10.29 — review round 1:
+linsui's "Keep the old version" note 4390869299, fixed same day; the owner
+posts/authorizes ALL maintainer replies). !59757 stays closed
 (superseded 26.11.30 content). NEXT: F-Droid review queue; live index check
 `curl -s https://f-droid.org/api/v1/packages/app.sidecoin`.** Tag v26.12.3 / commit
 `e422aaa` (RE-TAGGED 2026-12-03 from `c6960e3` to carry the listing fix
@@ -273,13 +276,19 @@ These gates were added after findings from MR 50457 reviews (linsui + mezinster)
 Every item maps to a comment that cost a review round; run ALL of them before
 pushing a recipe update.
 
-1. **Exactly ONE `Builds` block — the latest.** F-Droid builds and publishes
-   EVERY entry in `Builds:`; a stale block ships a stale (and previously
-   flagged) APK. mezinster's note `3983603322` was exactly this: the 26.10.5
-   update kept the 26.10.1 block, CI built both, and 26.10.1 was the build
-   that still carried prebuilt OpenSSL. After a bump, verify
-   `grep -c 'versionName:' metadata/app.sidecoin.yml` (fdroiddata copy) == 1
-   and that it matches `build.gradle` + the release tag.
+1. **KEEP the version history — APPEND the new `Builds` block on top of the
+   old ones, never replace them.** F-Droid recipes are append-only build
+   histories (AUTHORITATIVE RULING: linsui, MR fdroiddata!60403 note
+   `4390869299`, 2026-12-03 — "Keep the old version" — after the 26.12.3
+   submission wrongly REPLACED the 26.10.29 block; corrected same day in
+   `b867d716f1`). The ONLY deletion in our history was mezinster's note
+   `3983603322` dropping the 26.10.1 block — and that was because 26.10.1
+   still shipped prebuilt OpenSSL (a FLAGGED build), NOT because old blocks
+   must be dropped. An earlier session over-generalized that one finding
+   into a "one block only" rule with a `grep -c versionName == 1` gate —
+   that rule was WRONG and cost a review round on !60403. After a bump,
+   verify the NEWEST block matches `build.gradle` + the release tag, and
+   that every previously published version still carries its block.
 2. **The maintenance copy MUST be bumped in the SAME change as the version
    bump.** `apps/mobile/metadata/app.sidecoin.yml` was left at 26.10.1 while
    fdroiddata moved to 26.10.5 — it drifted because nothing enforced the
@@ -424,8 +433,19 @@ pushing a recipe update.
   newly-unlocked screens). Fixed on master; checklist items 7–9 are the
   regression gates.
 - **26.10.1 block kept alongside 26.10.5** (mezinster `3983603322`): F-Droid
-  built and published BOTH; only the latest may stay. Root cause: version
-  bump didn't drop the superseded block.
+  built and published BOTH. CORRECTED INTERPRETATION (2026-12-03, per
+  linsui's ruling on !60403): mezinster's ask was to drop that ONE block
+  because 26.10.1 was the FLAGGED prebuilt-OpenSSL build — NOT a general
+  "only the latest may stay" rule. Recipes keep their version history;
+  appending the new block is the convention. The over-generalized reading
+  cost a review round on !60403 (see checklist gate 1 and the round list
+  below).
+- **26.12.3 MR replaced the 26.10.29 block** (linsui `4390869299`, 2026-12-03):
+  the maintainer's four-word review — "Keep the old version" — arrived 90
+  minutes after submission. Fixed same day: the 26.10.29 block restored,
+  26.12.3 appended on top (`b867d716f1`), reply posted after owner review
+  (the owner posts/authorizes ALL maintainer replies — no automatic
+  responses). Root cause: the wrong gate-1 rule above, applied mechanically.
 - **Maintenance copy drifted** (ours, caught when fixing the above):
   `apps/mobile/metadata/app.sidecoin.yml` still pointed at 26.10.1 while
   fdroiddata was at 26.10.5. Root cause: no checklist item forced the pair.

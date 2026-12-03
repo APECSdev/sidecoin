@@ -43,9 +43,18 @@ minute later passed the identical flow.
   News read through sidecoin.app" (the supaqt line is GONE — in-tag after
   the re-tag); changelog = the Triple-T release notes (verbatim in the MR);
   15 sidechains / 9 live; 42 native libs, unchanged
-- fdroiddata branch `bump-app.sidecoin-26.12.3` @ `9ffd891dc0` → fork
-  `nyusternie/fdroiddata-sidecoin`; the MR diff is exactly 5 lines
-  (versionName, versionCode, commit, CurrentVersion, CurrentVersionCode)
+- fdroiddata branch `bump-app.sidecoin-26.12.3` @ `b867d716f1` → fork
+  `nyusternie/fdroiddata-sidecoin`; the MR carries BOTH Builds blocks —
+  26.12.3 on top of the kept 26.10.29 (linsui's review round, below) —
+  plus the CurrentVersion bump
+- **REVIEW ROUND 1 (linsui, 2026-12-03, note `4390869299`): "Keep the old
+  version."** The submission had wrongly REPLACED the 26.10.29 block — the
+  "one block only" checklist rule was an over-generalization of mezinster's
+  drop of the FLAGGED 26.10.1 build. Fixed same day (`b867d716f1` restored
+  the block), the reply was posted AFTER the owner reviewed the draft
+  (standing rule: the owner posts/authorizes ALL maintainer replies — no
+  automatic responses). Gate 1 in AGENTS.md now carries the authoritative
+  ruling: recipes are append-only; never replace a prior version's block.
 - The Pixel 5 (`0C151FDD400648`) runs 26.12.3 (installed + launched; the
   app process was alive at session end; the owner's on-device gate was
   theirs and the GO was given)
