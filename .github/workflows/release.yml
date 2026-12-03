@@ -107,13 +107,13 @@ jobs:
         working-directory: apps/desktop/src-tauri
         run: cargo fmt --all -- --check
 
-      - name: Clippy Lint
-        working-directory: apps/desktop/src-tauri
-        run: cargo clippy --all-features --lib -- -D warnings
-
       - name: Create Placeholder Dist
         shell: bash
         run: mkdir -p apps/desktop/dist && touch apps/desktop/dist/index.html
+
+      - name: Clippy Lint
+        working-directory: apps/desktop/src-tauri
+        run: cargo clippy --all-features --lib -- -D warnings
 
       - name: Generate Types (Specta)
         shell: bash
