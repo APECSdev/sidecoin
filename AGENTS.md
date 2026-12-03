@@ -123,8 +123,16 @@ the F-Droid buildbot queue — verify with
 `curl -s https://f-droid.org/api/v1/packages/app.sidecoin` (JSON when live,
 404 before). Three tester reviews carried it through (mezinster,
 junkerderprovinz, ianrosswilliams — each cost fix rounds, see findings below).
-**Current state: 26.12.3 IS RELEASED AND FULLY VERIFIED — the fdroiddata MR
-is the only remaining step (owner review + go).** Tag v26.12.3 / commit
+**Current state: 26.12.3 IS RELEASED, FULLY VERIFIED, AND SUBMITTED —
+fdroiddata MR !60403 was OPENED 2026-12-03 under the owner's explicit GO
+(after their full review of the recipe diff, changelog, and MR text) and
+its FULL pipeline is GREEN on GitLab's own runners: fdroid build + check
+apk both SUCCESS — the reproducibility comparison passed on the real CI
+infrastructure, third time overall (twice in the local apecsdev VPS
+pre-flight, once on their runners). Branch bump-app.sidecoin-26.12.3 @
+9ffd891dc0 → fork nyusternie/fdroiddata-sidecoin. !59757 stays closed
+(superseded 26.11.30 content). NEXT: F-Droid review queue; live index check
+`curl -s https://f-droid.org/api/v1/packages/app.sidecoin`.** Tag v26.12.3 / commit
 `e422aaa` (RE-TAGGED 2026-12-03 from `c6960e3` to carry the listing fix
 "news from supaqt.com" → sidecoin.app proxy; APK source byte-identical,
 only store-metadata/docs files differ — release + asset re-created, sha256
