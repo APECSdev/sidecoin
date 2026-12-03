@@ -12,3 +12,6 @@
 • Demo Mode removed entirely
 • The F-Droid build keeps every platform and feature unlocked free of
   charge
+• Material 3 design refresh — new typography, spacing, motion, and bookmark
+  pill chips in Explore
+• ecashconnect:// deep links replace the dead sidecoin:// scheme
