@@ -1,44 +1,150 @@
 // apps/desktop/src/__tests__/DashboardView.test.ts
 //
-// Tests for DashboardView.vue.
-// Covers loading state, balance display, block info display,
-// error state, and the formatSats helper logic.
+// Tests for the desktop DashboardView.vue — the re-baselined wallet
+// dashboard. Covers loading/error states, the platform activity fan-out,
+// aggregate treasury sums, Live/Pending badges, the bigint formatSats
+// helper, the market price card, and the L1 wallet balance card (seeded
+// through the REAL encrypted keystore).
+//
+// Item-scope note: the wallet's shuffle split, Alpha meter, Coin News
+// preview, and PRO gating tests return with the items that port those
+// systems — this suite pins the CORE scope only.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
+import { createRouter, createWebHashHistory } from "vue-router";
+import { deriveReceiveAddress } from "@sidecoin/shared";
 import DashboardView from "../views/DashboardView.vue";
+import { saveWallet, lockWallet } from "../keystore";
+
+// Real PBKDF2-600k derivations run in saveWallet; give the file headroom.
+vi.setConfig({ testTimeout: 30_000 });
 
 // ---------------------------------------------------------------------------
-// Mock @tauri-apps/api/core — the desktop views call invoke() directly
+// Mock the API module
+//
+// Spread the REAL module (so satsToBtc — used in the template — stays the
+// genuine lossless formatter) and override only the network data functions
+// the core dashboard calls.
 // ---------------------------------------------------------------------------
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-}));
+vi.mock("../api", async () => {
+  const actual = await vi.importActual<typeof import("../api")>("../api");
+  return {
+    ...actual,
+    getMainnetSidechains: vi.fn(),
+    getL1Balance: vi.fn(),
+    getMarketPrice: vi.fn(),
+  };
+});
 
-import { invoke } from "@tauri-apps/api/core";
+import {
+  getMainnetSidechains,
+  getL1Balance,
+  getMarketPrice,
+} from "../api";
+import type { MainnetSidechain, MarketPrice } from "../api";
 
-const mockInvoke = vi.mocked(invoke);
+const mockGetMainnetSidechains = vi.mocked(getMainnetSidechains);
+const mockGetL1Balance = vi.mocked(getL1Balance);
+const mockGetMarketPrice = vi.mocked(getMarketPrice);
+
+const VALID_12 =
+  "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+const PASSWORD = "correct horse battery staple";
+
+// ---------------------------------------------------------------------------
+// Fixtures — REAL mainnet drivechain index rows (verified live 2026-11-29;
+// slot 2/BitNames holds NO mainnet slot, the old deposit aggregates were
+// stale test-network records and are gone with the SupaQt fan-out).
+// ---------------------------------------------------------------------------
+
+const MAINNET_ROWS: MainnetSidechain[] = [
+  {
+    slot: 9,
+    title: "Thunder",
+    description: "A sidechain with a large & growing blocksize",
+    vote_count: 1816,
+    proposal_height: 976314,
+    activation_height: 978324,
+    treasury: { txid: "d1".repeat(32), vout: 0, value_sats: 1303852020 },
+  },
+  {
+    slot: 24,
+    title: "Elements+",
+    description: "Elements-based sidechain",
+    vote_count: 1816,
+    proposal_height: 976400,
+    activation_height: 978708,
+    treasury: { txid: "e2".repeat(32), vout: 0, value_sats: 1000000 },
+  },
+  {
+    slot: 47,
+    title: "Shuttle",
+    description: "A pending proposal",
+    vote_count: 1816,
+    proposal_height: 983000,
+    activation_height: null,
+    treasury: null,
+  },
+  {
+    slot: 98,
+    title: "zSide",
+    description: "Privacy-focused shielded transactions",
+    vote_count: 1816,
+    proposal_height: 976500,
+    activation_height: 978400,
+    treasury: { txid: "z9".repeat(32), vout: 0, value_sats: 11283972184 },
+  },
+];
+
+// 1303852020 + 1000000 + 11283972184 = 12588824204 sats
+
+function chainBalance(totalSats: bigint, seen: boolean) {
+  return {
+    chainId: "signet",
+    address: "tb1qexample",
+    source: "indexed" as const,
+    totalSats,
+    seen,
+    updatedAtHeight: seen ? 210123 : null,
+    note: "indexed balance from upstream (sats)",
+  };
+}
+
+const MARKET: MarketPrice = {
+  asset: "ecash",
+  name: "eCash",
+  price_usd: "0.00001234",
+  source: "eCash Farm",
+  as_of: "2026-12-04T12:00:00Z",
+};
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function setupDefaultMocks() {
-  mockInvoke.mockImplementation(async (cmd: string) => {
-    switch (cmd) {
-      case "get_balance":
-        return { confirmed: 0, unconfirmed: 0, total: 0 };
-      case "get_latest_block":
-        return {
-          height: 0,
-          hash: "0000000000000000000000000000000000000000000000000000000000000000",
-          timestamp: 0,
-        };
-      default:
-        throw new Error(`Unknown command: ${cmd}`);
-    }
+function createTestRouter() {
+  return createRouter({
+    history: createWebHashHistory(),
+    routes: [{ path: "/", name: "dashboard", component: DashboardView }],
   });
+}
+
+async function mountDashboard() {
+  const router = createTestRouter();
+  router.push("/");
+  await router.isReady();
+
+  const wrapper = mount(DashboardView, {
+    global: {
+      plugins: [router],
+    },
+  });
+
+  await flushPromises();
+  return wrapper;
 }
 
 // ---------------------------------------------------------------------------
@@ -47,157 +153,112 @@ function setupDefaultMocks() {
 
 describe("DashboardView.vue", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    setupDefaultMocks();
+    localStorage.clear();
+    lockWallet(); // deterministic lock state between tests
+    mockGetMainnetSidechains.mockReset();
+    mockGetL1Balance.mockReset();
+    mockGetMarketPrice.mockReset();
+    mockGetMainnetSidechains.mockResolvedValue(
+      MAINNET_ROWS.map((r) => ({ ...r })),
+    );
+    mockGetL1Balance.mockResolvedValue(chainBalance(0n, false));
+    mockGetMarketPrice.mockResolvedValue({ ...MARKET });
   });
 
   afterEach(() => {
+    localStorage.clear();
     vi.restoreAllMocks();
   });
 
   it("should render the Dashboard heading", async () => {
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.find("h2").text()).toBe("Dashboard");
+    const wrapper = await mountDashboard();
+    expect(wrapper.text()).toContain("Dashboard");
   });
 
-  it("should display total balance formatted as coin", async () => {
-    mockInvoke.mockImplementation(async (cmd: string) => {
-      switch (cmd) {
-        case "get_balance":
-          return { confirmed: 100000000, unconfirmed: 0, total: 100000000 };
-        case "get_latest_block":
-          return { height: 0, hash: "00".repeat(32), timestamp: 0 };
-        default:
-          throw new Error(`Unknown command: ${cmd}`);
-      }
-    });
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.text()).toContain("1.00000000");
+  it("should render Drivechains Financial Hub copy", async () => {
+    const wrapper = await mountDashboard();
+    expect(wrapper.text()).toContain("Drivechains Financial Hub");
   });
 
-  it("should display zero balance correctly", async () => {
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.text()).toContain("0.00000000");
+  it("should call getMainnetSidechains once on mount", async () => {
+    await mountDashboard();
+    expect(mockGetMainnetSidechains).toHaveBeenCalledTimes(1);
   });
 
-  it("should display confirmed and unconfirmed labels", async () => {
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.text()).toContain("Confirmed:");
-    expect(wrapper.text()).toContain("Unconfirmed:");
+  it("should display the platform activity label", async () => {
+    const wrapper = await mountDashboard();
+    expect(wrapper.text()).toContain("Platform Activity");
   });
 
-  it("should display 'eCash' currency label", async () => {
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.text()).toContain("eCash");
+  it("should sum the live mainnet treasuries and format it", async () => {
+    const wrapper = await mountDashboard();
+    // 1303852020 + 1000000 + 11283972184 sats = 125.88824204 eCash
+    expect(wrapper.text()).toContain("125.88824204");
   });
 
-  it("should display block height", async () => {
-    mockInvoke.mockImplementation(async (cmd: string) => {
-      switch (cmd) {
-        case "get_balance":
-          return { confirmed: 0, unconfirmed: 0, total: 0 };
-        case "get_latest_block":
-          return {
-            height: 964001,
-            hash: "000000000000000000abcdef1234567890abcdef1234567890abcdef12345678",
-            timestamp: 1787320800,
-          };
-        default:
-          throw new Error(`Unknown command: ${cmd}`);
-      }
-    });
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.text()).toContain("964,001");
+  it("should count only funded platforms as live on mainnet", async () => {
+    const wrapper = await mountDashboard();
+    expect(wrapper.text()).toContain("3 platforms live on mainnet");
   });
 
-  it("should display block hash", async () => {
-    const testHash = "000000000000000000abcdef1234567890abcdef1234567890abcdef12345678";
-    mockInvoke.mockImplementation(async (cmd: string) => {
-      switch (cmd) {
-        case "get_balance":
-          return { confirmed: 0, unconfirmed: 0, total: 0 };
-        case "get_latest_block":
-          return { height: 964001, hash: testHash, timestamp: 1787320800 };
-        default:
-          throw new Error(`Unknown command: ${cmd}`);
-      }
-    });
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.text()).toContain(testHash);
+  it("should render each mainnet platform title", async () => {
+    const wrapper = await mountDashboard();
+    expect(wrapper.text()).toContain("Thunder");
+    expect(wrapper.text()).toContain("Elements+");
+    expect(wrapper.text()).toContain("Shuttle");
+    expect(wrapper.text()).toContain("zSide");
   });
 
-  it("should display 'Height:' and 'Hash:' labels", async () => {
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.text()).toContain("Height:");
-    expect(wrapper.text()).toContain("Hash:");
+  it("should badge funded rows Live and pending rows Pending", async () => {
+    const wrapper = await mountDashboard();
+    expect(wrapper.text()).toContain("Live");
+    expect(wrapper.text()).toContain("Pending");
   });
 
-  it("should show error state when invoke fails", async () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    mockInvoke.mockRejectedValue(new Error("Connection refused"));
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.text()).toContain("Error loading wallet data");
-    expect(wrapper.text()).toContain("Connection refused");
-    consoleSpy.mockRestore();
+  it("should display slot + activation height on the funded row", async () => {
+    const wrapper = await mountDashboard();
+    expect(wrapper.text()).toContain("slot 9");
+    expect(wrapper.text()).toContain("activated h978324");
   });
 
-  it("should log error to console when invoke fails", async () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    mockInvoke.mockRejectedValue(new Error("Timeout"));
-    mount(DashboardView);
-    await flushPromises();
-    expect(consoleSpy).toHaveBeenCalledWith(
-      "[DashboardView] Failed to load data:",
-      expect.any(Error)
+  it("should show a friendly error (not the raw error) when the index call fails", async () => {
+    mockGetMainnetSidechains.mockRejectedValue(new Error("boom: index down"));
+    const wrapper = await mountDashboard();
+    expect(wrapper.text()).toContain(
+      "We couldn't load your dashboard. Please check your connection and try again.",
     );
-    consoleSpy.mockRestore();
+    expect(wrapper.text()).not.toContain("boom");
   });
 
-  it("should call invoke for get_balance and get_latest_block on mount", async () => {
-    mount(DashboardView);
-    await flushPromises();
-    expect(mockInvoke).toHaveBeenCalledWith("get_balance");
-    expect(mockInvoke).toHaveBeenCalledWith("get_latest_block");
+  it("should render the live ECX market price", async () => {
+    const wrapper = await mountDashboard();
+    expect(wrapper.text()).toContain("ECX Market Price");
+    expect(wrapper.text()).toContain("USD 0.00001234");
   });
 
-  it("should display 'Total Balance' label", async () => {
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.text()).toContain("Total Balance");
+  it("should show 'Wallet setup required' for the L1 balance when no wallet exists", async () => {
+    // beforeEach cleared localStorage, so loadWallet() returns null.
+    const wrapper = await mountDashboard();
+    expect(wrapper.text()).toContain("Wallet setup required");
   });
 
-  it("should display 'Latest Block' label", async () => {
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.text()).toContain("Latest Block");
+  it("should display the derived L1 balance when a wallet exists", async () => {
+    await saveWallet(VALID_12, PASSWORD); // leaves the wallet unlocked
+    mockGetL1Balance.mockResolvedValue(chainBalance(123456789n, true));
+
+    const wrapper = await mountDashboard();
+
+    // The BIP-84 index-0 address for the wallet's persisted network.
+    const address = deriveReceiveAddress(VALID_12, "mainnet", 0);
+    expect(wrapper.text()).toContain(address);
+    // satsToBtc(123456789n) — the lossless 8-decimal formatter.
+    expect(wrapper.text()).toContain("1.23456789");
   });
 
-  it("should format large satoshi amounts correctly", async () => {
-    mockInvoke.mockImplementation(async (cmd: string) => {
-      switch (cmd) {
-        case "get_balance":
-          return {
-            confirmed: 2100000000000000,
-            unconfirmed: 0,
-            total: 2100000000000000,
-          };
-        case "get_latest_block":
-          return { height: 0, hash: "00".repeat(32), timestamp: 0 };
-        default:
-          throw new Error(`Unknown command: ${cmd}`);
-      }
-    });
-    const wrapper = mount(DashboardView);
-    await flushPromises();
-    expect(wrapper.text()).toContain("21000000.00000000");
+  it("should explain the real-data treasury model", async () => {
+    const wrapper = await mountDashboard();
+    expect(wrapper.text()).toContain(
+      "Live drivechain treasuries held on the eCash mainnet",
+    );
   });
 });

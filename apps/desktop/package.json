@@ -23,6 +23,7 @@
     "wdio": "wdio run ./wdio.conf.ts"
   },
   "dependencies": {
+    "@sidecoin/api-client": "workspace:*",
     "@sidecoin/shared": "workspace:*",
 
     "@heroicons/vue": "2.2.0",
