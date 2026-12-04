@@ -1778,3 +1778,80 @@ Sidecoin-26.12.4-1.x86_64.rpm (11 MB) · x64-setup.exe (6 MB) ·
 x64_en-US.msi (9.5 MB) — github.com/APECSdev/sidecoin/releases/tag/
 v26.12.4. The .sig updater signatures did NOT ship (see correction
 above).
+
+## NEXT SESSION MISSION — desktop (owner order at session end 2026-12-04):
+## live Signet transactions in/out, then Incognito privacy
+
+The owner returns with UI/UX review notes on the shipped v26.12.4 —
+address those notes FIRST. Then, in order:
+
+### Part 1 — Signet transactions, incoming + outgoing (LIVE)
+
+- Toggle the wallet to Signet (Receive or Settings; persisted via the
+  keystore; the Dashboard/Receive/Send badges all react live through
+  WALLET_NETWORK_EVENT).
+- CRITICAL CONSTRAINT: the desktop Send is SINGLE-ADDRESS — it derives
+  and spends ONLY the index-0 BIP-84 key (deriveSigningKey(mnemonic,
+  network, 0)). Test funds MUST land on the Receive tab's INITIAL
+  (index-0) address; "Generate New Address" cycles a session-only
+  index the Send flow cannot see.
+- Incoming: signet faucet https://node.signet.drivechain.info/ (web
+  UI; bare /api 404s) to the index-0 address. Confirm on the Dashboard
+  L1 balance card (getL1Balance, index 0) + the Receive history tab.
+  Signet L1 reads: https://esplora.signet.drivechain.info (CORS open;
+  the desktop CSP already allows it).
+- Outgoing: Send → build + sign locally (flat 2 szats/vB) → Review
+  (amount/fee/change/txid/hex) → Broadcast → receipt txid → confirm on
+  the signet esplora. A self-spend back to index 0 is the simplest
+  live loop. Any failure here is a bug in the desktop port — the
+  wallet's flow is the reference (1:1 minus the disclosed trims).
+- Fund enough for Part 2 in the same faucet draw: the smallest shuffle
+  tier is 0.001 ECX and pool entry needs >= tier + feeShare
+  (~0.00100268 ECX measured on-device) — draw at least 0.005 ECX.
+
+### Part 2 — Incognito privacy: eCashShuffle first (eCashFusion later)
+
+REQUIRED READING BEFORE ANY CODE: docs/HANDOFF-SIDECOIN-20261203-
+SHUFFLE-WALLETS.md (the FULL shuffle handoff — module map, owner
+orders, live-pilot funding note, next-step options, gotchas) and
+docs/HANDOFF-SIDECOIN-20261202-SHUFFLE-CORE.md. Desktop port order:
+1. Port the scan substrate from apps/wallet/src/shuffle/: scan.ts
+   (walletScanKeys = index-0 key + deriveShuffleKey for every
+   registered shuffle address; fetchScanUtxos) and provenance.ts
+   (ShuffleProvenanceStore, classifyScanCoins,
+   makeEsploraShuffleTxFetcher) — everything downstream imports from
+   @sidecoin/shared, already a desktop dep.
+2. UPGRADE Send to the scan-set (the wallet's current model) so coins
+   on shuffle-issued addresses become spendable.
+3. Dashboard Incognito/Transparent balance split + the ShuffleView
+   (Incognito screen) + churn/provenance badges — port from the wallet.
+4. CSP: add the relay wss:// hosts (wss://nos.lol,
+   wss://relay.snort.social, wss://nostr.mom) to tauri.conf.json
+   connect-src — the desktop CSP currently has NO wss entries.
+5. Wire v0.6 ["network", chainId] registration tags keep signet and
+   mainnet pools separate on the shared public relays.
+6. eCashFusion on desktop is the LATER arc (TS verifier:
+   packages/shared/src/fusion/; coordinator daemon: the hush repo's
+   fusion-coord/) — start it only if the owner orders it this session.
+
+### Standing items to carry into the next session
+
+- macOS builds are OFF by owner order — restore only on the owner's
+  word; the universal-binary recipe is preserved in release.yml
+  comments. Never record the reasons in any public artifact.
+- Updater follow-up: flip bundle.createUpdaterArtifacts: true and add
+  *.sig to the release upload globs when the update service wires up
+  (v26.12.4 bundles are unsigned; keys/secrets/pubkey provisioned).
+- Secrets: the master copy at the apecsdev VM ~/secrets/sidecoin-
+  desktop/ awaits the owner's OFFLINE backup; both GitHub secrets are
+  set. Do not regenerate the keypair.
+- Release-gate mobile flake: if the cold-start timeout recurs, run the
+  gate's mobile step with --maxWorkers=2 (documented mitigation).
+- Commit messages d697b82/15abe0d/81c1ec1 retain infra mentions;
+  history rewrite is an owner decision — not done.
+- The second team's in-flight Tier-A deposit tracker (uncommitted
+  apps/wallet/src/api/index.ts) is not in the desktop api copy — sync
+  it when they land.
+- Box workflow: rsync + md5-verify BOTH sides before every box run (a
+  broken && chain once shipped half a diff); CI=true in the container
+  guards the desktop postinstall; the box copy is NOT a git repo.
