@@ -78,8 +78,42 @@ const ogImageUrl = new URL(ogImage, Astro.site);
     <noscript><img src="https://queue.simpleanalyticscdn.com/noscript.gif" alt="" referrerpolicy="no-referrer-when-downgrade" /></noscript>
   </head>
   <body class="min-h-screen bg-gray-950 text-gray-100 antialiased">
+    <!-- Progressive enhancement gate: set BEFORE any [data-reveal]
+         markup parses so hidden states never flash for no-JS visitors. -->
+    <script is:inline>
+      document.documentElement.classList.add("has-js");
+    </script>
     <Header />
     <slot />
     <Footer />
+
+    <!-- Scroll-reveal driver: tiny, dependency-free. Pages opt elements
+         in with [data-reveal]; under prefers-reduced-motion the CSS
+         reduce rules render everything instantly. -->
+    <script is:inline>
+      (function () {
+        var els = document.querySelectorAll("[data-reveal]");
+        if (!("IntersectionObserver" in window)) {
+          els.forEach(function (el) {
+            el.classList.add("is-revealed");
+          });
+          return;
+        }
+        var io = new IntersectionObserver(
+          function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                entry.target.classList.add("is-revealed");
+                io.unobserve(entry.target);
+              }
+            });
+          },
+          { rootMargin: "0px 0px -8% 0px", threshold: 0.15 }
+        );
+        els.forEach(function (el) {
+          io.observe(el);
+        });
+      })();
+    </script>
   </body>
 </html>

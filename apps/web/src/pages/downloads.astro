@@ -1,0 +1,189 @@
+---
+// apps/web/src/pages/downloads.astro
+//
+// Dedicated downloads page: the Android wallet (F-Droid + direct
+// signed APK), the live web wallet, and desktop builds via GitHub
+// releases. Every destination is verified live:
+//   - F-Droid package app.sidecoin (curl-verified 200; the live
+//     catalog serves the build F-Droid has published)
+//   - Direct APK: the newest GitHub release asset, named
+//     app-fdroid-release.apk on every release (curl-verified 200)
+//   - wallet.sidecoin.app (deployed via CI, live today)
+// The APK signing fingerprint below is the project's release key —
+// the same certificate F-Droid pins (AllowedAPKSigningKeys).
+
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+const FDROID_URL = "https://f-droid.org/packages/app.sidecoin/";
+const APK_URL =
+  "https://github.com/APECSdev/sidecoin/releases/latest/download/app-fdroid-release.apk";
+const RELEASES_URL = "https://github.com/APECSdev/sidecoin/releases";
+const WALLET_URL = "https://wallet.sidecoin.app/";
+
+// Release signing certificate SHA-256 fingerprint (from the project's
+// signing key — pinned in the F-Droid recipe's AllowedAPKSigningKeys).
+const SIGNING_SHA256 =
+  "42126930dd049c558fcebc7f5893fa83cba0021a24aafe447e4dc6b3452d65d4";
+---
+
+<BaseLayout
+  title="Downloads — Sidecoin"
+  description="Get Sidecoin on every platform: the Android wallet from F-Droid or a direct signed APK, the live web wallet at wallet.sidecoin.app, and desktop builds from GitHub releases — one portal to the eCash Drivechains."
+>
+  <!-- ─── Hero ─────────────────────────────────────────────── -->
+  <header class="mx-auto max-w-5xl px-6 pb-4 pt-20 text-center">
+    <p
+      data-reveal
+      class="text-sm font-black uppercase tracking-[0.35em] text-ecash-400"
+    >
+      Get Sidecoin
+    </p>
+    <h1
+      data-reveal
+      style="--reveal-delay: 120ms"
+      class="mt-4 text-4xl font-extrabold tracking-tight md:text-5xl"
+    >
+      One Portal, Every Platform
+    </h1>
+    <p
+      data-reveal
+      style="--reveal-delay: 240ms"
+      class="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-gray-400"
+    >
+      The same Drivechains portal in your pocket, your browser, and on your
+      desktop — pick your platform and step through.
+    </p>
+  </header>
+
+  <!-- ─── Platform cards ───────────────────────────────────── -->
+  <section class="mx-auto max-w-5xl px-6 py-14">
+    <div class="grid gap-8 md:grid-cols-3">
+      <!-- Android — the shipped mobile binary -->
+      <div
+        data-reveal
+        class="rounded-xl border border-gray-800 bg-gray-900/40 p-6 transition-all duration-300 hover:-translate-y-1 hover:border-ecash-700 hover:shadow-lg hover:shadow-ecash-950/40"
+      >
+        <div class="flex h-12 w-12 items-center justify-center rounded-xl border border-ecash-900 bg-ecash-950/60">
+          <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <rect x="7.5" y="2.5" width="9" height="19" rx="2" />
+            <circle cx="12" cy="18.6" r="0.9" fill="currentColor" stroke="none" />
+          </svg>
+        </div>
+        <h2 class="mt-4 text-lg font-semibold text-white">Android</h2>
+        <p class="mt-2 text-sm text-gray-400">
+          Native Sidecoin wallet with QR scanning and an encrypted on-device
+          keystore. Free, open source — updated automatically when you install
+          from F-Droid.
+        </p>
+        <div class="mt-5 flex flex-col gap-3">
+          <a
+            href={FDROID_URL}
+            target="_blank"
+            rel="noopener"
+            class="rounded-lg bg-ecash-600 px-5 py-3 text-center text-sm font-semibold text-white no-underline transition-colors hover:bg-ecash-500 hover:no-underline"
+          >
+            Get it on F-Droid ↗
+          </a>
+          <a
+            href={APK_URL}
+            target="_blank"
+            rel="noopener"
+            class="rounded-lg border border-gray-700 bg-gray-950/80 px-5 py-3 text-center text-sm font-semibold text-gray-200 no-underline transition-colors hover:border-ecash-700 hover:text-white hover:no-underline"
+          >
+            Direct APK — newest signed build ↗
+          </a>
+        </div>
+        <p class="mt-4 text-sm text-gray-500">iOS is not yet available.</p>
+      </div>
+
+      <!-- Web — live today, no install -->
+      <div
+        data-reveal
+        style="--reveal-delay: 100ms"
+        class="rounded-xl border border-gray-800 bg-gray-900/40 p-6 transition-all duration-300 hover:-translate-y-1 hover:border-ecash-700 hover:shadow-lg hover:shadow-ecash-950/40"
+      >
+        <div class="flex h-12 w-12 items-center justify-center rounded-xl border border-ecash-900 bg-ecash-950/60">
+          <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <ellipse cx="12" cy="12" rx="4" ry="9" />
+            <path d="M3 12h18" />
+          </svg>
+        </div>
+        <h2 class="mt-4 text-lg font-semibold text-white">Web</h2>
+        <p class="mt-2 text-sm text-gray-400">
+          Browser wallet — live today at
+          <a
+            href={WALLET_URL}
+            target="_blank"
+            rel="noopener"
+            class="text-ecash-400 underline decoration-ecash-700 underline-offset-4 transition-colors hover:text-ecash-300"
+          >wallet.sidecoin.app</a>.
+          No install, no extension — manage your sidechains from any device.
+        </p>
+        <div class="mt-5 flex flex-col gap-3">
+          <a
+            href={WALLET_URL}
+            target="_blank"
+            rel="noopener"
+            class="rounded-lg bg-ecash-600 px-5 py-3 text-center text-sm font-semibold text-white no-underline transition-colors hover:bg-ecash-500 hover:no-underline"
+          >
+            Open the Web Wallet ↗
+          </a>
+        </div>
+      </div>
+
+      <!-- Desktop — builds via GitHub releases -->
+      <div
+        data-reveal
+        style="--reveal-delay: 200ms"
+        class="rounded-xl border border-gray-800 bg-gray-900/40 p-6 transition-all duration-300 hover:-translate-y-1 hover:border-ecash-700 hover:shadow-lg hover:shadow-ecash-950/40"
+      >
+        <div class="flex h-12 w-12 items-center justify-center rounded-xl border border-ecash-900 bg-ecash-950/60">
+          <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <rect x="3" y="4.5" width="18" height="12" rx="1.5" />
+            <path stroke-linecap="round" d="M12 16.5v3" />
+            <path stroke-linecap="round" d="M8.5 19.5h7" />
+          </svg>
+        </div>
+        <h2 class="mt-4 text-lg font-semibold text-white">Desktop</h2>
+        <p class="mt-2 text-sm text-gray-400">
+          Native app powered by Tauri + Rust. Full node connectivity,
+          hardware wallet support, and BIP-300 deposit/withdrawal management.
+        </p>
+        <div class="mt-5 flex flex-col gap-3">
+          <a
+            href={RELEASES_URL}
+            target="_blank"
+            rel="noopener"
+            class="rounded-lg border border-gray-700 bg-gray-950/80 px-5 py-3 text-center text-sm font-semibold text-gray-200 no-underline transition-colors hover:border-ecash-700 hover:text-white hover:no-underline"
+          >
+            GitHub Releases ↗
+          </a>
+        </div>
+        <p class="mt-4 text-sm text-gray-500">
+          Desktop builds are cut per release tag — the releases page is where
+          they land.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── Verify your APK ───────────────────────────────────── -->
+  <section class="mx-auto max-w-5xl px-6 pb-20">
+    <div
+      data-reveal
+      class="rounded-xl border border-gray-800 bg-gray-900/40 p-6"
+    >
+      <h2 class="text-lg font-semibold text-white">Verify your APK</h2>
+      <p class="mt-2 text-sm leading-relaxed text-gray-400">
+        Every release APK is signed with the Sidecoin release key — the same
+        certificate F-Droid pins for automatic updates. Check yours with
+        <code class="rounded bg-gray-950/80 px-1.5 py-0.5 font-mono text-ecash-300">keytool -printcert -jarfile app-fdroid-release.apk</code>
+        and match the SHA-256 fingerprint:
+      </p>
+      <p class="mt-3 break-all rounded-lg border border-gray-800 bg-gray-950/80 px-4 py-3 font-mono text-sm text-ecash-300">
+        {SIGNING_SHA256}
+      </p>
+    </div>
+  </section>
+</BaseLayout>

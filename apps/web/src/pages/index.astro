@@ -75,12 +75,6 @@ const JOURNEY = [
 ---
 
 <BaseLayout>
-  <!-- Progressive enhancement gate: set BEFORE any [data-reveal]
-       markup parses so hidden states never flash for no-JS visitors. -->
-  <script is:inline>
-    document.documentElement.classList.add("has-js");
-  </script>
-
   <!-- ─── Hero — the portal ─────────────────────────────────── -->
   <header class="relative min-h-[620px] overflow-hidden border-b border-gray-800 bg-gray-950 md:min-h-[680px]">
     <div class="absolute inset-0 overflow-hidden">
@@ -153,7 +147,7 @@ const JOURNEY = [
           Download Desktop
         </a>
         <a
-          href="https://f-droid.org/packages/app.sidecoin.wallet/"
+          href="https://f-droid.org/packages/app.sidecoin/"
           class="rounded-lg border border-gray-700 bg-gray-950/80 px-8 py-3 text-sm font-semibold text-gray-200 no-underline shadow-lg shadow-gray-950/40 transition-colors hover:border-ecash-700 hover:text-white hover:no-underline"
         >
           F-Droid (Android)
@@ -391,33 +385,4 @@ const JOURNEY = [
       </div>
     </div>
   </section>
-
-  <!-- Scroll-reveal driver: tiny, dependency-free. Under
-       prefers-reduced-motion the CSS reduce rules render everything
-       instantly; this script just adds the class. -->
-  <script is:inline>
-    (function () {
-      var els = document.querySelectorAll("[data-reveal]");
-      if (!("IntersectionObserver" in window)) {
-        els.forEach(function (el) {
-          el.classList.add("is-revealed");
-        });
-        return;
-      }
-      var io = new IntersectionObserver(
-        function (entries) {
-          entries.forEach(function (entry) {
-            if (entry.isIntersecting) {
-              entry.target.classList.add("is-revealed");
-              io.unobserve(entry.target);
-            }
-          });
-        },
-        { rootMargin: "0px 0px -8% 0px", threshold: 0.15 }
-      );
-      els.forEach(function (el) {
-        io.observe(el);
-      });
-    })();
-  </script>
 </BaseLayout>
