@@ -4,8 +4,58 @@
 @tailwind components;
 @tailwind utilities;
 
-/* eCash brand base styles */
-body {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+/* M3 base: the desktop app renders the dark Material 3 scheme — surface
+ * background, on-surface content, platform sans stack (M3's default family
+ * is Roboto; the product keeps the platform stack — the same decision as
+ * the mobile M3 session). */
+@layer base {
+  body {
+    @apply bg-surface text-on-surface antialiased;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+      Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+}
+
+/* M3 state layers (m3.material.io/foundations/interaction/states): "The
+ * state layer is an overlay with a fixed opacity for each state and uses
+ * the same color as the content." Opacities come from
+ * src/theme/tokens.ts STATE_LAYER_OPACITY (hover .08, focus .1, press .1 —
+ * the owner's 10% pick), mirrored into the custom properties below and
+ * pinned by tailwindParity.test.ts. Apply .m3-state to any interactive
+ * element; currentColor makes the veil follow the content color. */
+:root {
+  --m3-state-hover: 0.08;
+  --m3-state-focus: 0.1;
+  --m3-state-pressed: 0.1;
+}
+
+@layer components {
+  .m3-state {
+    position: relative;
+  }
+  .m3-state::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-color: currentColor;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 120ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .m3-state:hover::before {
+    opacity: var(--m3-state-hover);
+  }
+  .m3-state:focus-visible::before {
+    opacity: var(--m3-state-focus);
+  }
+  .m3-state:active::before {
+    opacity: var(--m3-state-pressed);
+  }
+  /* Disabled controls take NO state layer (M3: disabled = 0.38 content
+   * opacity, no interaction states — DISABLED_OPACITY in tokens.ts). */
+  .m3-state:disabled::before,
+  .m3-state[disabled]::before {
+    opacity: 0;
+  }
 }

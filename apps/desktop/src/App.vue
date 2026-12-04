@@ -5,23 +5,23 @@ import { RouterView } from "vue-router";
 </script>
 
 <template>
-  <div class="min-h-screen bg-gray-950 text-white">
+  <div class="min-h-screen bg-surface text-on-surface">
     <!-- Navigation sidebar -->
-    <nav class="fixed left-0 top-0 h-full w-56 border-r border-gray-800 bg-gray-950 p-4">
+    <nav class="fixed left-0 top-0 h-full w-56 border-r border-outline-variant bg-surface-container-low p-4">
       <div class="mb-8">
-        <h1 class="text-xl font-bold text-ecash-400">
+        <h1 class="text-title-large font-medium text-primary">
           <span aria-hidden="true">Sidecoin</span>
           <span class="sr-only">Sidecoin</span>
         </h1>
-        <p class="text-xs text-gray-500">eCash Drivechains Wallet</p>
+        <p class="text-label-medium text-on-surface-variant">eCash Drivechains Wallet</p>
       </div>
 
       <ul class="space-y-1">
         <li>
           <router-link
             to="/"
-            class="block rounded px-3 py-2 text-sm text-gray-300 hover:bg-gray-800 hover:text-white"
-            active-class="bg-gray-800 text-white"
+            class="m3-state block rounded-full px-3 py-2 text-label-large text-on-surface-variant transition-colors duration-short-4 ease-m3-emphasized hover:text-on-surface"
+            active-class="bg-secondary-container text-on-secondary-container hover:text-on-secondary-container"
           >
             Dashboard
           </router-link>
@@ -29,8 +29,8 @@ import { RouterView } from "vue-router";
         <li>
           <router-link
             to="/send"
-            class="block rounded px-3 py-2 text-sm text-gray-300 hover:bg-gray-800 hover:text-white"
-            active-class="bg-gray-800 text-white"
+            class="m3-state block rounded-full px-3 py-2 text-label-large text-on-surface-variant transition-colors duration-short-4 ease-m3-emphasized hover:text-on-surface"
+            active-class="bg-secondary-container text-on-secondary-container hover:text-on-secondary-container"
           >
             Send
           </router-link>
@@ -38,8 +38,8 @@ import { RouterView } from "vue-router";
         <li>
           <router-link
             to="/receive"
-            class="block rounded px-3 py-2 text-sm text-gray-300 hover:bg-gray-800 hover:text-white"
-            active-class="bg-gray-800 text-white"
+            class="m3-state block rounded-full px-3 py-2 text-label-large text-on-surface-variant transition-colors duration-short-4 ease-m3-emphasized hover:text-on-surface"
+            active-class="bg-secondary-container text-on-secondary-container hover:text-on-secondary-container"
           >
             Receive
           </router-link>
@@ -47,8 +47,8 @@ import { RouterView } from "vue-router";
         <li>
           <router-link
             to="/sidechains"
-            class="block rounded px-3 py-2 text-sm text-gray-300 hover:bg-gray-800 hover:text-white"
-            active-class="bg-gray-800 text-white"
+            class="m3-state block rounded-full px-3 py-2 text-label-large text-on-surface-variant transition-colors duration-short-4 ease-m3-emphasized hover:text-on-surface"
+            active-class="bg-secondary-container text-on-secondary-container hover:text-on-secondary-container"
           >
             Sidechains
           </router-link>
@@ -56,8 +56,8 @@ import { RouterView } from "vue-router";
         <li>
           <router-link
             to="/settings"
-            class="block rounded px-3 py-2 text-sm text-gray-300 hover:bg-gray-800 hover:text-white"
-            active-class="bg-gray-800 text-white"
+            class="m3-state block rounded-full px-3 py-2 text-label-large text-on-surface-variant transition-colors duration-short-4 ease-m3-emphasized hover:text-on-surface"
+            active-class="bg-secondary-container text-on-secondary-container hover:text-on-secondary-container"
           >
             Settings
           </router-link>

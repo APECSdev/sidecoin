@@ -56,11 +56,11 @@ async function finish(mnemonic: string) {
 
 <template>
   <div class="mx-auto max-w-lg">
-    <h1 class="text-2xl font-bold text-ecash-400">Set up your wallet</h1>
-    <p class="mt-1 text-sm text-gray-500">eCash Drivechains · Signet test wallet</p>
+    <h1 class="text-headline-medium font-medium text-on-surface">Set up your wallet</h1>
+    <p class="mt-1 text-body-medium text-on-surface-variant">eCash Drivechains Wallet</p>
 
     <div
-      class="mt-4 rounded border border-yellow-800/60 bg-yellow-950/30 p-3 text-xs text-yellow-300"
+      class="mt-4 rounded-medium border border-outline-variant bg-tertiary-container p-3 text-body-small text-on-tertiary-container"
     >
       🔒 Your recovery phrase is stored encrypted with your password — never
       unencrypted. Keep the phrase and password private: neither can be
@@ -70,13 +70,13 @@ async function finish(mnemonic: string) {
     <!-- Choose -->
     <div v-if="mode === 'choose'" class="mt-6 space-y-3">
       <button
-        class="w-full rounded bg-ecash-500 px-4 py-3 text-sm font-semibold text-gray-950 hover:bg-ecash-400"
+        class="m3-state w-full rounded-full bg-primary px-4 py-3 text-label-large text-on-primary"
         @click="startGenerate"
       >
         Generate a new phrase
       </button>
       <button
-        class="w-full rounded border border-gray-700 px-4 py-3 text-sm text-gray-200 hover:bg-gray-800"
+        class="m3-state w-full rounded-full border border-outline px-4 py-3 text-label-large text-primary"
         @click="mode = 'import'"
       >
         Import an existing phrase
@@ -85,54 +85,54 @@ async function finish(mnemonic: string) {
 
     <!-- Generate -->
     <div v-else-if="mode === 'generate'" class="mt-6 space-y-4">
-      <ol class="grid grid-cols-3 gap-2 rounded bg-gray-900 p-4 text-sm">
+      <ol class="grid grid-cols-3 gap-2 rounded-medium bg-surface-container-low p-4">
         <li
           v-for="(w, i) in words"
           :key="i"
-          class="rounded bg-gray-800 px-2 py-1 font-mono text-gray-200"
+          class="rounded-small bg-surface-container-high px-2 py-1 font-mono text-body-medium text-on-surface"
         >
-          <span class="mr-1 text-gray-600">{{ i + 1 }}.</span>{{ w }}
+          <span class="mr-1 text-on-surface-variant">{{ i + 1 }}.</span>{{ w }}
         </li>
       </ol>
-      <label class="flex items-center gap-2 text-sm text-gray-300">
+      <label class="flex items-center gap-2 text-body-medium text-on-surface">
         <input v-model="savedConfirmed" type="checkbox" />
         I have written down my recovery phrase.
       </label>
       <div>
-        <label class="mb-1 block text-sm text-gray-400" for="generate-password">Password</label>
+        <label class="mb-1 block text-label-large text-on-surface-variant" for="generate-password">Password</label>
         <input
           id="generate-password"
           v-model="password"
           type="password"
           autocomplete="new-password"
-          class="w-full rounded border border-gray-700 bg-gray-900 px-3 py-2 text-gray-100 focus:border-ecash-500 focus:outline-none"
+          class="w-full rounded-t-extra-small border-b-2 border-outline bg-surface-container-high px-3 py-2 text-body-large text-on-surface focus:border-b-primary focus:outline-none"
         />
-        <p v-if="password.length > 0 && password.length < MIN_PASSWORD_LENGTH" class="mt-1 text-xs text-red-400">
+        <p v-if="password.length > 0 && password.length < MIN_PASSWORD_LENGTH" class="mt-1 text-body-small text-error">
           At least {{ MIN_PASSWORD_LENGTH }} characters.
         </p>
       </div>
       <div>
-        <label class="mb-1 block text-sm text-gray-400" for="generate-password-confirm">Confirm password</label>
+        <label class="mb-1 block text-label-large text-on-surface-variant" for="generate-password-confirm">Confirm password</label>
         <input
           id="generate-password-confirm"
           v-model="passwordConfirm"
           type="password"
           autocomplete="new-password"
-          class="w-full rounded border border-gray-700 bg-gray-900 px-3 py-2 text-gray-100 focus:border-ecash-500 focus:outline-none"
+          class="w-full rounded-t-extra-small border-b-2 border-outline bg-surface-container-high px-3 py-2 text-body-large text-on-surface focus:border-b-primary focus:outline-none"
         />
-        <p v-if="passwordConfirm.length > 0 && !passwordsMatch" class="mt-1 text-xs text-red-400">
+        <p v-if="passwordConfirm.length > 0 && !passwordsMatch" class="mt-1 text-body-small text-error">
           Passwords do not match.
         </p>
       </div>
       <div class="flex gap-2">
         <button
-          class="rounded border border-gray-700 px-4 py-2 text-sm text-gray-300 hover:bg-gray-800"
+          class="m3-state rounded-full border border-outline px-4 py-2 text-label-large text-primary"
           @click="mode = 'choose'"
         >
           Back
         </button>
         <button
-          class="flex-1 rounded bg-ecash-500 px-4 py-2 text-sm font-semibold text-gray-950 disabled:opacity-40"
+          class="m3-state flex-1 rounded-full bg-primary px-4 py-2 text-label-large text-on-primary disabled:opacity-[0.38]"
           :disabled="!savedConfirmed || !passwordValid || busy"
           @click="finish(generated)"
         >
@@ -147,46 +147,46 @@ async function finish(mnemonic: string) {
         v-model="imported"
         rows="3"
         placeholder="Enter your 12 or 24 word phrase"
-        class="w-full rounded bg-gray-900 p-3 font-mono text-sm text-gray-100 outline-none focus:ring-1 focus:ring-ecash-500"
+        class="w-full rounded-medium bg-surface-container-high p-3 font-mono text-body-large text-on-surface outline-none placeholder:text-on-surface-variant focus:ring-1 focus:ring-primary"
       />
-      <p v-if="imported && !importValid" class="text-xs text-red-400">
+      <p v-if="imported && !importValid" class="text-body-small text-error">
         Not a valid BIP-39 phrase.
       </p>
       <div>
-        <label class="mb-1 block text-sm text-gray-400" for="import-password">Password</label>
+        <label class="mb-1 block text-label-large text-on-surface-variant" for="import-password">Password</label>
         <input
           id="import-password"
           v-model="password"
           type="password"
           autocomplete="new-password"
-          class="w-full rounded border border-gray-700 bg-gray-900 px-3 py-2 text-gray-100 focus:border-ecash-500 focus:outline-none"
+          class="w-full rounded-t-extra-small border-b-2 border-outline bg-surface-container-high px-3 py-2 text-body-large text-on-surface focus:border-b-primary focus:outline-none"
         />
-        <p v-if="password.length > 0 && password.length < MIN_PASSWORD_LENGTH" class="mt-1 text-xs text-red-400">
+        <p v-if="password.length > 0 && password.length < MIN_PASSWORD_LENGTH" class="mt-1 text-body-small text-error">
           At least {{ MIN_PASSWORD_LENGTH }} characters.
         </p>
       </div>
       <div>
-        <label class="mb-1 block text-sm text-gray-400" for="import-password-confirm">Confirm password</label>
+        <label class="mb-1 block text-label-large text-on-surface-variant" for="import-password-confirm">Confirm password</label>
         <input
           id="import-password-confirm"
           v-model="passwordConfirm"
           type="password"
           autocomplete="new-password"
-          class="w-full rounded border border-gray-700 bg-gray-900 px-3 py-2 text-gray-100 focus:border-ecash-500 focus:outline-none"
+          class="w-full rounded-t-extra-small border-b-2 border-outline bg-surface-container-high px-3 py-2 text-body-large text-on-surface focus:border-b-primary focus:outline-none"
         />
-        <p v-if="passwordConfirm.length > 0 && !passwordsMatch" class="mt-1 text-xs text-red-400">
+        <p v-if="passwordConfirm.length > 0 && !passwordsMatch" class="mt-1 text-body-small text-error">
           Passwords do not match.
         </p>
       </div>
       <div class="flex gap-2">
         <button
-          class="rounded border border-gray-700 px-4 py-2 text-sm text-gray-300 hover:bg-gray-800"
+          class="m3-state rounded-full border border-outline px-4 py-2 text-label-large text-primary"
           @click="mode = 'choose'"
         >
           Back
         </button>
         <button
-          class="flex-1 rounded bg-ecash-500 px-4 py-2 text-sm font-semibold text-gray-950 disabled:opacity-40"
+          class="m3-state flex-1 rounded-full bg-primary px-4 py-2 text-label-large text-on-primary disabled:opacity-[0.38]"
           :disabled="!importValid || !passwordValid || busy"
           @click="finish(imported)"
         >
@@ -195,6 +195,6 @@ async function finish(mnemonic: string) {
       </div>
     </div>
 
-    <p v-if="error" class="mt-4 text-sm text-red-400">{{ error }}</p>
+    <p v-if="error" class="mt-4 text-body-medium text-error">{{ error }}</p>
   </div>
 </template>
