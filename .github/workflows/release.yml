@@ -178,7 +178,7 @@ jobs:
           tag_name: ${{ github.ref_name }}
           draft: true
           files: |
-            LICENSE.md
+            LICENSE
             README.md
           body_path: CHANGELOG.md
 

@@ -1299,7 +1299,9 @@ shared **529 passed + 1 skip** · wallet **565 committed** files/39 suites
 (the 576 local count includes the 11 git-excluded zz-* live-network
 harness tests — those never run in CI and fail on any box without the
 scratch wallet + markers) · web 120 + astro check 0 errors · explorer 43 ·
-desktop 69 · smarthub 5 · mobile **439** (37 suites; known flake: the
+desktop **169** (10 files — the 2026-12-04 wallet-substrate + M3
+re-baseline; see the desktop addendum at the file end) · smarthub 5 ·
+mobile **439** (37 suites; known flake: the
 Incognito screen's FIRST test can hit the real-BIP-39 PBKDF2 cold start
 under parallel workers — passes 5/5 in isolation; `--maxWorkers=2`
 under host load) · api-client 12 · observability 17. liquidity: no test
@@ -1662,3 +1664,91 @@ SPOT (never the projected figure); Thunder/Flush/BitNames are Basic-tier
 slot map — apps render registry chains for the platform LIST and the
 mainnet index for live numbers; no EVM derivation slot exists until an
 EVM sidechain activates its own slot.
+
+--- OPERATIONAL ADDENDUM — desktop re-baseline + M3 + FIRST SHIP (2026-12-04, session end) ---
+
+OWNER ORDERS THIS SESSION (standing, do not re-litigate):
+- The desktop client is INDEPENDENT of the web wallet — its own tree, its
+  own UI/UX — but built on the SAME substrate (logic ports 1:1 from the
+  wallet, the mobile precedent) and kept at VERY MINIMAL drift: every
+  wallet feature lands on desktop promptly.
+- Material Design 3 is the desktop's design language (the mobile M3 token
+  set, apps/mobile/src/theme/, is the shared vocabulary). Web + web-wallet
+  M3 is NOT done (verified 2026-12-04) — separate workstream, do not
+  block desktop on it.
+- Build box for ALL compile-class work: `apecsdev-namecheap` (remote VPS,
+  docker node:22 recipe below). The LOCAL VirtualBox VM (ssh alias
+  `apecsdev` → 127.0.0.1:2222, user apecs) is the SECRETS custody box.
+  The laptop host builds nothing, ever.
+
+SESSION RECEIPTS — desktop re-baseline in 7 commits, each box-verified
+BEFORE push and guardian-green on the 3-platform matrix after:
+- 1586791 keystore + gated router: AES-256-GCM/PBKDF2-600k keystore at
+  rest, password lock/unlock, legacy-v1 migration, onboarding/unlock
+  flows, the two router gates, hash history for the packaged webview.
+- 03c0d11 M3 token foundation: src/theme/tokens.ts = SoT ported 1:1 from
+  mobile (Bitcoin-orange ECASH ramp, ROLES alias layer NO NEW HEX, the
+  15-role type scale with the 14px-floor clamps, SHAPE/SPACE/ELEVATION/
+  state-layer/motion tokens). tailwind.config.js DERIVES every theme
+  extension from it via import (no hand-written values); tailwindParity
+  .test.ts (16 pins) guards config↔tokens, the no-new-hex rule, the 14px
+  floor and the style.css state-layer vars. New .m3-state component
+  class = true content-colored state layers (hover 8 / focus 10 /
+  press 10). tailwind.config.d.ts shims the JS-config import for vue-tsc.
+- cbec672 Dashboard + the full wallet api layer (api/index.ts ported from
+  wallet HEAD; @sidecoin/api-client added as the only new dep; CSP
+  connect-src widened for esplora.ecash.ninja, esplora.signet.
+  drivechain.info, sidecoin.app, ecashfarm.com).
+- 402d2df Receive (QR, persisted Mainnet/Signet selector, payment-code
+  preview, history tab) · 95c065b Settings (lock lifecycle complete,
+  adapter form, debug block — theme + PRO sections deferred) ·
+  13448c6 Sidechains hub (registry-driven grid, src/data/platforms.ts
+  ported verbatim, per-slot derived addresses) · ebaf427 Send (full
+  build/sign/review/broadcast flow, send.ts substrate, live network badge
+  — a fix over the wallet's hardcoded "Signet").
+Suite: 40 → 169 tests / 10 files. EVERY original route re-baselined + M3.
+
+BOX WORKFLOW (per item): edit locally → rsync the touched files to
+apecsdev-namecheap:build/sidecoin/ (md5-verify BOTH sides — a broken &&
+chain once shipped half the diff) → docker run --rm -v /root/build/
+sidecoin:/repo -w /repo -e CI=true node:22 bash -c "set -o pipefail;
+corepack enable && pnpm install --frozen-lockfile && pnpm --filter
+@sidecoin/shared build && pnpm --filter @sidecoin/desktop test && vue-tsc
++ vite build". CI=true guards the desktop postinstall (cargo type:gen).
+Lockfile changes: pnpm install --no-frozen-lockfile in the container,
+rsync pnpm-lock.yaml back. The box copy is NOT a git repo — rsync files,
+never git-pull there. Beware stale strays from early sloppy rsyncs.
+
+DESKTOP ARCHITECTURE NOTES:
+- The Rust command layer (get_balance/get_latest_block/get_sidechains/
+  get_receive_address/health_check) is now UI-UNUSED but KEPT — it is the
+  Tauri/node-integration substrate for future desktop-specific features.
+- The api port is from wallet HEAD at cbec672; the second team's
+  in-flight Tier-A deposit tracker (uncommitted apps/wallet/src/api/
+  index.ts edits) is NOT in the desktop copy — sync when they land.
+- UnlockView has NO test file (the wallet never had one either).
+
+DESKTOP DEFERRED QUEUE (each = its own item, porting system + tests):
+Incognito/shuffle substrate (scan-set Send + dashboard balance split +
+provenance — until then, coins on shuffle-issued addresses are VISIBLE
+in balances but UNSPENDABLE on desktop) · entitlements/PRO (Settings PRO
+section, platform gating, coin control) · Alpha meter · Coin News ·
+theme system (multi-theme; desktop ships the single M3 dark scheme) ·
+PlatformDetailView (+ per-card links on the hub) · hardware wallets ·
+Swap/Markets routes.
+
+SHIPPING (session end state): Tauri updater signing keypair generated;
+master copy at the LOCAL VM ~/secrets/sidecoin-desktop/ (owner backs it
+up offline from there); both GitHub secrets set
+(TAURI_SIGNING_PRIVATE_KEY + TAURI_SIGNING_PRIVATE_KEY_PASSWORD); pubkey
+wired into tauri.conf.json (updater endpoints stay EMPTY — no update
+service exists yet; signatures ship so future installs can verify).
+Versions reconciled to 26.12.4 across package.json + Cargo.toml +
+Cargo.lock (hand-edit of the sidecoin entry — no cargo needed) +
+tauri.conf.json + the Settings debug line + its test pin. CHANGELOG.md
+created (it was missing; create-release reads it as the release body);
+release.yml LICENSE.md reference fixed to LICENSE (the file that
+exists). NO desktop binary has EVER shipped: all 5 prior release.yml
+runs died at ci-gate, zero desktop artifacts exist on any release, and
+the macOS leg was cancelled-with-zero-steps on the 2026-12-03 run (root
+cause unknown — watch it on the v26.12.4 run).

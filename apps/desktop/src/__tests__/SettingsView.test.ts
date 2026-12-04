@@ -204,7 +204,7 @@ describe("SettingsView.vue", () => {
 
   it("should display version in debug info", () => {
     const wrapper = mount(SettingsView);
-    expect(wrapper.text()).toContain("Version: 26.5.11");
+    expect(wrapper.text()).toContain("Version: 26.12.4");
   });
 
   it("should display platform as Desktop in debug info", () => {

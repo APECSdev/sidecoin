@@ -245,7 +245,7 @@ function handleLock() {
       </summary>
 
       <div class="mt-4 space-y-1 border-t border-outline-variant pt-4 font-mono text-body-small text-on-surface-variant">
-        <p>Version: 26.5.11</p>
+        <p>Version: 26.12.4</p>
         <p>Product: Drivechains Financial Hub</p>
         <p>Platform: Desktop</p>
         <p>Adapter: {{ usingDefault ? "Default" : "Custom" }}</p>

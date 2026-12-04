@@ -1,6 +1,6 @@
 {
   "name": "@sidecoin/desktop",
-  "version": "26.5.11",
+  "version": "26.12.4",
   "description": "Sidecoin — Desktop wallet for eCash with BIP-300/301 Drivechain support.",
   "private": true,
   "license": "MIT",

@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/nicoverbruggen/tauri-v2-schema/refs/heads/main/src/tauri.conf.json",
   "productName": "Sidecoin",
-  "version": "26.5.11",
+  "version": "26.12.4",
   "identifier": "com.ecash.sidecoin",
   "build": {
     "frontendDist": "../dist",
@@ -45,7 +45,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk5N0UyQTlEQzgwM0RGOTEKUldTUjN3UEluU3ArbWFOcEg0dWh0WitJdDI5alhNUUFOMG1ORWFPSzVhVmJMRkg3eE9NV0JkT3UK",
       "endpoints": []
     }
   }
