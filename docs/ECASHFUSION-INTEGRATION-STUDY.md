@@ -1,17 +1,19 @@
 # eCashFusion — CashFusion integration study (session start 2026-12-04)
 
-Status: STUDY + BUILD PLAN — the design target of the owner order
-"begin work on how to integrate CashFusion (aka eCashFusion) into our app
-to resolve the toxic waste". Nothing here is shipped; every section ends
-in concrete next steps. The primary source is the CashFusion
-specification (CASHFUSION.md, Jonald Fyookball + Mark B. Lundeberg, in
-the same cashshuffle/spec repository our /shuffle draft cites; a copy is
-cached at tmp/CASHFUSION.md — re-fetch before design work resumes).
+Status: BUILDING (owner decisions landed 2026-12-04, same day — see §5).
+The design target of the owner order "begin work on how to integrate
+CashFusion (aka eCashFusion) into our app to resolve the toxic waste".
+The primary source is the CashFusion specification (CASHFUSION.md,
+Jonald Fyookball + Mark B. Lundeberg, in the same cashshuffle/spec
+repository our /shuffle draft cites; a copy is cached at
+/tmp/CASHFUSION.md mirrors tmp/ — re-fetch before design work resumes).
 
 Companion docs: `docs/HANDOFF-SIDECOIN-20261203-SHUFFLE-WALLETS.md`
-(the shipped CoinShuffle stack this builds on) and the live spec page
+(the shipped CoinShuffle stack this builds on), the live spec page
 `apps/web/src/pages/shuffle.astro` (v0.6) whose §8 already names
-CashFusion "the natural v2 for eCash".
+CashFusion "the natural v2 for eCash", and the NEW public spec draft
+`apps/web/src/pages/fusion.astro` (v0.1) where the owner-decided
+architecture is published for community review.
 
 ## 1. Why: the problem CashFusion exists to solve
 
@@ -140,23 +142,33 @@ mirroring `shuffle-round.test.ts`).
   a fused coin carries the same Incognito badge — provenance source
   noted in the coin detail, not a third balance.
 
-## 5. Open questions for the owner (blocking the build)
+## 5. Owner decisions (landed 2026-12-04 — supersedes the questions)
 
-1. **Server hosting**: sidecoin-api Worker (recommended) vs orch-1
-   service vs community-server-only? (BCH's design tolerates any
-   operator; ours must pick one to ship.)
-2. **Public name**: "eCashFusion" (this doc's working name) — confirm,
-   and whether it gets a /fusion spec page on apps/web like /shuffle.
-3. **Tier list + pool sizes** for eCash (the server parameter set:
-   tiers, feerate, min/max excess fee) — proposal: start from our five
-   shuffle tiers as approximate pools with N≈8-12 players per fusion
-   round (combinatorics wants bigger pools than CoinShuffle's 3).
-4. **Browser transport**: the web wallet can speak WSS to the server
-   but cannot Tor — ship with the same §7 IP honesty note as shuffle,
-   or web-wallet-comes-later?
-5. **Timing**: fusion is v2 by spec (§8 "After v0.1: CashFusion");
-   confirm it starts after the signet shuffle pilot + liquidity bot are
-   proven, or in parallel.
+1. **Server hosting: NO sidecoin-api Worker.** The owner ordered a
+   **daemon that ANYONE can run, working with the Nostr dumb pipe** —
+   with **plausible deniability for every operator** (a coordinator is
+   just another Nostr pubkey announcing rounds; third-party operators
+   are anonymous keys; player→coordinator traffic rides NIP-59 gift
+   wraps with fresh random outer keys so relays never learn who
+   submitted what). Wallets ship a **pinned trust list of coordinator
+   identity keys — the default pin belongs to Sidecoin** — and users may
+   pin any operator's key. OUR reference daemon runs on **orch-1**;
+   because it is open source, ANYONE can run one.
+2. **Name: "eCashFusion" — confirmed.**
+3. **Public /fusion spec page: YES** — shipped as
+   `apps/web/src/pages/fusion.astro` (draft v0.1) + OG poster via the
+   og-banner skill + the footer link.
+4. **Round parameters: the proposal is APPROVED** — five shuffle tiers
+   as approximate pool classes, feerate 2 szats/vB, pool target 8–12
+   players per round.
+5. **NO TOR — recommend VPNs** (for players and operators alike; the
+   transport's privacy comes from the gift-wrap layer, not from onion
+   routing).
+6. **Develop in PARALLEL with eCash Shuffle** — "the CoinJoin is NOT
+   enough and the toxic waste MUST have a solution when we present
+   Incognito to the community." The shared core build starts now
+   (§6); only the coordinator-daemon integration waits on nothing —
+   the architecture is decided.
 
 ## 6. Immediate next steps (this workstream)
 

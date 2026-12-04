@@ -1084,6 +1084,29 @@ og-banner skill
 and reusable. The 14px font floor (Key conventions #17) is the same owner
 session's order.
 
+**ECASHFUSION — OWNER DECISIONS 2026-12-04 (second batch, same day; the
+architecture is DECIDED and the core build is UNDERWAY):** (1) **NO
+sidecoin-api Worker** — the fusion coordinator is a **DAEMON ANYONE CAN
+RUN over the Nostr dumb pipe** with plausible deniability for every
+operator (a coordinator is just another pubkey announcing rounds;
+player→coordinator traffic = NIP-59 gift wraps with fresh random outer
+keys); wallets pin a **trust list of coordinator identity keys, default =
+Sidecoin's**; our open-source reference daemon runs on **orch-1**. (2)
+Name **"eCashFusion"** confirmed. (3) Public **/fusion spec page**
+SHIPPED (apps/web/src/pages/fusion.astro v0.1 + og-fusion poster +
+footer link). (4) Round parameters approved: five shuffle tiers as
+approximate pool classes, feerate 2 szats/vB, **pool target 8–12
+players** per round. (5) **NO TOR — recommend VPNs** everywhere. (6)
+**Develop in PARALLEL with shuffle** — "the CoinJoin is NOT enough and
+the toxic waste MUST have a solution when we present Incognito to the
+community." First core modules shipped in packages/shared/src/fusion/:
+pedersen.ts (H derived nothing-up-my-sleeve, signed-amount encoding,
+homomorphic sums) + blind-signature.ts (per-nonce blind Schnorr tokens;
+ROS bound = fresh round key + ≤ players×23 sessions; tokens are
+anti-stuffing ONLY, never funds-safety) + tests; the phase machine,
+OP_RETURN tx assembly, and the coordinator daemon wire follow (build
+order: docs/ECASHFUSION-INTEGRATION-STUDY.md §6).
+
 **INCOGNITO RELABEL + SIGNET TESTING + WIRE v0.6 (owner orders 2026-12-04,
 session commits d7ff08d/72834ee/2326b30/33799a7/e2fc69a):** the feature
 now presents as **Incognito** (screen title, stack header, web nav, FAB
