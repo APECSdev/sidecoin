@@ -68,6 +68,7 @@ describe("buildRegistrationEvent (nostr-tools signs, shared verifies)", () => {
     const event = buildRegistrationEvent({
       roundSecretKey: round.secretKey,
       tierSats: TIER,
+      networkId: "signet",
       feeRateSatPerVb: 2,
       input: { outpoint: OUTPOINT, pubkeyHex: inputKeyHex },
       nowSec: 1762000000,
@@ -78,6 +79,7 @@ describe("buildRegistrationEvent (nostr-tools signs, shared verifies)", () => {
 
     const decoded = decodeRegistrationEvent(event);
     expect(decoded).toEqual({
+      networkId: "signet",
       tierSats: TIER,
       feeRateSatPerVb: 2,
       input: { outpoint: OUTPOINT, pubkeyHex: inputKeyHex },
@@ -220,6 +222,7 @@ describe("decodeShuffleWireEvent dispatch", () => {
         buildRegistrationEvent({
           roundSecretKey: sender.secretKey,
           tierSats: TIER,
+          networkId: "signet",
           feeRateSatPerVb: 2,
           input: { outpoint: OUTPOINT, pubkeyHex: inputKey() },
         }),

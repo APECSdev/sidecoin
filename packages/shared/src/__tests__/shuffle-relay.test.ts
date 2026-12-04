@@ -1,11 +1,12 @@
 // packages/shared/src/__tests__/shuffle-relay.test.ts
 //
 // The relay wire layer: NIP-01 event ids + schnorr verification (oracle-
-// pinned against vectors produced by the REAL nostr-tools 2.23.5 — the same
-// library the web app signs with), the outpoint codec, the registration
-// content codec, and decodeRegistrationEvent's full validation ladder
-// (kind -> NIP-01 id/signature -> content -> round-key/x-only consistency
-// -> protocol tag -> tier tag).
+// pinned against fixed vectors — regenerated 2026-12-04 for the v0.6
+// network tag with scripts/regen-shuffle-relay-vectors.mjs, which signs
+// with the same noble schnorr primitives nostr-tools uses), the outpoint
+// codec, the registration content codec, and decodeRegistrationEvent's
+// full validation ladder (kind -> NIP-01 id/signature -> content ->
+// round-key/x-only consistency -> protocol tag -> tier tag -> network tag).
 
 import { describe, expect, it } from "vitest";
 
@@ -39,12 +40,13 @@ import {
 } from "../shuffle";
 
 // ---------------------------------------------------------------------------
-// Vectors — generated with nostr-tools 2.23.5 (finalizeEvent, schnorr).
+// Vectors — generated with scripts/regen-shuffle-relay-vectors.mjs (noble
+// schnorr over the same NIP-01 serialization nostr-tools hashes).
 // The event pubkey is the X-ONLY form of the content's compressed roundKey.
 // ---------------------------------------------------------------------------
 
 const VECTOR_ROUND_KEY_HEX =
-  "03015f69c8412231afd69686bccfea3778c7e0fd6953fe4f2286eb6618bbf4b5f1";
+  "02b9753ad6183cbadb3e591565c54acb467a631d2261ff02da1151e36e4629ff30";
 const VECTOR_INPUT_KEY_HEX =
   "03f40f831135bcce616f860ba4afe82e4c0e8bc4224fdc747758134176f594f9eb";
 const VECTOR_CONTENT =
@@ -62,11 +64,12 @@ function vectorEvent(overrides: Partial<NostrEvent> = {}): NostrEvent {
     tags: [
       ["shuffle", "ecash-shuffle-v0"],
       ["denom", "100000000"],
+      ["network", "signet"],
     ],
     content: VECTOR_CONTENT,
-    pubkey: "015f69c8412231afd69686bccfea3778c7e0fd6953fe4f2286eb6618bbf4b5f1",
-    id: "8fd40e18358a3ed8dc9f00abd6a39766793c6bbba11f4add517a1806732f6cf3",
-    sig: "88155d8b76188c4c2628a94ba52f44fe13fb77a6eebb3bce790d06b41234a8805876252f698dcab01efac9ef7e930ccf7c16cca37e34e26a5b0f8a81b90d27dc",
+    pubkey: "b9753ad6183cbadb3e591565c54acb467a631d2261ff02da1151e36e4629ff30",
+    id: "88eaa3abc81d474b1d60b12573beef77cc513b2451bc22cebfebb45723c8104e",
+    sig: "c9f81142043e4a94c935fe40a198c570845d3fc706e72b35bb4109c6d8b1b8b5ac32523477f83a957b9837b8c8cfb2316e6992120a90bc7f0e77dcb56a665e20",
     ...overrides,
   };
 }
@@ -79,11 +82,12 @@ const VECTOR_WRONG_SHUFFLE_TAG: NostrEvent = {
   tags: [
     ["shuffle", "some-other-protocol"],
     ["denom", "100000000"],
+    ["network", "signet"],
   ],
   content: VECTOR_CONTENT,
-  pubkey: "015f69c8412231afd69686bccfea3778c7e0fd6953fe4f2286eb6618bbf4b5f1",
-  id: "802d16ad1eaabf312e01fd773bc5dc4f50d70409e5688e535e6daa86a2485ca6",
-  sig: "21d885ae68c7f289b8b4d8ffe5551190788f82f004b558f5b8bc37d0a0d5ea57534ba93a6ac0db6f94d5ca0f02b7cec4c2541103b5f82a964b6ee3be9d5d69f9",
+  pubkey: "b9753ad6183cbadb3e591565c54acb467a631d2261ff02da1151e36e4629ff30",
+  id: "4ccbf4d286ecea7cdf421a5f40b07f900d559bf05d805028448dc9ee2909816d",
+  sig: "256795094742bd962dc38f5a2f168a6a8f387b69ffeb7eafb02e8a0a45a28aa1258ee9810230f7dd71ba2f2c8b1dc0183e7fddebbcc6112e5d481c17dc1ce969",
 };
 const VECTOR_NON_TIER_DENOM: NostrEvent = {
   kind: 20010,
@@ -91,20 +95,49 @@ const VECTOR_NON_TIER_DENOM: NostrEvent = {
   tags: [
     ["shuffle", "ecash-shuffle-v0"],
     ["denom", "123456"],
+    ["network", "signet"],
   ],
   content: VECTOR_CONTENT,
-  pubkey: "015f69c8412231afd69686bccfea3778c7e0fd6953fe4f2286eb6618bbf4b5f1",
-  id: "a3aef0c58f5c996feca3b847e8c598a05d2f19fd5bd2675f611ced8e8196366a",
-  sig: "5daa7ba25b6230420a5ec9b463b3cbb34791841c41502d9f1520167fa14914b12cd4c6973c0fde7463460c26fd5f3a95c6182cfcf15214cf37cd6b947199c2e4",
+  pubkey: "b9753ad6183cbadb3e591565c54acb467a631d2261ff02da1151e36e4629ff30",
+  id: "b422101c0e1c597ff84051bf78de5c30582197d8ae205368fbeefe50dedc4af4",
+  sig: "f5cf343355763555f891bba72961f74e555f5f0fb2ec2f01b390f026c6bbef012ff26d6e2524ce74af3539a67c62de52f7db52d97ed8f511399da165b28266db",
 };
 const VECTOR_MISSING_DENOM: NostrEvent = {
   kind: 20010,
   created_at: 1762000000,
-  tags: [["shuffle", "ecash-shuffle-v0"]],
+  tags: [
+    ["shuffle", "ecash-shuffle-v0"],
+    ["network", "signet"],
+  ],
   content: VECTOR_CONTENT,
-  pubkey: "015f69c8412231afd69686bccfea3778c7e0fd6953fe4f2286eb6618bbf4b5f1",
-  id: "875f7f56812d42d7059c209f93734278b737cd1bf6d0ccf0511dc912d71f0a48",
-  sig: "21cafabcad4caa7666c13e4e43ae1c3568ba8b0e4860fa5d655bf693edd6d048beaaeea7713a16f40a5ccc8e93e3127af094f32c8139e9f2fa8ceb56cd7db470",
+  pubkey: "b9753ad6183cbadb3e591565c54acb467a631d2261ff02da1151e36e4629ff30",
+  id: "ef259cbcfdeee49ccab87283fe6396d9ddfbbc383c5a5a4db7b7d881d64eb80e",
+  sig: "ad39c2c6ec3d010484e8cc1ad259320b11ee0141575d0bc32180972575ae08668d436aa4008955f49a237b4c2406474646cc3febc818ce97f9c04dd9a17ccd31",
+};
+const VECTOR_MISSING_NETWORK: NostrEvent = {
+  kind: 20010,
+  created_at: 1762000000,
+  tags: [
+    ["shuffle", "ecash-shuffle-v0"],
+    ["denom", "100000000"],
+  ],
+  content: VECTOR_CONTENT,
+  pubkey: "b9753ad6183cbadb3e591565c54acb467a631d2261ff02da1151e36e4629ff30",
+  id: "0469599260296c9087017d0ccd418b59d6fea4c9b64a47567f32e83eed6988c6",
+  sig: "ae6a41f2309f86f39118d049f6696f3a3dade5defbfae6825bd88f1110d0e29a6b2818f14ac81e36c8b8297412efe22d16578dba50e50aea46fd62ed898359d8",
+};
+const VECTOR_MALFORMED_NETWORK: NostrEvent = {
+  kind: 20010,
+  created_at: 1762000000,
+  tags: [
+    ["shuffle", "ecash-shuffle-v0"],
+    ["denom", "100000000"],
+    ["network", "MAINNET"],
+  ],
+  content: VECTOR_CONTENT,
+  pubkey: "b9753ad6183cbadb3e591565c54acb467a631d2261ff02da1151e36e4629ff30",
+  id: "a1cec21b4b2dc1f21e9cfbedfb5b757ddb78e67617500e1cfbf1613767d6063c",
+  sig: "e4745c5e41efcbdcfa33311fc3768eec7031a892dba639d5ad19b34a15608380864623d3117d73f196e34eefcb0b453a00e0ccf59381b59a22dfbe926e122fb1",
 };
 const VECTOR_WRONG_KIND: NostrEvent = {
   kind: 20011,
@@ -112,11 +145,12 @@ const VECTOR_WRONG_KIND: NostrEvent = {
   tags: [
     ["shuffle", "ecash-shuffle-v0"],
     ["denom", "100000000"],
+    ["network", "signet"],
   ],
   content: VECTOR_CONTENT,
-  pubkey: "015f69c8412231afd69686bccfea3778c7e0fd6953fe4f2286eb6618bbf4b5f1",
-  id: "86f9639316ecf9a798a83d35012ac3cb61325549fbb13a794ccb9c24675650c9",
-  sig: "d738f99bf8251de2f9827cbc9fb3e6f674c89ac0f4aca704da1281eef27f5a110bc770843351130f2edcdcb87b4740705b67678bfd3aed3de828977a534355a6",
+  pubkey: "b9753ad6183cbadb3e591565c54acb467a631d2261ff02da1151e36e4629ff30",
+  id: "915d78ab81ae333ea3e84645879b5be13ccd822c0693cefca1db1ca751765592",
+  sig: "22a64e14de345b94a82716c5cbcfa6ddb1f3d6d08ff9815250b2fa8fb78ebb558200671b016d2c8ac1e7cfb8bbf19377cc65b20557c6e44eb48574d96394b270",
 };
 const VECTOR_MISMATCHED_ROUND_KEY: NostrEvent = {
   kind: 20010,
@@ -124,15 +158,16 @@ const VECTOR_MISMATCHED_ROUND_KEY: NostrEvent = {
   tags: [
     ["shuffle", "ecash-shuffle-v0"],
     ["denom", "100000000"],
+    ["network", "signet"],
   ],
   // roundKey claims the INPUT key (a valid key, but not the signer's) —
   // its x-only does not match the event pubkey.
   content:
     '{"v":0,"feeRate":2,"input":"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2:1",' +
     `"inputKey":"${VECTOR_INPUT_KEY_HEX}","roundKey":"${VECTOR_INPUT_KEY_HEX}"}`,
-  pubkey: "015f69c8412231afd69686bccfea3778c7e0fd6953fe4f2286eb6618bbf4b5f1",
-  id: "69b9518251e32c6f71cb48e4c5c657afd06942e43152a57e8fd10142166e6b11",
-  sig: "65009091df44874fd4e49c753cb19cd7139a9c0a81abc2c90c6bbc719f98ae3bae5df6df8718838919473213b9aa0bdb5e4a20bfceb0187ab107415924d303fb",
+  pubkey: "b9753ad6183cbadb3e591565c54acb467a631d2261ff02da1151e36e4629ff30",
+  id: "5d49373c0ad65482de9685c6e58d13e15b259e1997cad6ce8ef1ae8e45e336b8",
+  sig: "57a1368d35b5a6dcd60d7d2cb12c6fd3163030599dd6a3349462e4a61a8de30c09ba909a64cf521ec29a05795b8225106263833d7063176875b65996c7dc1d75",
 };
 
 // A verified off-curve x (no secp256k1 y exists): random 32 bytes have a
@@ -151,7 +186,7 @@ describe("kind constants", () => {
 describe("nostrEventId (nostr-tools oracle)", () => {
   it("reproduces the nostr-tools id byte-for-byte", () => {
     expect(nostrEventId(vectorEvent())).toBe(
-      "8fd40e18358a3ed8dc9f00abd6a39766793c6bbba11f4add517a1806732f6cf3",
+      "88eaa3abc81d474b1d60b12573beef77cc513b2451bc22cebfebb45723c8104e",
     );
   });
 
@@ -300,18 +335,20 @@ describe("registration content codec", () => {
 });
 
 describe("registrationTags", () => {
-  it("carries the protocol tag + the tier (spec §4.2)", () => {
-    expect(registrationTags(100_000_000n)).toEqual([
+  it("carries the protocol tag + the tier + the network (spec v0.6 §4.2)", () => {
+    expect(registrationTags(100_000_000n, "signet")).toEqual([
       ["shuffle", SHUFFLE_PROTOCOL_TAG],
       ["denom", "100000000"],
+      ["network", "signet"],
     ]);
   });
 });
 
 describe("decodeRegistrationEvent", () => {
-  it("decodes the nostr-tools vector end-to-end", () => {
+  it("decodes the signed vector end-to-end", () => {
     const decoded = decodeRegistrationEvent(vectorEvent());
     expect(decoded).toEqual({
+      networkId: "signet",
       tierSats: 100_000_000n,
       feeRateSatPerVb: 2,
       input: {
@@ -319,7 +356,7 @@ describe("decodeRegistrationEvent", () => {
         pubkeyHex: VECTOR_INPUT_KEY_HEX,
       },
       event: {
-        id: "8fd40e18358a3ed8dc9f00abd6a39766793c6bbba11f4add517a1806732f6cf3",
+        id: "88eaa3abc81d474b1d60b12573beef77cc513b2451bc22cebfebb45723c8104e",
         createdAt: 1762000000,
         roundKeyHex: VECTOR_ROUND_KEY_HEX,
       },
@@ -337,7 +374,7 @@ describe("decodeRegistrationEvent", () => {
         pubkeyHex: VECTOR_INPUT_KEY_HEX,
       },
       event: {
-        id: "8fd40e18358a3ed8dc9f00abd6a39766793c6bbba11f4add517a1806732f6cf3",
+        id: "88eaa3abc81d474b1d60b12573beef77cc513b2451bc22cebfebb45723c8104e",
         createdAt: 1762000000,
         roundKeyHex: VECTOR_ROUND_KEY_HEX,
       },
@@ -348,6 +385,8 @@ describe("decodeRegistrationEvent", () => {
     expect(decodeRegistrationEvent(VECTOR_WRONG_SHUFFLE_TAG)).toBeNull();
     expect(decodeRegistrationEvent(VECTOR_NON_TIER_DENOM)).toBeNull();
     expect(decodeRegistrationEvent(VECTOR_MISSING_DENOM)).toBeNull();
+    expect(decodeRegistrationEvent(VECTOR_MISSING_NETWORK)).toBeNull();
+    expect(decodeRegistrationEvent(VECTOR_MALFORMED_NETWORK)).toBeNull();
     expect(decodeRegistrationEvent(VECTOR_WRONG_KIND)).toBeNull();
     expect(decodeRegistrationEvent(VECTOR_MISMATCHED_ROUND_KEY)).toBeNull();
   });

@@ -22,6 +22,13 @@
 // Two deliberate deviations from the /shuffle page's draft v0.4 examples,
 // both forced by the shipped core, both to be folded back into the page:
 //
+//   0. v0.6 (signet testing, owner order 2026-12-04): every registration
+//      carries a THIRD tag — ["network", networkId] — so mainnet, signet,
+//      and betanet pools never collide on the shared public relays. A
+//      same-tier registration on another network is invisible to a
+//      client's intake (its Esplora cannot resolve the outpoint anyway,
+//      but the tag keeps pools from even attempting to form cross-chain).
+//
 //   1. The registration's "shuffle" tag cannot carry the future roundId —
 //      the roundId is SHA-256 over the pool's member EVENT IDS (§4.2), so
 //      it cannot be known at publish time. Registrations therefore carry
@@ -247,14 +254,20 @@ export function decodeRegistrationContent(
 }
 
 /**
- * Registration event tags: protocol + tier (spec §4.2 — the denom tag MUST
- * be one of the five tier values; pools bucket by identical tier exactly as
- * the original server pooled identical registration amounts).
+ * Registration event tags: protocol + tier + network (spec v0.6 §4.2 — the
+ * denom tag MUST be one of the five tier values; pools bucket by identical
+ * tier exactly as the original server pooled identical registration
+ * amounts; the network tag scopes every pool to one chain so signet,
+ * mainnet, and betanet traffic on the shared public relays never mixes).
  */
-export function registrationTags(tierSats: bigint): string[][] {
+export function registrationTags(
+  tierSats: bigint,
+  networkId: string,
+): string[][] {
   return [
     ["shuffle", SHUFFLE_PROTOCOL_TAG],
     ["denom", tierSats.toString()],
+    ["network", networkId],
   ];
 }
 
@@ -266,6 +279,8 @@ export function registrationTags(tierSats: bigint): string[][] {
  * "match lowest" round amount).
  */
 export interface DecodedRegistration {
+  /** The chain this registration pools under (from the network tag, v0.6). */
+  readonly networkId: string;
   /** The tier this registration pools under (from the denom tag). */
   readonly tierSats: bigint;
   /** The fee rate the player agreed to (szats/vB). */
@@ -303,9 +318,18 @@ export function decodeRegistrationEvent(
   if (!denom || typeof denom[1] !== "string" || !/^\d+$/.test(denom[1])) {
     return null;
   }
+  const network = event.tags.find((t) => t[0] === "network");
+  if (
+    !network ||
+    typeof network[1] !== "string" ||
+    !/^[a-z0-9-]+$/.test(network[1])
+  ) {
+    return null;
+  }
   const tierSats = BigInt(denom[1]);
   if (!SHUFFLE_TIERS_SATS.includes(tierSats)) return null;
   return {
+    networkId: network[1],
     tierSats,
     feeRateSatPerVb: wire.feeRateSatPerVb,
     input: {

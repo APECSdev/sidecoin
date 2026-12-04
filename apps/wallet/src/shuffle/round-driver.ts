@@ -273,6 +273,7 @@ export class ShuffleChurnDriver {
     const session = new ShufflePoolSession({
       tierSats: tier,
       feeRateSatPerVb: this.opts.feeRateSatPerVb,
+      network: this.opts.network,
       relayPool: this.pool,
       fetchInput: this.opts.fetchInput,
       graceMs: this.opts.graceMs,

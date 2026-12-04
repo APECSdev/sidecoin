@@ -106,6 +106,7 @@ function foreignRegistration(
   const event = buildRegistrationEvent({
     roundSecretKey: round.secretKey,
     tierSats: TIER,
+    networkId: "mainnet",
     feeRateSatPerVb: FEE_RATE,
     input: { outpoint, pubkeyHex: inputKey.publicKeyHex },
     nowSec: createdAt,
@@ -177,11 +178,13 @@ describe("ShufflePoolSession.join", () => {
     expect(decoded!.input.pubkeyHex).toBe(OWN.pubkeyHex);
     expect(decoded!.event.roundKeyHex).toBe(session.roundKeyHex);
 
-    // The subscription is the tier's registration feed.
+    // The subscription is the tier's registration feed, scoped to the
+    // session's chain (spec v0.6 network filter).
     expect(pool.filters[0]).toMatchObject({
       kinds: [20010],
       "#shuffle": ["ecash-shuffle-v0"],
       "#denom": [TIER.toString()],
+      "#network": ["mainnet"],
       limit: 0,
     });
 
@@ -295,6 +298,7 @@ describe("intake", () => {
     const otherTier = buildRegistrationEvent({
       roundSecretKey: generateShuffleKeypair().secretKey,
       tierSats: 100_000_000n, // 1 ECX — another bucket
+      networkId: "mainnet",
       feeRateSatPerVb: FEE_RATE,
       input: {
         outpoint: { txid: "cd".repeat(32), vout: 0 },
@@ -309,6 +313,33 @@ describe("intake", () => {
     });
     await session.join(OWN);
     pool.deliver(otherTier);
+    await TICK();
+    expect(fetcher.calls).toHaveLength(0);
+    expect(drops).toHaveLength(0);
+    expect(session.state().queuedCount).toBe(1);
+    session.leave();
+  });
+
+  it("ignores other-network registrations without fetching (spec v0.6)", async () => {
+    const pool = new FakePool();
+    const signetEvent = buildRegistrationEvent({
+      roundSecretKey: generateShuffleKeypair().secretKey,
+      tierSats: TIER,
+      networkId: "signet", // another chain — not this session's bucket
+      feeRateSatPerVb: FEE_RATE,
+      input: {
+        outpoint: { txid: "ee".repeat(32), vout: 0 },
+        pubkeyHex: generateShuffleKeypair().publicKeyHex,
+      },
+      nowSec: 1000,
+    });
+    const fetcher = fetchByTxid({});
+    const drops: Array<[string, string]> = [];
+    const session = makeSession(pool, fetcher, {
+      onIntakeDropped: (id, reason) => drops.push([id, reason]),
+    });
+    await session.join(OWN);
+    pool.deliver(signetEvent);
     await TICK();
     expect(fetcher.calls).toHaveLength(0);
     expect(drops).toHaveLength(0);

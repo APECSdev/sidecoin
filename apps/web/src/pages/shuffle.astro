@@ -82,7 +82,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
 <BaseLayout
-  title="eCash Shuffle — CoinShuffle for eCash over Nostr (Draft v0.5)"
+  title="eCash Shuffle — CoinShuffle for eCash over Nostr (Draft v0.6)"
   description="eCash Shuffle: tier-floored CoinJoin mixing for eCash (ECX), adapted from the Bitcoin Cash CashShuffle protocol with Nostr relays as the blind coordination transport. Open draft specification for community review."
   ogImage="/images/og-shuffle.png"
   ogImageAlt="eCash Shuffle — CoinShuffle for eCash, coordinated over Nostr. Open draft specification."
@@ -91,7 +91,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   <section class="border-b border-gray-800 bg-ecash-950/30">
     <div class="mx-auto max-w-3xl px-6 py-3 text-center">
       <p class="text-sm font-semibold uppercase tracking-[0.2em] text-ecash-300">
-        Draft v0.5 · 2026-12-02 · Open for community review
+        Draft v0.6 · 2026-12-04 · Open for community review
       </p>
     </div>
   </section>
@@ -828,7 +828,8 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
   "pubkey": "&lt;player round key, x-only — the verification key&gt;",
   "tags": [
     ["shuffle", "ecash-shuffle-v0"],
-    ["denom", "&lt;denomination in sats&gt;"]
+    ["denom", "&lt;denomination in sats&gt;"],
+    ["network", "&lt;chain id, e.g. signet / mainnet&gt;"]
   ],
   "content": "&#123; \"v\": 0, \"feeRate\": 2, \"input\": \"&lt;outpoint&gt;\", \"inputKey\": \"&lt;input pubkey, compressed&gt;\", \"roundKey\": \"&lt;round key, compressed&gt;\" &#125;"
 &#125;</code></pre>
@@ -836,6 +837,13 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
       The <code class="text-ecash-300">denom</code> tag MUST be one of the
       five tier values (§2.1), in sats — pools bucket by identical tier,
       exactly as the original server pooled identical registration amounts.
+      The <code class="text-ecash-300">network</code> tag (v0.6) scopes every
+      pool to ONE chain — mainnet, signet, and betanet registrations share
+      the public relays, so without the tag a same-tier pool could try to
+      form across chains and die at input fetch. Clients subscribe with a
+      <code class="text-ecash-300">#network</code> filter and drop
+      other-chain registrations at intake; a missing or malformed network
+      tag makes the registration undecodable.
       Because the registration also carries the input outpoint, every player
       fetches the input values (Esplora), derives the round amount
       identically (§2.1), and blames INSUFFICIENT_FUNDS on any input below
@@ -1258,10 +1266,11 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
         <strong class="text-white">Wallet integration — full support in the
         web wallet AND mobile (owner order 2026-11-30)</strong>, with the
         desktop wallet alongside. The wallet UI keeps
-        <strong class="text-white">two separate balances — Shuffled and
-        Unshuffled</strong> — plus per-coin shuffle badges, so a user always
+        <strong class="text-white">two separate balances — Incognito and
+        Transparent</strong> (owner order 2026-12-04; formerly Shuffled /
+        Unshuffled) — plus per-coin provenance badges, so a user always
         knows exactly which coins carry round provenance. Shuffle flows
-        spend unshuffled coins and land in the Shuffled balance; the §7
+        spend transparent coins and land in the Incognito balance; the §7
         browser-gap note is displayed in the web wallet's shuffle UI.
       </li>
       <li>
@@ -1327,6 +1336,17 @@ Phase 6  BLAME             any failure → blame sub-phase (§5): N−1 accusati
   <section id="changelog" class="mx-auto max-w-3xl px-6 pb-24 pt-12">
     <h2 class="text-2xl font-bold text-white">Changelog</h2>
     <ul class="mt-3 space-y-2 text-base leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">v0.6</strong> — 2026-12-04 — every
+        registration carries a <code class="text-ecash-300">["network",
+        chain]</code> tag and clients filter by it, so signet and mainnet
+        pools never collide on the shared public relays (signet testing
+        begins; wallet UI relabeled — the feature presents as
+        <strong class="text-white">Incognito</strong>, the balances read
+        Incognito / Transparent, and the separate "Toxic waste" section
+        is retired — unshufflable coins stay in the coin list with their
+        own badge).
+      </li>
       <li>
         <strong class="text-white">v0.5</strong> — 2026-12-02 — wire format
         corrected to the shipped implementation: the registration

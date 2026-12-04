@@ -11,7 +11,8 @@
 // keeps shuffling — re-registering what each round leaves behind — until
 // NO pool can handle its value, i.e. until it falls below the SMALLEST
 // tier's entry threshold. That terminal coin can never gain round
-// provenance and is flagged TOXIC WASTE by the wallets.
+// provenance and is flagged unshufflable by the wallets (owner order
+// 2026-12-04: the "toxic waste" UI label is retired).
 //
 // The ladder is value-driven, not tier-valued: round amounts are DYNAMIC
 // (v300 "match lowest" — the round amount is the smallest participating
@@ -40,7 +41,7 @@ export function shuffleEntryThresholdSats(
 
 /**
  * The entry threshold of the SMALLEST tier — the floor under which no
- * pool can ever handle a coin (the churn terminal / toxic-waste line).
+ * pool can ever handle a coin (the churn terminal / unshufflable line).
  */
 export function shuffleMinimumEntryThresholdSats(
   feeRateSatPerVb: number = SHUFFLE_DEFAULT_FEE_RATE_SAT_PER_VB,
@@ -80,7 +81,7 @@ export function bestShuffleTierFor(
 
 /**
  * The churn rule's terminal test: false means no pool can EVER handle
- * this coin — the wallets flag it toxic waste.
+ * this coin — the wallets flag it unshufflable.
  */
 export function canShuffleAtAnyTier(
   valueSats: bigint,

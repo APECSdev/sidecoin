@@ -128,6 +128,8 @@ export class ShufflePoolSession {
 
   private readonly relayPool: ShuffleRelayPool;
   private readonly ownsPool: boolean;
+  /** The chain every pool in this session pools under (spec v0.6 network tag). */
+  private readonly networkId: L1Network;
   private readonly fetchInput: FetchShuffleInput;
   private readonly nowMs: () => number;
   private readonly feeRateSatPerVb: number;
@@ -162,8 +164,9 @@ export class ShufflePoolSession {
       });
       this.ownsPool = true;
     }
+    this.networkId = opts.network ?? "mainnet";
     this.fetchInput =
-      opts.fetchInput ?? makeEsploraInputFetcher(opts.network ?? "mainnet");
+      opts.fetchInput ?? makeEsploraInputFetcher(this.networkId);
   }
 
   /** Snapshot for the UI. */
@@ -195,6 +198,7 @@ export class ShufflePoolSession {
     const registration = buildRegistrationEvent({
       roundSecretKey: round.secretKey,
       tierSats: this.tierSats,
+      networkId: this.networkId,
       feeRateSatPerVb: this.feeRateSatPerVb,
       input: { outpoint: own.outpoint, pubkeyHex: own.pubkeyHex },
       nowSec: Math.floor(this.nowMs() / 1000),
@@ -209,6 +213,7 @@ export class ShufflePoolSession {
           kinds: [SHUFFLE_REGISTRATION_KIND],
           "#shuffle": [SHUFFLE_PROTOCOL_TAG],
           "#denom": [this.tierSats.toString()],
+          "#network": [this.networkId],
           since: Math.floor(this.nowMs() / 1000) - 60,
           limit: 0,
         },
@@ -220,6 +225,7 @@ export class ShufflePoolSession {
     const intake = this.coordinator.addRegistration(
       completeRegistration(
         {
+          networkId: this.networkId,
           tierSats: this.tierSats,
           feeRateSatPerVb: this.feeRateSatPerVb,
           input: { outpoint: own.outpoint, pubkeyHex: own.pubkeyHex },
@@ -287,6 +293,10 @@ export class ShufflePoolSession {
       // pool elsewhere. Not dropped, just not ours.
       if (decoded.tierSats !== this.tierSats) return;
       if (decoded.feeRateSatPerVb !== this.feeRateSatPerVb) return;
+      // Other chains (spec v0.6) pool in their own network's buckets — a
+      // same-tag filter normally keeps them off the wire, but relays that
+      // ignore tag filters are tolerated silently here.
+      if (decoded.networkId !== this.networkId) return;
 
       const info = await this.fetchInput(decoded.input.outpoint);
       if (info === null) {

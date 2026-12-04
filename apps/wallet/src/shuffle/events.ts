@@ -48,6 +48,8 @@ export interface BuildRegistrationOptions {
   /** The player's fresh ROUND key (signs the event; its x-only form is the event pubkey). */
   readonly roundSecretKey: Uint8Array;
   readonly tierSats: bigint;
+  /** The L1 network this registration pools under (spec v0.6 network tag). */
+  readonly networkId: string;
   readonly feeRateSatPerVb: number;
   /** The coin being registered: outpoint + the COMPRESSED pubkey that controls it. */
   readonly input: {
@@ -66,7 +68,7 @@ export function buildRegistrationEvent(
     {
       kind: SHUFFLE_REGISTRATION_KIND,
       created_at: opts.nowSec ?? nowSec(),
-      tags: registrationTags(opts.tierSats),
+      tags: registrationTags(opts.tierSats, opts.networkId),
       content: encodeRegistrationContent({
         feeRateSatPerVb: opts.feeRateSatPerVb,
         outpoint: opts.input.outpoint,

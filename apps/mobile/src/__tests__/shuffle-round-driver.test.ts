@@ -159,6 +159,7 @@ function simPlayer(
   const event = buildRegistrationEvent({
     roundSecretKey: roundKeys.secretKey,
     tierSats,
+    networkId: "mainnet",
     feeRateSatPerVb: 2,
     input: { outpoint, pubkeyHex: compressedHex(signing) },
     nowSec: createdAt,
@@ -182,6 +183,7 @@ function simRegistrationEvent(player: SimPlayer, tierSats: bigint, createdAt: nu
   return buildRegistrationEvent({
     roundSecretKey: player.roundKeys.secretKey,
     tierSats,
+    networkId: "mainnet",
     feeRateSatPerVb: 2,
     input: {
       outpoint: player.registration.input.outpoint,

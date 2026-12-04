@@ -26,7 +26,8 @@
 // coin's value equals the uniform value — which excludes change coins
 // by construction (owner confirmation 2026-12-03: change is never
 // shuffled; it stays unshuffled, and when it falls below every tier's
-// entry threshold it is flagged toxic waste instead).
+// entry threshold it is flagged unshufflable instead (owner order
+// 2026-12-04: the "toxic waste" UI label is retired).
 //
 // False-positive economics: matching rules 1-3 requires a transaction
 // that no ordinary eCash wallet emits. The live-mainnet split-leg tx
