@@ -1,0 +1,23 @@
+{
+  "name": "@sidecoin/liquidity",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sidecoin liquidity player — an ORDINARY eCash Shuffle participant (liveness, never trust, no custody of anyone else's funds) that keeps tier pools formable. Signet pilot first (owner order 2026-12-04); the mainnet deployment target is orch-1 per /shuffle spec §10.",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/liquidity.mjs",
+    "start": "node dist/liquidity.mjs",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@sidecoin/shared": "workspace:*",
+    "nostr-tools": "2.23.5"
+  },
+  "devDependencies": {
+    "@types/node": "25.0.3",
+    "esbuild": "0.25.11",
+    "typescript": "5.8.3"
+  }
+}
