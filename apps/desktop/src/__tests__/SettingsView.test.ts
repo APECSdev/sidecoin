@@ -1,12 +1,52 @@
 // apps/desktop/src/__tests__/SettingsView.test.ts
 //
-// Tests for SettingsView.vue.
-// Covers form rendering, save functionality, debug info section,
-// and default field values.
+// Tests for the desktop SettingsView.vue — ported from the wallet's
+// SettingsView suite (same mocks, fixtures and assertions; module paths
+// desktop-local, the platform assertion reads Desktop).
+//
+// Covers form rendering, save flow, default/custom adapter banners, the
+// collapsed debug info section, the L1 network selector (persisted to
+// the keystore), and the lock-wallet Security card.
+//
+// Item-scope note: the wallet's Appearance/theme tests are NOT ported —
+// the theme section returns with the item that ports the theme system
+// (the desktop ships the single M3 dark scheme for now). The wallet suite
+// carries no entitlements tests either.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import SettingsView from "../views/SettingsView.vue";
+import { DEFAULT_BASE_URL } from "@sidecoin/api-client";
+
+// ---------------------------------------------------------------------------
+// Mock the API module
+// ---------------------------------------------------------------------------
+
+vi.mock("../api", () => ({
+  getApiBaseUrl: vi.fn(),
+  setApiBaseUrl: vi.fn(),
+}));
+
+const push = vi.fn();
+vi.mock("vue-router", () => ({
+  useRouter: () => ({ push }),
+}));
+
+vi.mock("../keystore", () => ({
+  loadWallet: vi.fn(),
+  setWalletNetwork: vi.fn(),
+  lockWallet: vi.fn(),
+  WALLET_NETWORK_EVENT: "sidecoin:wallet-network-changed",
+}));
+
+import { getApiBaseUrl, setApiBaseUrl } from "../api";
+import { loadWallet, lockWallet, setWalletNetwork } from "../keystore";
+
+const mockGetApiBaseUrl = vi.mocked(getApiBaseUrl);
+const mockSetApiBaseUrl = vi.mocked(setApiBaseUrl);
+const mockLoadWallet = vi.mocked(loadWallet);
+const mockSetWalletNetwork = vi.mocked(setWalletNetwork);
+const mockLockWallet = vi.mocked(lockWallet);
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -16,6 +56,16 @@ describe("SettingsView.vue", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
+    localStorage.clear();
+    mockGetApiBaseUrl.mockReturnValue("");
+    // Default: a signet wallet exists so the network selector initializes.
+    mockLoadWallet.mockReturnValue({
+      version: 1,
+      network: "signet",
+      mnemonic:
+        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      createdAt: 0,
+    });
   });
 
   afterEach(() => {
@@ -28,33 +78,62 @@ describe("SettingsView.vue", () => {
     expect(wrapper.find("h2").text()).toBe("Settings");
   });
 
-  it("should render Node RPC URL input", () => {
+  it("should show the default adapter banner when no custom URL is set", () => {
+    mockGetApiBaseUrl.mockReturnValue("");
     const wrapper = mount(SettingsView);
-    expect(wrapper.text()).toContain("Node RPC URL");
+    expect(wrapper.text()).toContain("Using Default Adapter");
+    expect(wrapper.text()).toContain(DEFAULT_BASE_URL);
+  });
+
+  it("should show the custom adapter banner when a URL is configured", async () => {
+    mockGetApiBaseUrl.mockReturnValue("http://127.0.0.1:8332/v1");
+    const wrapper = mount(SettingsView);
+    await flushPromises();
+    expect(wrapper.text()).toContain("Custom Adapter");
+    expect(wrapper.text()).toContain("http://127.0.0.1:8332/v1");
+  });
+
+  it("should render the Adapter Base URL input", () => {
+    const wrapper = mount(SettingsView);
+    expect(wrapper.text()).toContain("Adapter Base URL");
     const inputs = wrapper.findAll("input");
     expect(inputs.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("should render Electrum Server URL input", () => {
+  it("should render the Electrum Server URL input", () => {
     const wrapper = mount(SettingsView);
     expect(wrapper.text()).toContain("Electrum Server URL");
     const inputs = wrapper.findAll("input");
     expect(inputs.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("should have default Node URL of http://127.0.0.1:8332", () => {
+  it("should have an empty Adapter URL by default (uses client default)", () => {
     const wrapper = mount(SettingsView);
     const inputs = wrapper.findAll("input");
-    expect((inputs[0].element as HTMLInputElement).value).toBe(
-      "http://127.0.0.1:8332"
-    );
+    expect((inputs[0].element as HTMLInputElement).value).toBe("");
+  });
+
+  it("should use DEFAULT_BASE_URL as the Adapter URL placeholder", () => {
+    const wrapper = mount(SettingsView);
+    const inputs = wrapper.findAll("input");
+    expect(inputs[0].attributes("placeholder")).toBe(DEFAULT_BASE_URL);
   });
 
   it("should have default Electrum URL of tcp://127.0.0.1:50001", () => {
     const wrapper = mount(SettingsView);
     const inputs = wrapper.findAll("input");
     expect((inputs[1].element as HTMLInputElement).value).toBe(
-      "tcp://127.0.0.1:50001"
+      "tcp://127.0.0.1:50001",
+    );
+  });
+
+  it("should populate Adapter URL from existing API config", async () => {
+    mockGetApiBaseUrl.mockReturnValue("http://mynode:8332/v1");
+    const wrapper = mount(SettingsView);
+    await flushPromises();
+    const inputs = wrapper.findAll("input");
+    expect((inputs[0].element as HTMLInputElement).value).toBe(
+      "http://mynode:8332/v1",
     );
   });
 
@@ -63,6 +142,16 @@ describe("SettingsView.vue", () => {
     const button = wrapper.find("button[type='submit']");
     expect(button.exists()).toBe(true);
     expect(button.text()).toBe("Save Settings");
+  });
+
+  it("should call setApiBaseUrl with the entered URL on save", async () => {
+    const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const wrapper = mount(SettingsView);
+    const inputs = wrapper.findAll("input");
+    await inputs[0].setValue("http://127.0.0.1:8332/v1");
+    await wrapper.find("form").trigger("submit.prevent");
+    expect(mockSetApiBaseUrl).toHaveBeenCalledWith("http://127.0.0.1:8332/v1");
+    consoleSpy.mockRestore();
   });
 
   it("should change button text to 'Saved ✓' after saving", async () => {
@@ -90,14 +179,13 @@ describe("SettingsView.vue", () => {
   it("should log settings on save", async () => {
     const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     const wrapper = mount(SettingsView);
+    const inputs = wrapper.findAll("input");
+    await inputs[0].setValue("http://127.0.0.1:8332/v1");
     await wrapper.find("form").trigger("submit.prevent");
-    expect(consoleSpy).toHaveBeenCalledWith(
-      "[SettingsView] Saving settings:",
-      {
-        nodeUrl: "http://127.0.0.1:8332",
-        electrumUrl: "tcp://127.0.0.1:50001",
-      }
-    );
+    expect(consoleSpy).toHaveBeenCalledWith("[SettingsView] Saving settings:", {
+      nodeUrl: "http://127.0.0.1:8332/v1",
+      electrumUrl: "tcp://127.0.0.1:50001",
+    });
     consoleSpy.mockRestore();
   });
 
@@ -108,12 +196,41 @@ describe("SettingsView.vue", () => {
     expect(wrapper.text()).toContain("Debug Info");
   });
 
+  it("should hide debug info by default", () => {
+    const wrapper = mount(SettingsView);
+    const details = wrapper.find("details");
+    expect((details.element as HTMLDetailsElement).open).toBe(false);
+  });
+
   it("should display version in debug info", () => {
     const wrapper = mount(SettingsView);
     expect(wrapper.text()).toContain("Version: 26.5.11");
   });
 
-  it("should list all sidechain names in debug info", () => {
+  it("should display platform as Desktop in debug info", () => {
+    const wrapper = mount(SettingsView);
+    expect(wrapper.text()).toContain("Platform: Desktop");
+  });
+
+  it("should display 'Adapter: Default' in debug info when using default", () => {
+    mockGetApiBaseUrl.mockReturnValue("");
+    const wrapper = mount(SettingsView);
+    expect(wrapper.text()).toContain("Adapter: Default");
+  });
+
+  it("should display 'Adapter: Custom' in debug info after a custom save", async () => {
+    mockGetApiBaseUrl.mockReturnValue("http://127.0.0.1:8332/v1");
+    const wrapper = mount(SettingsView);
+
+    const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Adapter: Custom");
+    consoleSpy.mockRestore();
+  });
+
+  it("should list all platform names in debug info", () => {
     const wrapper = mount(SettingsView);
     expect(wrapper.text()).toContain("Thunder");
     expect(wrapper.text()).toContain("zSide");
@@ -132,5 +249,117 @@ describe("SettingsView.vue", () => {
   it("should render a form element", () => {
     const wrapper = mount(SettingsView);
     expect(wrapper.find("form").exists()).toBe(true);
+  });
+
+  // -----------------------------------------------------------------------
+  // Network selector (Mainnet / Signet) — persisted to the keystore
+  // -----------------------------------------------------------------------
+
+  it("renders the L1 Network selector card", () => {
+    const wrapper = mount(SettingsView);
+    expect(wrapper.find('[data-test="network-selector-card"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain("L1 Network");
+    expect(wrapper.text()).toContain("Mainnet");
+    expect(wrapper.text()).toContain("Signet");
+  });
+
+  it("defaults the selector to the wallet's persisted network (signet)", async () => {
+    mockLoadWallet.mockReturnValue({
+      version: 1,
+      network: "signet",
+      mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      createdAt: 0,
+    });
+    const wrapper = mount(SettingsView);
+    await flushPromises();
+
+    const active = wrapper.find('[data-test="network-option"][data-test-id="signet"]');
+    expect(active.attributes("aria-pressed")).toBe("true");
+  });
+
+  it("defaults to mainnet when the wallet persists mainnet", async () => {
+    mockLoadWallet.mockReturnValue({
+      version: 1,
+      network: "mainnet",
+      mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      createdAt: 0,
+    });
+    const wrapper = mount(SettingsView);
+    await flushPromises();
+
+    const active = wrapper.find('[data-test="network-option"][data-test-id="mainnet"]');
+    expect(active.attributes("aria-pressed")).toBe("true");
+  });
+
+  it("persists a switch to signet via setWalletNetwork", async () => {
+    mockLoadWallet.mockReturnValue({
+      version: 1,
+      network: "mainnet",
+      mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      createdAt: 0,
+    });
+    const wrapper = mount(SettingsView);
+    await flushPromises();
+
+    const signet = wrapper.find('[data-test="network-option"][data-test-id="signet"]');
+    await signet.trigger("click");
+
+    expect(mockSetWalletNetwork).toHaveBeenCalledWith("signet");
+    expect(wrapper.text()).toContain("Saved");
+  });
+
+  it("does not call setWalletNetwork when re-selecting the active network", async () => {
+    mockLoadWallet.mockReturnValue({
+      version: 1,
+      network: "signet",
+      mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      createdAt: 0,
+    });
+    const wrapper = mount(SettingsView);
+    await flushPromises();
+
+    const signet = wrapper.find('[data-test="network-option"][data-test-id="signet"]');
+    await signet.trigger("click");
+
+    expect(mockSetWalletNetwork).not.toHaveBeenCalled();
+  });
+
+  it("locks the wallet and routes to the unlock screen from the Security card", async () => {
+    mockLoadWallet.mockReturnValue({
+      version: 1,
+      network: "signet",
+      mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      createdAt: 0,
+    });
+    const wrapper = mount(SettingsView);
+    await flushPromises();
+
+    const lockBtn = wrapper.find('[data-test="lock-wallet"]');
+    expect(lockBtn.exists()).toBe(true);
+    expect(wrapper.text()).toContain("Lock wallet");
+
+    await lockBtn.trigger("click");
+
+    expect(mockLockWallet).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledWith({ name: "unlock" });
+  });
+
+  it("shows an error when setWalletNetwork throws (no wallet)", async () => {
+    mockLoadWallet.mockReturnValue({
+      version: 1,
+      network: "signet",
+      mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      createdAt: 0,
+    });
+    mockSetWalletNetwork.mockImplementation(() => {
+      throw new Error("No wallet found.");
+    });
+    const wrapper = mount(SettingsView);
+    await flushPromises();
+
+    const mainnet = wrapper.find('[data-test="network-option"][data-test-id="mainnet"]');
+    await mainnet.trigger("click");
+
+    expect(wrapper.text()).toContain("No wallet found.");
   });
 });
