@@ -1,0 +1,297 @@
+---
+// apps/web/src/pages/fusion.astro
+//
+// eCashFusion — the variable-amount CoinJoin companion to eCash Shuffle
+// (owner orders 2026-12-04: develop in PARALLEL with shuffle, because the
+// CoinJoin alone is not enough and the toxic-waste residue must have a
+// solution before Incognito ships to the community). Draft v0.1: the
+// problem, the combinatoric privacy model, the DECENTRALIZED coordinator
+// design (anyone can run the daemon over the Nostr dumb pipe, with a
+// pinned-key trust model), and the owner-approved round parameters.
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="eCashFusion — variable-amount CoinJoin for eCash over Nostr (Draft v0.1)"
+  description="eCashFusion: the variable-amount CoinJoin companion to eCash Shuffle — arbitrary amounts in and out, combinatorial privacy, and a coordinator daemon anyone can run over public Nostr relays. Open draft specification for community review."
+  ogImage="/images/og-fusion.png"
+  ogImageAlt="eCashFusion — variable-amount CoinJoin for eCash, coordinated by a daemon anyone can run. Open draft specification."
+>
+  <!-- Status banner -->
+  <section class="border-b border-gray-800 bg-ecash-950/30">
+    <div class="mx-auto max-w-3xl px-6 py-3 text-center">
+      <p class="text-sm font-semibold uppercase tracking-[0.2em] text-ecash-300">
+        Draft v0.1 · 2026-12-04 · Open for community review
+      </p>
+    </div>
+  </section>
+
+  <!-- Hero -->
+  <section class="mx-auto max-w-3xl px-6 pt-14 text-center">
+    <h1 class="text-4xl font-bold text-white md:text-5xl">eCashFusion</h1>
+    <p class="mx-auto mt-4 max-w-xl text-base leading-6 text-gray-400">
+      The consolidation CoinJoin. Arbitrary amounts in, arbitrary amounts
+      out — privacy from combinatorics instead of fixed denominations. The
+      companion to <a href="/shuffle" class="text-ecash-300 underline hover:text-ecash-200">eCash Shuffle</a>
+      that dissolves its leftover change, coordinated by a daemon anyone
+      can run.
+    </p>
+    <p class="mt-4 text-sm leading-5 text-gray-500">
+      By the Sidecoin team. Design parent:
+      <a
+        href="https://github.com/cashshuffle/spec/blob/master/CASHFUSION.md"
+        class="text-ecash-300 underline hover:text-ecash-200">CashFusion</a
+      > (Bitcoin Cash). Transport:
+      <a
+        href="https://github.com/nostr-protocol/nips/blob/master/01.md"
+        class="text-ecash-300 underline hover:text-ecash-200">Nostr</a
+      >
+      (NIP-01 / NIP-44 / NIP-59). Feedback:
+      <a
+        href="https://github.com/APECSdev/sidecoin/issues"
+        class="text-ecash-300 underline hover:text-ecash-200">GitHub issues</a
+      >
+      ·
+      <a
+        href="https://x.com/SidecoinApp"
+        class="text-ecash-300 underline hover:text-ecash-200">@SidecoinApp</a
+      >
+    </p>
+  </section>
+
+  <!-- 1 The problem -->
+  <section id="problem" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">1 · The problem fusion solves</h2>
+    <p class="mt-3 text-base leading-6 text-gray-300">
+      Fixed-denomination shuffles (CoinShuffle, CashShuffle, eCash
+      Shuffle) mint identical coins and pay back change — and the change
+      never gains privacy. Chain the rounds down the denomination ladder
+      and a residue always survives: coins too small for the last pool,
+      publicly linked to their entire history. CashFusion's authors named
+      it the <strong class="text-white">toxic waste problem</strong>:
+      producing identical amounts "leaves unmixed and fully-linkable
+      change in the majority of cases." Worse, <strong class="text-white">consolidation re-links</strong> —
+      spending several shuffled coins in one transaction publicly
+      re-couples them. Equal amounts cannot fix that: consolidating
+      (0.5, 0.5, 0.4, 0.6) into (1.0, 1.0) reveals exactly which inputs
+      belonged together.
+    </p>
+    <p class="mt-3 text-base leading-6 text-gray-300">
+      eCashFusion abandons fixed denominations for those flows.
+      Consolidation becomes a privacy <em class="text-gray-100">improvement</em>
+      instead of a leak, and the residue gets absorbed rather than
+      labeled.
+    </p>
+  </section>
+
+  <!-- 2 Combinatorial privacy -->
+  <section id="combinatorics" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">2 · Privacy by combinatorics</h2>
+    <p class="mt-3 text-base leading-6 text-gray-300">
+      A fusion transaction carries <strong class="text-white">many inputs and
+      many outputs of arbitrary amounts</strong>. With 10 players
+      consolidating ~10 inputs each into ~10 outputs, the input list has
+      100!/(10!)<sup>10</sup> ≈ 10<sup>92</sup> partitions, and the
+      CashFusion spec's napkin math puts the number of partitions that
+      produce the exact observed output list around <strong class="text-white">10<sup>20</sup></strong> —
+      "with 10<sup>20</sup> possibilities, there is essentially no
+      linkage." Amount-matching heuristics (CoinJoin Sudoku) stop being
+      able to decompose the transaction at all. The privacy budget comes
+      from pool SIZE, not from output uniformity — so eCashFusion targets
+      larger pools than eCash Shuffle's N=3.
+    </p>
+  </section>
+
+  <!-- 3 The decentralized coordinator -->
+  <section id="coordinator" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">3 · A coordinator daemon anyone can run</h2>
+    <p class="mt-3 text-base leading-6 text-gray-300">
+      CashFusion needs a stateful coordinator: it issues the per-round
+      blind-signature key, collects salted component commitments, checks
+      each player's Pedersen amount sums, and routes blame proofs.
+      Bitcoin Cash ships that as a community server. For eCash that
+      single-operator model is replaced (owner order 2026-12-04) with a
+      <strong class="text-white">daemon that ANYONE can run, speaking only to
+      public Nostr relays</strong> — the same dumb pipes eCash Shuffle
+      already uses.
+    </p>
+
+    <div class="mt-4 rounded-xl border border-gray-800 bg-gray-900 p-5">
+      <h3 class="text-lg font-bold text-white">The pinned-key model</h3>
+      <ul class="mt-3 list-disc space-y-2 pl-5 text-base leading-6 text-gray-300">
+        <li>
+          A fusion daemon announces rounds under a <strong class="text-white">long-term
+          coordinator identity key</strong>. Wallets ship a configurable trust
+          list of pinned keys — <strong class="text-white">by default, Sidecoin's</strong>
+          (we operate the default daemon, open source, on ordinary hosting).
+        </li>
+        <li>
+          Each round announcement is signed by the pinned identity and
+          <em>contains</em> the fresh per-round blind-signature key — the
+          signature covers it, so a relaying middleman can never swap in
+          its own key (the same MITM defense CashFusion gets from its
+          OP_RETURN session hash, applied at announcement time too).
+        </li>
+        <li>
+          Anyone can run the open-source daemon and publish their own key;
+          users who prefer a different operator pin theirs. The daemon is
+          <strong class="text-white">liveness-only, never custody</strong> — players sign
+          every input themselves, exactly as in eCash Shuffle; a
+          coordinator can delay or kill rounds, never redirect funds.
+        </li>
+        <li>
+          <strong class="text-white">Plausible deniability by construction.</strong> A
+          coordinator is just another Nostr pubkey publishing events;
+          third-party operators are anonymous keys. All player→coordinator
+          traffic rides NIP-59 gift wraps whose outer keys are fresh
+          random per message — a relay learns only that <em>someone</em>
+          sent the coordinator <em>something</em>, never who. An operator
+          running a daemon on an ordinary VPN-hosted box is
+          indistinguishable from a wallet user. We recommend VPNs for
+          both players and operators (no Tor dependency).
+        </li>
+      </ul>
+    </div>
+
+    <div class="mt-4 rounded-xl border border-gray-800 bg-gray-900 p-5">
+      <h3 class="text-lg font-bold text-white">Where the server's jobs go</h3>
+      <table class="mt-3 w-full text-sm">
+        <thead>
+          <tr class="border-b border-gray-800 text-left text-gray-400">
+            <th class="py-2 pr-3 font-semibold">CashFusion (BCH) server job</th>
+            <th class="py-2 font-semibold">eCashFusion</th>
+          </tr>
+        </thead>
+        <tbody class="text-gray-300">
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Pool waiting lists</td>
+            <td class="py-2">Deterministic, client-side — tier-tagged registration events on relays, exactly like eCash Shuffle's continuous formation</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Blind-signature key + tokens</td>
+            <td class="py-2">The pinned coordinator's fresh per-round key, published inside the signed round announcement</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Commitment / component collection</td>
+            <td class="py-2">NIP-59 sealed wraps to the coordinator (random outer keys); the shared lists publish back as signed events</td>
+          </tr>
+          <tr class="border-b border-gray-800/60">
+            <td class="py-2 pr-3">Blame-proof routing</td>
+            <td class="py-2"><strong class="text-white">Removed from the coordinator entirely</strong> — the deterministic assignment (from each player's committed random X) points at a verifier's communication key that every player already knows, so proofs go player→verifier in sealed wraps directly</td>
+          </tr>
+          <tr>
+            <td class="py-2 pr-3">Transaction broadcast</td>
+            <td class="py-2">Any player can broadcast; the OP_RETURN session hash makes the round independently verifiable</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 4 The round -->
+  <section id="round" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">4 · The round, in brief</h2>
+    <p class="mt-3 text-base leading-6 text-gray-300">
+      The CashFusion mechanics carry over intact — they are the part worth
+      keeping. Each player submits exactly <strong class="text-white">23 components</strong>
+      (inputs, outputs, random blanks — so component count reveals
+      nothing), each carrying a salted-hash commitment and a
+      <strong class="text-white">Pedersen commitment</strong> to its net amount: the
+      coordinator verifies each player's inputs−outputs−fees sum without
+      seeing any value. Every covert announcement must carry a
+      <strong class="text-white">blind-signature token</strong> obtained before the
+      coordinator could know the component's contents, which caps
+      submissions per player and defeats component stuffing. If the
+      assembled transaction fails, each commitment is proven (salt +
+      Pedersen opening) to a <strong class="text-white">randomly assigned verifier</strong>;
+      the dishonest player is identified and banned, and the round
+      restarts without them. The final transaction embeds the
+      <strong class="text-white">session hash</strong> in an OP_RETURN output — the
+      anti-MITM anchor and the on-chain provenance marker (every output
+      of a recognized fusion transaction is fused; amounts are arbitrary,
+      so no value-equality trick is needed or possible).
+    </p>
+  </section>
+
+  <!-- 5 Parameters -->
+  <section id="parameters" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">5 · Round parameters (v0.1, owner-approved)</h2>
+    <table class="mt-3 w-full text-sm">
+      <thead>
+        <tr class="border-b border-gray-800 text-left text-gray-400">
+          <th class="py-2 pr-3 font-semibold">Parameter</th>
+          <th class="py-2 font-semibold">v0.1 value</th>
+        </tr>
+      </thead>
+      <tbody class="text-gray-300">
+        <tr class="border-b border-gray-800/60">
+          <td class="py-2 pr-3">Pool classes (approximate tiers)</td>
+          <td class="py-2">The five eCash Shuffle tiers: 10 / 1 / 0.1 / 0.01 / 0.001 ECX — approximation classes for pool formation, NOT output amounts</td>
+        </tr>
+        <tr class="border-b border-gray-800/60">
+          <td class="py-2 pr-3">Pool size target</td>
+          <td class="py-2">8–12 players per round (combinatorial privacy wants big pools; eCash Shuffle's N=3 stays for CoinShuffle rounds)</td>
+        </tr>
+        <tr class="border-b border-gray-800/60">
+          <td class="py-2 pr-3">Fee rate</td>
+          <td class="py-2">2 szats/vB per component (the wallets' flat convention), plus the per-player excess-fee minimum to cover transaction overhead</td>
+        </tr>
+        <tr class="border-b border-gray-800/60">
+          <td class="py-2 pr-3">Components per player</td>
+          <td class="py-2">23 (inputs + outputs + blanks), per the CashFusion spec</td>
+        </tr>
+        <tr>
+          <td class="py-2 pr-3">Input/output scripts</td>
+          <td class="py-2">P2WPKH inputs, ECDSA signatures — the eCash Shuffle tx builder's byte-identical path (BCH's spec says P2PKH/Schnorr/FORKID; the port adapts the script/fee arithmetic, not the cryptography of the commitments)</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 6 Wallet UX -->
+  <section id="wallet-ux" class="mx-auto max-w-3xl px-6 pt-12">
+    <h2 class="text-2xl font-bold text-white">6 · Wallet UX: two engines, one screen</h2>
+    <p class="mt-3 text-base leading-6 text-gray-300">
+      The Incognito screen carries both engines. <strong class="text-white">Shuffle</strong>
+      (CoinShuffle rounds, shipped) breaks coins apart into tier-shaped
+      coins; <strong class="text-white">Fuse</strong> (eCashFusion rounds) consolidates
+      many inputs into arbitrary outputs — including the shuffle residue.
+      Fused coins land in the same <strong class="text-white">Incognito</strong> balance
+      with the same badge; the churn rule extends to end in a fusion, so
+      the residue is dissolved rather than labeled. Balances stay
+      Incognito / Transparent on every surface.
+    </p>
+    <p class="mt-3 text-base leading-6 text-gray-300">
+      Network privacy: the wallet displays the same IP honesty note the
+      shuffle carries (relays see publisher connections). We recommend
+      VPNs; there is no Tor dependency anywhere in the design.
+    </p>
+  </section>
+
+  <!-- 7 Status + changelog -->
+  <section id="status" class="mx-auto max-w-3xl px-6 pb-24 pt-12">
+    <h2 class="text-2xl font-bold text-white">7 · Status</h2>
+    <p class="mt-3 text-base leading-6 text-gray-300">
+      In design. The shared protocol core (Pedersen commitments, Chaum
+      blind signatures, the phase machine, the OP_RETURN transaction
+      assembly) is being built in
+      <code class="text-ecash-300">packages/shared/src/fusion/</code>
+      alongside the shipped shuffle core; the reference coordinator daemon
+      (open source, for anyone to run) and the wallet wiring follow.
+      eCashFusion is developed <strong class="text-white">in parallel with eCash
+      Shuffle</strong> — the CoinJoin alone is not enough; the residue must
+      have a real solution before Incognito goes to the community.
+    </p>
+    <h3 class="mt-8 text-xl font-bold text-white">Changelog</h3>
+    <ul class="mt-3 space-y-2 text-base leading-6 text-gray-300">
+      <li>
+        <strong class="text-white">v0.1</strong> — 2026-12-04 — initial draft:
+        the problem, the combinatorial privacy model, the
+        anyone-can-run coordinator daemon over the Nostr dumb pipe with
+        the pinned-key trust model (default pin: Sidecoin), direct
+        player→verifier blame routing, the owner-approved round
+        parameters, and the two-engine Incognito wallet UX.
+      </li>
+    </ul>
+  </section>
+</BaseLayout>

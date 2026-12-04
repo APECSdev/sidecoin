@@ -57,6 +57,23 @@ const BANNERS = {
     subtitle: "CoinShuffle for eCash · coordinated over Nostr",
     out: "apps/web/public/images/og-shuffle.png",
   },
+  fusion: {
+    // Backdrop prompt: brand palette, many streams MERGING (fusion =
+    // many inputs -> arbitrary outputs, combinatorial blur). "no text" —
+    // typography is ours.
+    backdrop:
+      "dark futuristic poster art filling the whole frame, dozens of " +
+      "glowing emerald green streams of light and small coins flowing " +
+      "together from all directions into one luminous braided nexus " +
+      "that scatters into many blurred interwoven strands, luminous " +
+      "particles and soft green glow across a deep charcoal black " +
+      "background, rich detail, cinematic, high contrast, clean darker " +
+      "lower third, no text, no letters, no words",
+    eyebrow: "SIDECOIN · OPEN SPECIFICATION",
+    title: "eCashFusion",
+    subtitle: "Variable-amount CoinJoin · a coordinator anyone can run",
+    out: "apps/web/public/images/og-fusion.png",
+  },
 };
 
 const run = (cmd, args) =>
