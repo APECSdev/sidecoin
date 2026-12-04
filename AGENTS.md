@@ -1750,5 +1750,15 @@ created (it was missing; create-release reads it as the release body);
 release.yml LICENSE.md reference fixed to LICENSE (the file that
 exists). NO desktop binary has EVER shipped: all 5 prior release.yml
 runs died at ci-gate, zero desktop artifacts exist on any release, and
-the macOS leg was cancelled-with-zero-steps on the 2026-12-03 run (root
-cause unknown — watch it on the v26.12.4 run).
+the macOS leg was cancelled-with-zero-steps on the 2026-12-03 run.
+
+SHIPPING CORRECTIONS (same session, v26.12.4 attempt 1 = run
+47424406222): the ci-gate went ALL-THREE-GREEN for the first time ever
+(INCLUDING macOS) — the run then died at create-release (GITHUB_TOKEN
+default is read-only on this repo; fixed by adding `permissions:
+contents: write` to release.yml). OWNER ORDER the same day: macOS is CUT
+from the release pipeline entirely — the GitHub runner is billing-blocked
+and there is no active MacInCloud account — Windows + Linux binaries
+ONLY for now (the universal-binary recipe is preserved in comments at
+build-macos; restore it + the macos-latest matrix leg when resolved).
+Tag v26.12.4 was deleted and re-pushed on the fix commit.

@@ -2,11 +2,21 @@
 #
 # Sidecoin Release Pipeline
 #
-# Triggers on version tags. Builds desktop binaries for all
-# platforms and deploys web properties to Cloudflare Pages.
+# Triggers on version tags. Builds desktop binaries and deploys web
+# properties to Cloudflare Pages.
 #
 # ALL jobs depend on the guardian CI suite passing first.
 # Nothing ships with failing tests.
+#
+# macOS IS CUT (owner order 2026-12-04): the GitHub runner is
+# billing-blocked and there is no active MacInCloud account — Windows
+# and Linux binaries ONLY for now. The universal-binary recipe is
+# preserved in comments at build-macos below; restore it (plus the
+# macos-latest matrix leg) when the runner situation is resolved.
+#
+# permissions: contents: write is REQUIRED for create-release — the
+# GITHUB_TOKEN default is read-only on this repo, and release creation
+# 403'd without it (run 47424406222, create-release failure).
 
 name: Release Sidecoin
 
@@ -14,6 +24,9 @@ on:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+*'
+
+permissions:
+  contents: write
 
 jobs:
 
@@ -27,7 +40,7 @@ jobs:
         # where webkit2gtk-driver was dropped from the archive (the desktop
         # job died at "Install Linux dependencies", exit 100). Revisit when
         # the tauri stack moves past webkit2gtk.
-        platform: [ubuntu-24.04, macos-latest, windows-latest]
+        platform: [ubuntu-24.04, windows-latest]
 
     runs-on: ${{ matrix.platform }}
 
@@ -250,55 +263,58 @@ jobs:
             apps/desktop/src-tauri/target/release/bundle/deb/*.deb
             apps/desktop/src-tauri/target/release/bundle/rpm/*.rpm
 
-  build-macos:
-    needs: create-release
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-apple-darwin, aarch64-apple-darwin
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Generate Rust Types (The Bridge)
-        run: pnpm --filter @sidecoin/desktop type:gen
-
-      - name: Prepare Universal Binary for Helper Tools
-        working-directory: apps/desktop/src-tauri
-        run: |
-          cargo build --release --bin export_types --target x86_64-apple-darwin
-          cargo build --release --bin export_types --target aarch64-apple-darwin
-          mkdir -p target/universal-apple-darwin/release
-          lipo -create \
-            -output target/universal-apple-darwin/release/export_types \
-            target/x86_64-apple-darwin/release/export_types \
-            target/aarch64-apple-darwin/release/export_types
-
-      - name: Build Tauri Application
-        working-directory: apps/desktop
-        run: pnpm tauri build --target universal-apple-darwin --verbose
-        env:
-          NODE_OPTIONS: --max-old-space-size=4096
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-
-      - name: Upload macOS Artifact
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          files: apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+# ── macOS build CUT (owner order 2026-12-04: runner billing-blocked, no active
+# MacInCloud account — Windows + Linux binaries only). Recipe preserved
+# below; restore with the macos-latest ci-gate matrix leg when resolved. ──
+#  build-macos:
+#    needs: create-release
+#    runs-on: macos-latest
+#    steps:
+#      - uses: actions/checkout@v4
+#
+#      - name: Setup Node.js
+#        uses: actions/setup-node@v4
+#        with:
+#          node-version: 22
+#
+#      - name: Install Rust stable
+#        uses: dtolnay/rust-toolchain@stable
+#        with:
+#          targets: x86_64-apple-darwin, aarch64-apple-darwin
+#
+#      - name: Install pnpm
+#        uses: pnpm/action-setup@v4
+#
+#      - name: Install frontend dependencies
+#        run: pnpm install --frozen-lockfile
+#
+#      - name: Generate Rust Types (The Bridge)
+#        run: pnpm --filter @sidecoin/desktop type:gen
+#
+#      - name: Prepare Universal Binary for Helper Tools
+#        working-directory: apps/desktop/src-tauri
+#        run: |
+#          cargo build --release --bin export_types --target x86_64-apple-darwin
+#          cargo build --release --bin export_types --target aarch64-apple-darwin
+#          mkdir -p target/universal-apple-darwin/release
+#          lipo -create \
+#            -output target/universal-apple-darwin/release/export_types \
+#            target/x86_64-apple-darwin/release/export_types \
+#            target/aarch64-apple-darwin/release/export_types
+#
+#      - name: Build Tauri Application
+#        working-directory: apps/desktop
+#        run: pnpm tauri build --target universal-apple-darwin --verbose
+#        env:
+#          NODE_OPTIONS: --max-old-space-size=4096
+#          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+#          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+#
+#      - name: Upload macOS Artifact
+#        uses: softprops/action-gh-release@v2
+#        with:
+#          tag_name: ${{ github.ref_name }}
+#          files: apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
 
   build-windows:
     needs: create-release
@@ -456,7 +472,7 @@ jobs:
 
   publish-release:
     runs-on: ubuntu-latest
-    needs: [build-linux, build-macos, build-windows, deploy-web, deploy-wallet, deploy-explorer]
+    needs: [build-linux, build-windows, deploy-web, deploy-wallet, deploy-explorer]
     steps:
       - name: Publish Release
         uses: softprops/action-gh-release@v2
