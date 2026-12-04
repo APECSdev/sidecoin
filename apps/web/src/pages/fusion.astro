@@ -276,10 +276,13 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       blind signatures — wallet verifier side) is live in
       <code class="text-ecash-300">packages/shared/src/fusion/</code>,
       and the reference coordinator daemon — open source, for anyone to
-      run — is shipping in
-      <code class="text-ecash-300">apps/fusion-coord/</code> (Rust,
-      dockerized): the full round engine, the pinned-key BIP-340 identity,
-      the deterministic blame machinery, and the
+      run — is being developed in the
+      <a
+        class="text-ecash-300 underline decoration-ecash-700 hover:text-ecash-200"
+        href="https://github.com/APECSdev/hushyourmoney"
+        rel="noopener">Hush Your Money project</a> (Rust, dockerized):
+      the full round engine, the pinned-key BIP-340 identity, the
+      deterministic blame machinery, and the
       <strong class="text-white">cross-language parity suite</strong> that
       proves the daemon and the wallets agree byte-for-byte on every
       cryptographic rule. The Nostr transport wire and the wallet "Fuse"
@@ -303,7 +306,12 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         coordinator daemon lands: Rust, dockerized (a 13 MB image), with
         the cross-language parity vectors pinning the Rust daemon and
         the TypeScript wallet verifier to the same bytes, and the
-        official BIP-340 test vectors pinning the identity layer.
+        official BIP-340 test vectors pinning the identity layer. The
+        daemon is developed in the open-source
+        <a
+          class="text-ecash-300 underline decoration-ecash-700 hover:text-ecash-200"
+          href="https://github.com/APECSdev/hushyourmoney"
+          rel="noopener">Hush Your Money project</a>.
       </li>
     </ul>
   </section>

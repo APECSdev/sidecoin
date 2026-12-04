@@ -1084,18 +1084,33 @@ og-banner skill
 and reusable. The 14px font floor (Key conventions #17) is the same owner
 session's order.
 
-**ECASHFUSION — RUST COORDINATOR DAEMON SHIPPED v0.1 (owner orders
-2026-12-04, third batch): the coordinator is RUST (owner picked Rust
-over Python after weighing lineage-vs-binary), DOCKERIZED from day one
-for Akash/Flux Cloud later, and LIVE IN THE REPO at `apps/fusion-coord/`
-— NOT the laptop: ALL Rust compiles run on the approved build boxes
-only. THE TWO APPROVED BUILD BOXES (owner order, reasserted 2026-12-04):
+**ECASHFUSION — RUST COORDINATOR DAEMON SHIPPED v0.1 AND MOVED TO
+HUSH YOUR MONEY (owner orders 2026-12-04, third + fourth batch): the
+coordinator is RUST (owner picked Rust over Python after weighing
+lineage-vs-binary), DOCKERIZED from day one for Akash/Flux Cloud — and
+by a LATER OWNER ORDER it does NOT live in this repo: the crate moved
+to the Hush Your Money repo (github.com/APECSdev/hushyourmoney,
+public) at `fusion-coord/` (repo root — NOT under their daemons/ tree:
+daemons/CONVENTIONS.md mandates Node/ESM). FULL HANDOFF for their
+team: hush repo `docs/FUSION-COORD-HANDOFF-2026-12-04.md` (module map,
+receipts, parity-sync procedure, wire-tranche build order, build-box
+rules, k256 lessons, open decisions). The commit there: `7e45329`.
+THIS REPO KEEPS: the canonical parity vectors
+(packages/shared/src/fusion/vectors.json + the regen tool), the TS
+wallet-verifier library (packages/shared/src/fusion/), the /fusion
+spec page, and the study doc — THE PARITY DISCIPLINE IS UNCHANGED:
+no crypto-rule change on either side without regenerating the vectors
+and landing BOTH suites (shared vitest + their cargo suite) in the
+same change; the hush crate reads its synced copy at
+fusion-coord/tests/vectors.json. THE TWO APPROVED BUILD BOXES (owner
+order, reasserted 2026-12-04, applies to ALL compile-class work):
 `apecsdev` = the LOCAL VirtualBox VM (APECS-dev, 4 vCPU / 7.8 GB,
 ssh alias apecsdev → 127.0.0.1:2222, cargo 1.98.1) and
 `apecsdev-namecheap` = the REMOTE Namecheap VPS (8 vCPU / 11 GB,
 root@153.79.252.163, docker 29.1.3). The laptop host builds NOTHING,
 ever — the owner re-ordered mid-session; even the vector-regen node
-script should run on a build box going forward.** Shipped in v0.1:
+script should run on a build box going forward.** v0.1 receipts (all
+still valid, now reproducible from the hush repo):
 - `packages/shared/src/fusion/vectors.json` — the CROSS-LANGUAGE PARITY
   VECTORS, the neutral oracle between the Rust daemon and the TS wallet
   verifier: generated from the PRODUCTION TS functions by
@@ -1106,21 +1121,21 @@ script should run on a build box going forward.** Shipped in v0.1:
   vectors and landing BOTH suites in the same change. Test-support-only
   export `blindMessageFixed` in the TS module (constant blinders destroy
   unlinkability in production — nothing in the wallets imports it).
-- `apps/fusion-coord/` (k256, pure-Rust, no unsafe): crypto.rs (Pedersen
-  H + commitments + blind Schnorr — byte-matches the vectors),
-  schnorr.rs (BIP-340 identity signing — pinned against the OFFICIAL
-  bitcoin/bips vectors, all 19: 5 deterministic signs incl. the
-  empty-message case + every verify-failure vector;
-  tests/bip340_vectors.json), identity.rs (the pinned-key identity +
-  NIP-01 announcements, byte-compatible with the wallets' relay.ts
-  nostrEventId/verify), round.rs (the full phase machine: blind
-  homomorphic balance checks, excess-fee bounds, duplicate rejection,
-  token-bound intake, fee-arithmetic nets, session hash, OP_RETURN tx
-  skeleton, blame checks), proof.rs (ECDH+AES-256-CBC+HMAC proof
-  envelopes + the deterministic X-based verifier assignment; IV = 16
-  zero bytes is the PINNED v0.1 assumption — change BOTH sides together
-  if upstream differs), player.rs (simulation-side player obligations,
-  porting to @sidecoin/shared next).
+- The crate (k256, pure-Rust, no unsafe — NOW AT hushyourmoney
+  `fusion-coord/`): crypto.rs (Pedersen H + commitments + blind
+  Schnorr — byte-matches the vectors), schnorr.rs (BIP-340 identity
+  signing — pinned against the OFFICIAL bitcoin/bips vectors, all 19:
+  5 deterministic signs incl. the empty-message case + every
+  verify-failure vector; tests/bip340_vectors.json), identity.rs (the
+  pinned-key identity + NIP-01 announcements, byte-compatible with
+  the wallets' relay.ts nostrEventId/verify), round.rs (the full phase
+  machine: blind homomorphic balance checks, excess-fee bounds,
+  duplicate rejection, token-bound intake, fee-arithmetic nets, session
+  hash, OP_RETURN tx skeleton, blame checks), proof.rs
+  (ECDH+AES-256-CBC+HMAC proof envelopes + the deterministic X-based
+  verifier assignment; IV = 16 zero bytes is the PINNED v0.1 assumption
+  — change BOTH sides together if upstream differs), player.rs
+  (simulation-side player obligations, porting to @sidecoin/shared next).
 - Engine test receipts (all on the VM): parity 6/6, round engine 7/7
   (honest full round + every lie caught at its proper net), BIP-340
   1/1 (19 official cases) = 14 green. Docker: multi-stage alpine image

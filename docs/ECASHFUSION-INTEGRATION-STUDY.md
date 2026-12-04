@@ -176,9 +176,17 @@ The coordinator daemon is written in **Rust** (owner order; Python was
 the alternative considered — lineage with the reference CashFusion
 server — but the single-static-binary story won for the decentralized
 deployment target). It is **dockerized from day one** for Akash /
-Flux Cloud. The crate lives at `apps/fusion-coord/` and is BUILT AND
-TESTED on the approved build boxes only (the apecsdev local VirtualBox
-VM and the apecsdev-namecheap remote VPS — NEVER the laptop host).
+Flux Cloud. **By a later owner order (same day, fourth batch) the crate
+moved OUT of the sidecoin repo into the Hush Your Money project**
+(github.com/APECSdev/hushyourmoney — public) at `fusion-coord/` (repo
+root; not under their Node-only daemons/ tree). The FULL handoff for
+their team lives there: `docs/FUSION-COORD-HANDOFF-2026-12-04.md`
+(commit `7e45329`). The parity vectors stay CANONICAL in this repo
+(packages/shared/src/fusion/vectors.json) with the hush crate keeping a
+synced copy — the both-suites-together rule is unchanged. All crate
+builds run on the approved build boxes only (the apecsdev local
+VirtualBox VM and the apecsdev-namecheap remote VPS — NEVER the
+laptop host).
 
 **Shipped in v0.1 (same day):** the cryptographic core (Pedersen +
 blind Schnorr + the BIP-340 pinned identity), the full round phase
