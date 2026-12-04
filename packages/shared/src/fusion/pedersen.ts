@@ -29,7 +29,7 @@
 
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { sha256 } from "@noble/hashes/sha256";
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
+import { bytesToHex } from "@noble/hashes/utils";
 
 const Point = secp256k1.Point;
 /** The group order n and field prime p (noble 2.x exposes them on Point). */
