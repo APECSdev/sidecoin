@@ -1760,11 +1760,11 @@ SHIPPING CORRECTIONS (same session, v26.12.4 attempt 1 = run
 47424406222): the ci-gate went ALL-THREE-GREEN for the first time ever
 (INCLUDING macOS) — the run then died at create-release (GITHUB_TOKEN
 default is read-only on this repo; fixed by adding `permissions:
-contents: write` to release.yml). OWNER ORDER the same day: macOS is CUT
-from the release pipeline entirely — the GitHub runner is billing-blocked
-and there is no active MacInCloud account — Windows + Linux binaries
-ONLY for now (the universal-binary recipe is preserved in comments at
-build-macos; restore it + the macos-latest matrix leg when resolved).
+contents: write` to release.yml). OWNER ORDER the same day: macOS is
+OFF for the release pipeline — Windows + Linux binaries ONLY (the
+universal-binary recipe is preserved in comments at build-macos;
+restore it + the macos-latest matrix leg ONLY on the owner's word —
+never record the reasons in any public artifact).
 Tag v26.12.4 was deleted and re-pushed on the fix commit.
 
 SHIPPED — v26.12.4 (run 47427412132, attempt 2, published

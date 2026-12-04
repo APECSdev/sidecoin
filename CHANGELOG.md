@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.12.4 — First desktop release (Linux · Windows · macOS)
+## 26.12.4 — First desktop release (Linux · Windows)
 
 The Sidecoin desktop wallet (Tauri v2 + Material 3), re-baselined on the
 web wallet's substrate — independent client, minimal drift:

@@ -8,11 +8,10 @@
 # ALL jobs depend on the guardian CI suite passing first.
 # Nothing ships with failing tests.
 #
-# macOS IS CUT (owner order 2026-12-04): the GitHub runner is
-# billing-blocked and there is no active MacInCloud account — Windows
-# and Linux binaries ONLY for now. The universal-binary recipe is
-# preserved in comments at build-macos below; restore it (plus the
-# macos-latest matrix leg) when the runner situation is resolved.
+# macOS builds are OFF by owner order (2026-12-04) — Windows and
+# Linux binaries only. The universal-binary recipe is preserved in
+# comments at build-macos below; restore it (plus the macos-latest
+# matrix leg) only on the owner's word.
 #
 # permissions: contents: write is REQUIRED for create-release — the
 # GITHUB_TOKEN default is read-only on this repo, and release creation
@@ -263,9 +262,9 @@ jobs:
             apps/desktop/src-tauri/target/release/bundle/deb/*.deb
             apps/desktop/src-tauri/target/release/bundle/rpm/*.rpm
 
-# ── macOS build CUT (owner order 2026-12-04: runner billing-blocked, no active
-# MacInCloud account — Windows + Linux binaries only). Recipe preserved
-# below; restore with the macos-latest ci-gate matrix leg when resolved. ──
+# ── macOS build OFF (owner order 2026-12-04 — Windows + Linux binaries
+# only). Recipe preserved below; restore with the macos-latest ci-gate
+# matrix leg only on the owner's word. ──
 #  build-macos:
 #    needs: create-release
 #    runs-on: macos-latest
