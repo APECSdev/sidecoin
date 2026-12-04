@@ -327,7 +327,7 @@ export function RootNavigator(): React.JSX.Element {
         <Stack.Screen
           name="shuffle"
           component={ShuffleScreen}
-          options={{ title: "Shuffle" }}
+          options={{ title: "Incognito" }}
         />
         <Stack.Screen
           name="settings"

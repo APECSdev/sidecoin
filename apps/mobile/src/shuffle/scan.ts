@@ -18,9 +18,10 @@
 //   walletScanKeys       the signing keys for the whole scan set
 //   fetchScanUtxos      the complete spendable UTXO set across it
 //   classifyScanCoins    UTXOs joined with their provenance classification
-//   provenanceBadgeLabel the display label (owner-approved copy split):
-//                        churn-residual  -> "Toxic waste"
-//                        below-all-tiers -> "Unshufflable — below every pool size"
+//   provenanceBadgeLabel the display label (owner order 2026-12-04):
+//                        shuffled        -> "Incognito"
+//                        toxic (either reason) -> "Unshufflable — below
+//                        every pool size" (the "Toxic waste" label is retired)
 //   signingKeyForCoin    the key that controls one scanned coin
 
 import { type SigningKey, deriveShuffleKey, deriveSigningKey } from "@sidecoin/shared";
@@ -99,20 +100,16 @@ export async function classifyScanCoins(
 }
 
 /**
- * The display label for a coin's provenance (owner-approved split):
- * churn-residual coins render the stark TOXIC WASTE label — they are the
- * visibly-deanonymized churn terminal — while coins that were simply never
- * shufflable render the softer unshufflable label.
+ * The display label for a coin's provenance (owner order 2026-12-04: the
+ * "Toxic waste" label is retired and shuffled coins read Incognito).
+ * Coins no pool can ever handle — churn residuals and never-shufflable
+ * dust alike — share the one unshufflable label.
  */
 export function provenanceBadgeLabel(
   provenance: ShuffleCoinProvenance,
 ): string | null {
-  if (provenance.shuffled) return "Shuffled";
-  if (provenance.toxic) {
-    return provenance.toxicReason === "churn-residual"
-      ? "Toxic waste"
-      : "Unshufflable — below every pool size";
-  }
+  if (provenance.shuffled) return "Incognito";
+  if (provenance.toxic) return "Unshufflable — below every pool size";
   return null;
 }
 

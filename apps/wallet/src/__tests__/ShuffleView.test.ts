@@ -1,10 +1,11 @@
 // apps/wallet/src/__tests__/ShuffleView.test.ts
 //
 // ShuffleView.vue — the one-tap churn surface: the §7 IP caveat, the
-// scan-set coin list with the owner-approved provenance badges (Shuffled /
-// Toxic waste / Unshufflable — below every pool size / Unshuffled), the
-// tier preview, the start wiring into the (mocked) ShuffleChurnDriver,
-// the live panel + stop control, and the driver event feed.
+// scan-set coin list with the owner-ordered provenance badges (Incognito /
+// Unshufflable — below every pool size / Transparent; the 2026-12-04 order
+// retires the "Toxic waste" label), the tier preview, the start wiring
+// into the (mocked) ShuffleChurnDriver, the live panel + stop control,
+// and the driver event feed.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
@@ -177,20 +178,15 @@ describe("ShuffleView", () => {
     const wrapper = await mountView();
     const text = wrapper.text();
 
-    // The owner-approved badge copy split.
-    expect(text).toContain("Shuffled");
-    expect(text).toContain("Toxic waste");
+    // The owner-ordered badge labels (2026-12-04: Toxic waste retired).
+    expect(text).toContain("Incognito");
     expect(text).toContain("Unshufflable — below every pool size");
-    expect(text).toContain("Unshuffled");
+    expect(text).toContain("Transparent");
+    expect(text).not.toContain("Toxic waste");
 
     // The tier preview names the coin's best tier.
     expect(wrapper.find('[data-test="shuffle-tier-preview"]').text()).toContain(
       "Pools at the",
-    );
-
-    // The toxic section renders with the residual reason.
-    expect(wrapper.find('[data-test="shuffle-toxic-section"]').text()).toContain(
-      "churn residual",
     );
   });
 

@@ -338,8 +338,9 @@ function platformHref(platformId: string): string {
             <p v-else class="mt-2 break-all font-mono text-xs text-gray-600">
               {{ l1Address }}
             </p>
-            <!-- eCash Shuffle provenance split (owner order: two balances +
-                 the toxic bucket), over the whole scan set. -->
+            <!-- Incognito/Transparent provenance split (owner order
+                 2026-12-04: two rows — the toxic bucket folds into
+                 Transparent), over the whole scan set. -->
             <div
               v-if="shuffleSummary && shuffleSummary.shuffledCount + shuffleSummary.unshuffledCount + shuffleSummary.toxicCount > 0"
               class="mt-4 space-y-1 border-t border-gray-800 pt-3"
@@ -347,27 +348,17 @@ function platformHref(platformId: string): string {
             >
               <div class="flex items-center justify-between gap-2">
                 <span class="text-sm text-ecash-300">
-                  Shuffled
+                  Incognito
                   <span class="text-gray-500">({{ shuffleSummary.shuffledCount }})</span>
                 </span>
                 <span class="font-mono text-sm text-ecash-300">{{ satsToBtc(shuffleSummary.shuffledSats) }}</span>
               </div>
               <div class="flex items-center justify-between gap-2">
                 <span class="text-sm text-gray-300">
-                  Unshuffled
-                  <span class="text-gray-500">({{ shuffleSummary.unshuffledCount }})</span>
+                  Transparent
+                  <span class="text-gray-500">({{ shuffleSummary.unshuffledCount + shuffleSummary.toxicCount }})</span>
                 </span>
-                <span class="font-mono text-sm text-gray-300">{{ satsToBtc(shuffleSummary.unshuffledSats) }}</span>
-              </div>
-              <div
-                v-if="shuffleSummary.toxicCount > 0"
-                class="flex items-center justify-between gap-2"
-              >
-                <span class="text-sm text-red-300">
-                  Toxic waste
-                  <span class="text-gray-500">({{ shuffleSummary.toxicCount }})</span>
-                </span>
-                <span class="font-mono text-sm text-red-300">{{ satsToBtc(shuffleSummary.toxicSats) }}</span>
+                <span class="font-mono text-sm text-gray-300">{{ satsToBtc(shuffleSummary.unshuffledSats + shuffleSummary.toxicSats) }}</span>
               </div>
             </div>
           </template>

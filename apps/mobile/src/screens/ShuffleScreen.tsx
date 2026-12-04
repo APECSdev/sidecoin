@@ -1,16 +1,18 @@
 // apps/mobile/src/screens/ShuffleScreen.tsx
 //
 // Ported from apps/wallet/src/views/ShuffleView.vue (eCash Shuffle — the
-// one-tap churn surface; owner orders 2026-11-30 + 2026-12-03).
+// one-tap churn surface; owner orders 2026-11-30 + 2026-12-03; the
+// 2026-12-04 order presents the feature as Incognito with the
+// Incognito / Transparent split and retires the "Toxic waste" label).
 //
 // The screen scans the wallet's whole scan set (index-0 + the shuffle
-// account's issued addresses), classifies every coin (Shuffled /
-// Unshuffled / Toxic waste / Unshufflable — below every pool size), and
-// lets the user pick the coin to churn. One tap starts the
-// ShuffleChurnDriver — from there the machine is hands-off: it shuffles
-// the coin, re-registers the change at ITS best tier, and flags the
-// terminal residual toxic waste. The live feed surfaces every driver
-// event; the stop control tears it down.
+// account's issued addresses), classifies every coin (Incognito /
+// Transparent / Unshufflable — below every pool size), and lets the
+// user pick the coin to churn. One tap starts the ShuffleChurnDriver —
+// from there the machine is hands-off: it shuffles the coin,
+// re-registers the change at ITS best tier, and flags the terminal
+// residual unshufflable. The live feed surfaces every driver event;
+// the stop control tears it down.
 //
 // Port substitutions, no logic loss:
 //   • loadWallet()/the API are async in RN — onMount awaits (the async
@@ -75,7 +77,7 @@ function describeEvent(event: ShuffleChurnEvent): string {
     case "churn-continue":
       return `Re-shuffling the change (${satsToBtc(event.remainingSats)} ECX) at the ${satsToBtc(event.nextTierSats)} tier.`;
     case "churn-terminal":
-      return `Churn terminal: ${satsToBtc(event.residualSats)} flagged toxic waste — no pool can ever handle it.`;
+      return `Churn terminal: ${satsToBtc(event.residualSats)} left — no pool can ever handle it.`;
     case "churn-complete":
       return "Churn complete — the coin shuffled entirely; no residual.";
     case "round-aborted":
@@ -85,19 +87,19 @@ function describeEvent(event: ShuffleChurnEvent): string {
   }
 }
 
-/** The owner-approved badge tone + label per classification. */
+/** The badge tone + label per classification (owner order 2026-12-04). */
 function badgeFor(provenance: ShuffleCoinProvenance): {
   label: string;
   tone: "active" | "danger" | "neutral";
 } {
-  if (provenance.shuffled) return { label: "Shuffled", tone: "active" };
+  if (provenance.shuffled) return { label: "Incognito", tone: "active" };
   if (provenance.toxic) {
     return {
-      label: provenanceBadgeLabel(provenance) ?? "Toxic waste",
+      label: provenanceBadgeLabel(provenance) ?? "Unshufflable — below every pool size",
       tone: "danger",
     };
   }
-  return { label: "Unshuffled", tone: "neutral" };
+  return { label: "Transparent", tone: "neutral" };
 }
 
 export function ShuffleScreen(): React.JSX.Element {
@@ -138,7 +140,6 @@ export function ShuffleScreen(): React.JSX.Element {
     null;
 
   const shuffledCoins = coins.filter((c) => c.provenance.shuffled);
-  const toxicCoins = coins.filter((c) => c.provenance.toxic);
 
   const tierPreview = (() => {
     const coin = selectedCoin ?? shufflableCoins[0] ?? null;
@@ -273,7 +274,7 @@ export function ShuffleScreen(): React.JSX.Element {
     <Screen>
       <View style={styles.heading}>
         <Eyebrow>Privacy</Eyebrow>
-        <Title>Shuffle</Title>
+        <Title>Incognito</Title>
         <Body>
           CoinShuffle rounds over public Nostr relays. Pick a coin, tap once —
           the wallet shuffles it, re-shuffles the change, and keeps going until
@@ -399,7 +400,7 @@ export function ShuffleScreen(): React.JSX.Element {
                 "No pool can handle the selected coin's value."}
             </Text>
             <Button
-              label={running ? "Churning…" : "Shuffle this coin"}
+              label={running ? "Churning…" : "Go incognito"}
               disabled={running || shufflableCoins.length === 0}
               fullWidth
               onPress={() => void startChurn()}
@@ -408,33 +409,17 @@ export function ShuffleScreen(): React.JSX.Element {
         ) : null}
       </Card>
 
+      {/* Incognito balance (owner order 2026-12-04: the separate toxic
+          section is removed — unshufflable coins stay in the coin list
+          above with their own badge). */}
       {shuffledCoins.length > 0 ? (
         <Card tone="inset" style={styles.shuffledCard}>
-          <Title>Shuffled</Title>
+          <Title>Incognito</Title>
           <Body>
             {shuffledCoins.length} coin
             {shuffledCoins.length === 1 ? "" : "s"} with round provenance —
             outputs of completed CoinShuffle rounds at fresh addresses.
           </Body>
-        </Card>
-      ) : null}
-
-      {toxicCoins.length > 0 ? (
-        <Card tone="inset" style={styles.toxicCard} testID="shuffle-toxic-section">
-          <Title>Toxic waste</Title>
-          <Body>
-            {toxicCoins.length} coin{toxicCoins.length === 1 ? "" : "s"} no pool
-            can ever handle — they stay publicly linked to their history. Spend
-            them where privacy does not matter.
-          </Body>
-          {toxicCoins.map((coin) => (
-            <Text key={`${coin.utxo.txid}:${coin.utxo.vout}`} style={styles.toxicLine}>
-              {satsToBtc(coin.utxo.valueSats)} ECX —{" "}
-              {coin.provenance.toxicReason === "churn-residual"
-                ? "churn residual"
-                : "below every pool size"}
-            </Text>
-          ))}
         </Card>
       ) : null}
     </Screen>
@@ -555,12 +540,5 @@ const styles = StyleSheet.create({
   },
   shuffledCard: {
     gap: 8,
-  },
-  toxicCard: {
-    gap: 8,
-  },
-  toxicLine: {
-    color: GRAY[300],
-    fontSize: 14,
   },
 });

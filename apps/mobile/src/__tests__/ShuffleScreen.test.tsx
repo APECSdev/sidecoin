@@ -2,9 +2,10 @@
 //
 // ShuffleScreen — the one-tap churn surface (MOBILE port of the wallet's
 // ShuffleView tests): the §7 IP caveat, the scan-set coin list with the
-// owner-approved provenance badges (Shuffled / Toxic waste / Unshufflable —
-// below every pool size / Unshuffled), the tier preview, the start wiring
-// into the (mocked) ShuffleChurnDriver, and the stop control.
+// owner-ordered provenance badges (Incognito / Unshufflable — below every
+// pool size / Transparent; the 2026-12-04 order retires the "Toxic waste"
+// label), the tier preview, the start wiring into the (mocked)
+// ShuffleChurnDriver, and the stop control.
 
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
@@ -197,24 +198,19 @@ describe("ShuffleScreen", () => {
 
     await renderScreen();
 
-    // The owner-approved badge copy split (house gotcha: a label can
-    // render more than once — badge + section header — so use
-    // getAllByText).
-    expect(screen.getAllByText("Shuffled").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Toxic waste").length).toBeGreaterThan(0);
+    // The owner-ordered labels (2026-12-04: Toxic waste retired — house
+    // gotcha: a label can render more than once, so use getAllByText).
+    expect(screen.getAllByText("Incognito").length).toBeGreaterThan(0);
     expect(
       screen.getAllByText("Unshufflable — below every pool size").length,
     ).toBeGreaterThan(0);
-    expect(screen.getAllByText("Unshuffled").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Transparent").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText("Toxic waste")).toHaveLength(0);
 
     // The tier preview names the coin's best tier.
     expect(screen.getByTestId("shuffle-tier-preview").props.children).toContain(
       "Pools at the",
     );
-
-    // The toxic section renders with the residual reason.
-    expect(screen.getByTestId("shuffle-toxic-section")).toBeTruthy();
-    expect(screen.getByText(/churn residual/)).toBeTruthy();
   });
 
   it("starts the churn on one tap and wires stop", async () => {
@@ -233,7 +229,7 @@ describe("ShuffleScreen", () => {
     await renderScreen();
     expect(driverInstances).toHaveLength(0);
 
-    fireEvent.press(screen.getByText("Shuffle this coin"));
+    fireEvent.press(screen.getByText("Go incognito"));
     await waitFor(() => {
       expect(driverInstances).toHaveLength(1);
     });

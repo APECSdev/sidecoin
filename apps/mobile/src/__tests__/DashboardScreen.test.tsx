@@ -453,7 +453,7 @@ describe("DashboardScreen", () => {
     expect(screen.getAllByText("eCash").length).toBeGreaterThan(0);
   });
 
-  it("splits the balance card into Shuffled / Unshuffled / Toxic waste (owner order)", async () => {
+  it("splits the balance card into Incognito / Transparent (owner order 2026-12-04)", async () => {
     mockLoadWallet.mockResolvedValue({
       mnemonic: VALID_12,
       network: "mainnet",
@@ -509,9 +509,11 @@ describe("DashboardScreen", () => {
       },
       { timeout: 4000 },
     );
-    expect(screen.getByText(/Shuffled \(1\)/)).toBeTruthy();
-    expect(screen.getByText(/Unshuffled \(1\)/)).toBeTruthy();
-    expect(screen.getByText(/Toxic waste \(1\)/)).toBeTruthy();
+    // Owner order 2026-12-04: the toxic bucket folds into Transparent
+    // (the churn residual + the plain coin = 2 transparent coins).
+    expect(screen.getByText(/Incognito \(1\)/)).toBeTruthy();
+    expect(screen.getByText(/Transparent \(2\)/)).toBeTruthy();
+    expect(screen.queryByText(/Toxic waste/)).toBeNull();
   });
 
   it("should show a balance skeleton while the L1 balance is in flight", async () => {

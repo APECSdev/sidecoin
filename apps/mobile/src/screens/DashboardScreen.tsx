@@ -378,8 +378,9 @@ export function DashboardScreen(): React.JSX.Element {
                 ) : (
                   <Text style={styles.addressText}>{l1Address}</Text>
                 )}
-                {/* eCash Shuffle provenance split (owner order: two
-                    balances + the toxic bucket). */}
+                {/* Incognito/Transparent provenance split (owner order
+                    2026-12-04: two rows — the toxic bucket folds into
+                    Transparent). */}
                 {shuffleSummary &&
                 shuffleSummary.shuffledCount +
                   shuffleSummary.unshuffledCount +
@@ -388,7 +389,7 @@ export function DashboardScreen(): React.JSX.Element {
                   <View style={styles.shuffleSplit} testID="dashboard-shuffle-split">
                     <View style={styles.splitRow}>
                       <Text style={styles.splitShuffled}>
-                        Shuffled ({shuffleSummary.shuffledCount})
+                        Incognito ({shuffleSummary.shuffledCount})
                       </Text>
                       <Text style={styles.splitShuffledValue}>
                         {satsToBtc(shuffleSummary.shuffledSats)}
@@ -396,22 +397,16 @@ export function DashboardScreen(): React.JSX.Element {
                     </View>
                     <View style={styles.splitRow}>
                       <Text style={styles.splitUnshuffled}>
-                        Unshuffled ({shuffleSummary.unshuffledCount})
+                        Transparent ({shuffleSummary.unshuffledCount +
+                          shuffleSummary.toxicCount})
                       </Text>
                       <Text style={styles.splitUnshuffledValue}>
-                        {satsToBtc(shuffleSummary.unshuffledSats)}
+                        {satsToBtc(
+                          shuffleSummary.unshuffledSats +
+                            shuffleSummary.toxicSats,
+                        )}
                       </Text>
                     </View>
-                    {shuffleSummary.toxicCount > 0 ? (
-                      <View style={styles.splitRow}>
-                        <Text style={styles.splitToxic}>
-                          Toxic waste ({shuffleSummary.toxicCount})
-                        </Text>
-                        <Text style={styles.splitToxicValue}>
-                          {satsToBtc(shuffleSummary.toxicSats)}
-                        </Text>
-                      </View>
-                    ) : null}
                   </View>
                 ) : null}
               </>
@@ -667,15 +662,6 @@ const styles = StyleSheet.create({
   splitUnshuffledValue: {
     fontSize: 14,
     color: GRAY[300],
-    fontFamily: "monospace",
-  },
-  splitToxic: {
-    fontSize: 14,
-    color: "#fca5a5",
-  },
-  splitToxicValue: {
-    fontSize: 14,
-    color: "#fca5a5",
     fontFamily: "monospace",
   },
   addressText: {

@@ -64,7 +64,7 @@ interface FabAction {
 const FAB_ACTIONS: FabAction[] = [
   { icon: "send", label: "Send", route: "send", actionId: "send" },
   { icon: "qr-code", label: "Receive", route: "receive", actionId: "receive" },
-  { icon: "shuffle", label: "Shuffle", route: "shuffle", actionId: "shuffle" },
+  { icon: "visibility-off", label: "Incognito", route: "shuffle", actionId: "shuffle" },
   { icon: "person", label: "Profile", route: "profile", actionId: "profile" },
   { icon: "settings", label: "Settings", route: "settings", actionId: "settings" },
   // "Scan" is Send-with-scanner: the standalone qr-scan route (copy-to-

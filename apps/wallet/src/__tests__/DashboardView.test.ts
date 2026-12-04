@@ -362,7 +362,7 @@ describe("DashboardView.vue", () => {
     expect(wrapper.text()).toContain("eCash");
   });
 
-  it("splits the balance card into Shuffled / Unshuffled / Toxic waste (owner order)", async () => {
+  it("splits the balance card into Incognito / Transparent (owner order 2026-12-04)", async () => {
     await saveWallet(VALID_12, "test-password-123");
     mockGetL1Balance.mockResolvedValue(chainBalance(133700000n, true));
 
@@ -416,9 +416,11 @@ describe("DashboardView.vue", () => {
     }
     expect(split.exists()).toBe(true);
     const text = split.text();
-    expect(text).toContain("Shuffled");
-    expect(text).toContain("Unshuffled");
-    expect(text).toContain("Toxic waste");
+    // Owner order 2026-12-04: Incognito / Transparent (the toxic bucket
+    // folds into Transparent, count + sats).
+    expect(text).toContain("Incognito");
+    expect(text).toContain("Transparent");
+    expect(text).not.toContain("Toxic waste");
   });
 
   it("should show a not-yet-indexed note when the address is unseen", async () => {

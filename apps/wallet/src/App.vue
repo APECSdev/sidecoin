@@ -17,7 +17,7 @@ const links = [
   { to: "/", label: "Home" },
   { to: "/send", label: "Send" },
   { to: "/receive", label: "Receive" },
-  { to: "/shuffle", label: "Shuffle" },
+  { to: "/shuffle", label: "Incognito" },
   { to: "/swap", label: "Swap" },
   { to: "/markets", label: "Markets" },
   { to: "/platforms", label: "Platforms" },

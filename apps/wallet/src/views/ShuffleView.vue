@@ -2,16 +2,17 @@
 // apps/wallet/src/views/ShuffleView.vue
 //
 // eCash Shuffle — the one-tap churn surface (owner orders 2026-11-30 +
-// 2026-12-03: full support, automatic-after-first-tap, two balances,
-// toxic-waste flags).
+// 2026-12-03: full support, automatic-after-first-tap, two balances;
+// 2026-12-04: the feature is presented as Incognito, the balances read
+// Incognito / Transparent, and the "Toxic waste" label is retired).
 //
 // The view scans the wallet's whole scan set (index-0 + the shuffle
-// account's issued addresses), classifies every coin (Shuffled /
-// Unshuffled / Toxic waste / Unshufflable), and lets the user pick the
-// coin to churn. One tap starts the ShuffleChurnDriver — from there the
-// machine is hands-off: it shuffles the coin, re-registers the change at
-// ITS best tier, and flags the terminal residual toxic waste. The live
-// feed surfaces every driver event; the stop control tears it down.
+// account's issued addresses), classifies every coin (Incognito /
+// Transparent / Unshufflable), and lets the user pick the coin to churn.
+// One tap starts the ShuffleChurnDriver — from there the machine is
+// hands-off: it shuffles the coin, re-registers the change at ITS best
+// tier, and flags the terminal residual unshufflable. The live feed
+// surfaces every driver event; the stop control tears it down.
 
 import { computed, onMounted, onUnmounted, ref } from "vue";
 
@@ -80,7 +81,6 @@ const shufflableCoins = computed(() =>
 );
 
 const shuffledCoins = computed(() => coins.value.filter((c) => c.provenance.shuffled));
-const toxicCoins = computed(() => coins.value.filter((c) => c.provenance.toxic));
 
 const tierPreview = computed<string | null>(() => {
   const coin = selectedCoin.value ?? shufflableCoins.value[0] ?? null;
@@ -95,7 +95,7 @@ const tierPreview = computed<string | null>(() => {
 });
 
 function badgeLabel(coin: ScannedCoin): string {
-  return provenanceBadgeLabel(coin.provenance) ?? "Unshuffled";
+  return provenanceBadgeLabel(coin.provenance) ?? "Transparent";
 }
 
 function badgeClass(coin: ScannedCoin): string {
@@ -147,7 +147,7 @@ function describeEvent(event: ShuffleChurnEvent): string {
     case "churn-continue":
       return `Re-shuffling the change (${satsToBtc(event.remainingSats)} ECX) at the ${satsToBtc(event.nextTierSats)} tier.`;
     case "churn-terminal":
-      return `Churn terminal: ${satsToBtc(event.residualSats)} flagged toxic waste — no pool can ever handle it.`;
+      return `Churn terminal: ${satsToBtc(event.residualSats)} left — no pool can ever handle it.`;
     case "churn-complete":
       return "Churn complete — the coin shuffled entirely; no residual.";
     case "round-aborted":
@@ -223,7 +223,7 @@ onUnmounted(() => {
         <p class="text-xs font-black uppercase tracking-[0.25em] text-ecash-400">
           Privacy
         </p>
-        <h1 class="mt-1 text-3xl font-black text-white">Shuffle</h1>
+        <h1 class="mt-1 text-3xl font-black text-white">Incognito</h1>
         <p class="mt-2 max-w-2xl text-sm leading-6 text-gray-300">
           CoinShuffle rounds over public Nostr relays. Pick a coin, tap once —
           the wallet shuffles it, re-shuffles the change, and keeps going
@@ -362,48 +362,24 @@ onUnmounted(() => {
             data-test="shuffle-start"
             @click="startChurn()"
           >
-            {{ running ? "Churning…" : "Shuffle this coin" }}
+            {{ running ? "Churning…" : "Go incognito" }}
           </button>
         </template>
       </div>
 
-      <!-- Shuffled balance -->
+      <!-- Incognito balance (owner order 2026-12-04: the separate toxic
+           section is removed — unshufflable coins stay in the coin list
+           above with their own badge). -->
       <div
         v-if="shuffledCoins.length > 0"
         class="mt-6 rounded-xl border border-ecash-500/40 bg-ecash-950/20 p-5"
       >
-        <h2 class="text-xl font-black text-white">Shuffled</h2>
+        <h2 class="text-xl font-black text-white">Incognito</h2>
         <p class="mt-2 text-sm leading-6 text-gray-300">
           {{ shuffledCoins.length }} coin{{ shuffledCoins.length === 1 ? "" : "s" }} with
           round provenance — outputs of completed CoinShuffle rounds at fresh
           addresses.
         </p>
-      </div>
-
-      <!-- Toxic waste -->
-      <div
-        v-if="toxicCoins.length > 0"
-        class="mt-6 rounded-xl border border-red-500/40 bg-red-950/20 p-5"
-        data-test="shuffle-toxic-section"
-      >
-        <h2 class="text-xl font-black text-red-200">Toxic waste</h2>
-        <p class="mt-2 text-sm leading-6 text-gray-300">
-          {{ toxicCoins.length }} coin{{ toxicCoins.length === 1 ? "" : "s" }} no pool can
-          ever handle — they stay publicly linked to their history. Spend them
-          where privacy does not matter.
-        </p>
-        <ul class="mt-3 space-y-1">
-          <li
-            v-for="coin in toxicCoins"
-            :key="`${coin.utxo.txid}:${coin.utxo.vout}`"
-            class="text-sm text-gray-300"
-          >
-            {{ satsToBtc(coin.utxo.valueSats) }} ECX —
-            {{ coin.provenance.toxicReason === "churn-residual"
-              ? "churn residual"
-              : "below every pool size" }}
-          </li>
-        </ul>
       </div>
     </template>
   </section>

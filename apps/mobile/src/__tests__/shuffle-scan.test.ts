@@ -3,9 +3,10 @@
 // MOBILE PORT of the wallet's scan-set tests (Jest globals + the
 // AsyncStorage-backed registry). The wallet's scan set: keys = the index-0 signing key + every
 // registered shuffle-account key; the UTXO fetch fans out across the
-// whole set; the provenance badge labels follow the owner-approved copy
-// split (churn-residual -> "Toxic waste", below-all-tiers -> the softer
-// unshufflable label); and the per-coin signing-key lookup works.
+// whole set; the provenance badge labels follow the owner order
+// 2026-12-04 (shuffled -> "Incognito"; either toxic reason -> the one
+// unshufflable label — the "Toxic waste" label is retired); and the
+// per-coin signing-key lookup works.
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -64,8 +65,8 @@ describe("walletScanKeys", () => {
   });
 });
 
-describe("provenanceBadgeLabel (owner-approved copy split)", () => {
-  it("churn-residual renders the stark Toxic waste label", () => {
+describe("provenanceBadgeLabel (owner order 2026-12-04 — Toxic waste retired)", () => {
+  it("churn-residual renders the unshufflable label", () => {
     expect(
       provenanceBadgeLabel({
         key: "a",
@@ -74,10 +75,10 @@ describe("provenanceBadgeLabel (owner-approved copy split)", () => {
         toxicReason: "churn-residual",
         source: "own-round",
       }),
-    ).toBe("Toxic waste");
+    ).toBe("Unshufflable — below every pool size");
   });
 
-  it("below-all-tiers renders the softer unshufflable label", () => {
+  it("below-all-tiers renders the same unshufflable label", () => {
     expect(
       provenanceBadgeLabel({
         key: "a",
@@ -89,10 +90,10 @@ describe("provenanceBadgeLabel (owner-approved copy split)", () => {
     ).toBe("Unshufflable — below every pool size");
   });
 
-  it("shuffled coins render Shuffled; plain coins render nothing", () => {
+  it("shuffled coins render Incognito; plain coins render nothing", () => {
     expect(
       provenanceBadgeLabel({ key: "a", shuffled: true, toxic: false, source: "tx-shape" }),
-    ).toBe("Shuffled");
+    ).toBe("Incognito");
     expect(
       provenanceBadgeLabel({ key: "a", shuffled: false, toxic: false, source: "tx-shape" }),
     ).toBeNull();
