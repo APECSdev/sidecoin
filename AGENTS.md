@@ -37,6 +37,7 @@ depends on `@sidecoin/mobile` or `@sidecoin/desktop`.
 | `apps/desktop` | `@sidecoin/desktop` | Tauri + Rust + Vue desktop wallet. |
 | `apps/mobile` | `@sidecoin/mobile` | React Native wallet (Android/F-Droid first). Encrypted keystore. See below. |
 | `apps/smarthub` | `@sidecoin/smarthub` | Vue "Smart Hub" portal challenge landing page. |
+| `apps/liquidity` | `@sidecoin/liquidity` | The eCash Shuffle liquidity player — an ordinary participant keeping tier pools formable. Node bundle, deployed on orch-1. Not imported by anything. |
 
 `packages/src/` is a stale generated `bindings.ts` placeholder; ignore it.
 
@@ -1073,13 +1074,39 @@ commit c503572) → wallet integration — SHIPPED on BOTH wallets
 churn-driver (dd604f9…ecd36cd), web UI (/shuffle view + dashboard split +
 scan-set Send) (cb90652), the FULL mobile port incl. screen + FAB action
 (3a50a69); automatic-after-first-tap churn, toxic-waste flags — see
-docs/HANDOFF-SIDECOIN-20261203-SHUFFLE-WALLETS.md) → liquidity bot
-(public relays; owner decision pending on funding/custody) → live pilot
+docs/HANDOFF-SIDECOIN-20261203-SHUFFLE-WALLETS.md) → liquidity bot — SHIPPED
++ LIVE ON ORCH-1 2026-12-04 (apps/liquidity: multi-seat ordinary player,
+one esbuild bundle under docker node:22-alpine, signet pilot awaiting
+funding; mainnet funding/custody remains the owner decision) → live pilot
 (needs a coin ≥ tier + feeShare on the device: fund ≥ 0.00100268 ECX). OG posters for new pages: use the
 og-banner skill
 (.agents/skills/og-banner) — the flux-1-schnell + Inter recipe is scripted
 and reusable. The 14px font floor (Key conventions #17) is the same owner
 session's order.
+
+**INCOGNITO RELABEL + SIGNET TESTING + WIRE v0.6 (owner orders 2026-12-04,
+session commits d7ff08d/72834ee/2326b30/33799a7/e2fc69a):** the feature
+now presents as **Incognito** (screen title, stack header, web nav, FAB
+action — icon visibility-off); the balance split reads **Incognito /
+Transparent** (the former toxic bucket folds INTO Transparent so the split
+sums); the **"Toxic waste" label is RETIRED** everywhere user-visible —
+churn-residual and below-all-tiers coins share the one "Unshufflable —
+below every pool size" badge (same threshold condition), the separate
+toxic section on the Incognito screens is removed, internal identifiers
+(route names, actionIds, toxic* data fields) untouched. Testing moved to
+**SIGNET** (owner: "DO PROPER TESTING", 5 ECX on the signet wallet):
+wire v0.6 adds a ["network", chainId] tag to every kind-20010 registration
+(#network subscription filter + intake drop) so signet/mainnet/betanet
+pools never collide on the shared public relays; the fixed relay-test
+vectors are regenerated via the committed tool
+packages/shared/scripts/regen-shuffle-relay-vectors.mjs. LP hosts:
+**orch-1 AND apecsdev are both available** (owner order) — the signet LP
+runs on orch-1 (docker node:22-alpine, ~/shuffle-liquidity/, funding
+address prints at boot, state = mnemonic + account-101 counter). The
+**CashFusion (eCashFusion) workstream is BEGUN** — study + build plan at
+docs/ECASHFUSION-INTEGRATION-STUDY.md (resolves the toxic-waste residue
+by variable-amount fusion; the fusion server host is the owner decision
+blocking the core build).
 
 **COIN SPLIT HELPER SHIPPED + LIVE-PROVEN (session end 2026-12-02, commits
 f8b41a8 + 39289ca + b05811e, all CI-green + deployed):** the Toolbox
@@ -1170,19 +1197,18 @@ pnpm --filter @sidecoin/<pkg> test|type-check
 Always re-run the affected package's `test` + `type-check` after edits; both
 must be green before commit.
 
-**Test baselines** (`pnpm --filter <pkg> test`; after the 2026-12-02
-coin-split session — Split Helper + Checker + legacy destinations):
-shared 530 at the 2026-12-02 session end (the shuffle suite grew it; 1
-known timing failure: shuffle-round's N=4 restart exceeds vitest's 5s
-default under load-13 — passes on timing, needs a testTimeout bump,
-second team's call) · wallet 512 baseline (currently red against the
-second team's in-flight `api/index.ts` WIP + the documented
-zz-thunder-diag live-network flake — theirs to reconcile) · web 120 ·
-explorer 43 · desktop 69 · smarthub 5 · mobile 376 (29 suites;
-`--maxWorkers=2` under host load; ConnectScreen connect-flow waitFors
-carry explicit 15s timeouts — the crypto+fetch flow blew the 5s default
-under load, 2026-12-02) · api-client 12 · observability 17.
-sidecoin-api (separate repo): 71. Run suites SERIALLY on this host —
+**Test baselines** (`pnpm --filter <pkg> test`; after the 2026-12-04
+Incognito/signet session — all verified on the apecsdev build VPS):
+shared **529 passed + 1 skip** · wallet **565 committed** files/39 suites
+(the 576 local count includes the 11 git-excluded zz-* live-network
+harness tests — those never run in CI and fail on any box without the
+scratch wallet + markers) · web 120 + astro check 0 errors · explorer 43 ·
+desktop 69 · smarthub 5 · mobile **439** (37 suites; known flake: the
+Incognito screen's FIRST test can hit the real-BIP-39 PBKDF2 cold start
+under parallel workers — passes 5/5 in isolation; `--maxWorkers=2`
+under host load) · api-client 12 · observability 17. liquidity: no test
+suite (tsc only, clean). sidecoin-api (separate repo): 71. Run suites
+SERIALLY on this host —
 parallel runs under its load-13 produce starvation flakes that all pass
 in isolation.
 
