@@ -1,11 +1,17 @@
 ---
 // apps/web/src/components/Footer.astro
 //
-// Global marketing-site footer. Links every top-level page plus the main
-// product/download destinations so users can navigate the whole site from
-// the footer.
+// Global marketing-site footer. Links every top-level page plus the
+// main product/download destinations, the eCash protocol spec pages,
+// and community outlets. The brand column carries the site icon, the
+// mainnet-first tagline, and a live sidechain count computed from the
+// authoritative registry.
+
+import { SIDECHAINS } from "../data/sidechains";
 
 const WALLET_URL = "https://wallet.sidecoin.app/";
+
+const activeCount = SIDECHAINS.filter((sc) => sc.status === "active").length;
 
 const pageLinks = [
   { href: "/", label: "Home" },
@@ -15,6 +21,10 @@ const pageLinks = [
   { href: "/founders", label: "Founders" },
   { href: "/pro", label: "Sidecoin PRO" },
   { href: "/benefits", label: "PRO Benefits" },
+];
+
+// The open eCash protocol specifications published by the project.
+const specLinks = [
   { href: "/ecash-connect", label: "eCash Connect" },
   { href: "/shuffle", label: "eCash Shuffle" },
   { href: "/fusion", label: "eCashFusion" },
@@ -33,26 +43,29 @@ const communityLinks = [
 ];
 ---
 
-<footer class="border-t border-gray-800 bg-gray-950">
-  <div class="mx-auto max-w-5xl px-6 py-12">
-    <div class="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+<footer class="bg-gray-950">
+  <!-- Emerald hairline separating the footer from the page -->
+  <div aria-hidden="true" class="h-px bg-gradient-to-r from-transparent via-ecash-500/50 to-transparent"></div>
+
+  <div class="mx-auto max-w-6xl px-6 py-14">
+    <div class="grid gap-10 md:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]">
+      <!-- Brand -->
       <div>
-        <a href="/" class="text-lg font-bold text-ecash-400 no-underline hover:no-underline">
-          <span aria-hidden="true">Sidecoin</span>
-          <span class="sr-only">Sidecoin</span>
+        <a href="/" class="inline-flex items-center gap-2.5 no-underline hover:no-underline">
+          <img src="/favicon-48x48.png" alt="" width="32" height="32" class="h-8 w-8" decoding="async" />
+          <span class="text-2xl font-extrabold tracking-tight text-ecash-400"><span aria-hidden="true">Sidecoin</span><span class="sr-only">Sidecoin</span></span>
         </a>
         <p class="mt-3 max-w-sm text-sm leading-6 text-gray-400">
-          Open-source wallet for eCash. BIP-300/301 Drivechains
-          with sidechains live at launch.
+          Open-source wallet for eCash. BIP-300/301 Drivechains —
+          live on mainnet today.
         </p>
-        <a
-          href={WALLET_URL}
-          class="mt-5 inline-flex rounded-lg bg-ecash-600 px-4 py-2 text-sm font-semibold text-white no-underline transition-colors hover:bg-ecash-500 hover:no-underline"
-        >
-          Launch Wallet
-        </a>
+        <span class="mt-5 inline-flex items-center gap-2 rounded-full border border-ecash-500/30 bg-gray-950/70 px-3 py-1.5 text-sm font-semibold text-gray-300">
+          <span class="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-ecash-400"></span>
+          {activeCount} sidechains live on mainnet
+        </span>
       </div>
 
+      <!-- Pages -->
       <div>
         <h2 class="text-sm font-semibold uppercase tracking-widest text-gray-500">
           Pages
@@ -61,7 +74,7 @@ const communityLinks = [
           {pageLinks.map((l) => (
             <a
               href={l.href}
-              class="block text-sm text-gray-300 no-underline transition-colors hover:text-white hover:no-underline"
+              class="block text-sm text-gray-300 no-underline transition-all hover:translate-x-0.5 hover:text-ecash-300 hover:no-underline"
             >
               {l.label}
             </a>
@@ -69,6 +82,24 @@ const communityLinks = [
         </nav>
       </div>
 
+      <!-- Specs -->
+      <div>
+        <h2 class="text-sm font-semibold uppercase tracking-widest text-gray-500">
+          Specs
+        </h2>
+        <nav class="mt-4 space-y-2" aria-label="Footer specs">
+          {specLinks.map((l) => (
+            <a
+              href={l.href}
+              class="block text-sm text-gray-300 no-underline transition-all hover:translate-x-0.5 hover:text-ecash-300 hover:no-underline"
+            >
+              {l.label}
+            </a>
+          ))}
+        </nav>
+      </div>
+
+      <!-- Product -->
       <div>
         <h2 class="text-sm font-semibold uppercase tracking-widest text-gray-500">
           Product
@@ -77,7 +108,7 @@ const communityLinks = [
           {productLinks.map((l) => (
             <a
               href={l.href}
-              class="block text-sm text-gray-300 no-underline transition-colors hover:text-white hover:no-underline"
+              class="block text-sm text-gray-300 no-underline transition-all hover:translate-x-0.5 hover:text-ecash-300 hover:no-underline"
               {...(l.external ? { target: "_blank", rel: "noopener" } : {})}
             >
               {l.label}
@@ -86,6 +117,7 @@ const communityLinks = [
         </nav>
       </div>
 
+      <!-- Community -->
       <div>
         <h2 class="text-sm font-semibold uppercase tracking-widest text-gray-500">
           Community
@@ -94,7 +126,7 @@ const communityLinks = [
           {communityLinks.map((l) => (
             <a
               href={l.href}
-              class="block text-sm text-gray-300 no-underline transition-colors hover:text-white hover:no-underline"
+              class="block text-sm text-gray-300 no-underline transition-all hover:translate-x-0.5 hover:text-ecash-300 hover:no-underline"
               {...(l.external ? { target: "_blank", rel: "noopener" } : {})}
             >
               {l.label}
@@ -104,7 +136,7 @@ const communityLinks = [
       </div>
     </div>
 
-    <div class="mt-10 flex flex-col gap-3 border-t border-gray-800 pt-6 text-sm text-gray-500 sm:flex-row sm:items-center sm:justify-between">
+    <div class="mt-12 flex flex-col gap-3 border-t border-gray-800 pt-6 text-sm text-gray-500 sm:flex-row sm:items-center sm:justify-between">
       <p>© {new Date().getFullYear()} Sidecoin. All rights reserved.</p>
       <p>Built for Drivechains.</p>
     </div>
