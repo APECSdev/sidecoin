@@ -27,5 +27,8 @@ web wallet's substrate — independent client, minimal drift:
   type scale (14px floor), full-pill components, content-colored state
   layers, motion tokens
 
-Ed25519 updater signatures ship in this release; the update service
-itself is not wired yet (no endpoints) — a later release adds it.
+Ed25519 updater signing KEYS are provisioned for this release
+(keypair generated 2026-12-04, CI secrets set, pubkey in the config),
+but the bundles themselves are NOT signature-stamped yet — Tauri v2
+requires `createUpdaterArtifacts: true` for that, which flips on in
+the next release together with the update service endpoints.

@@ -1742,7 +1742,11 @@ master copy at the LOCAL VM ~/secrets/sidecoin-desktop/ (owner backs it
 up offline from there); both GitHub secrets set
 (TAURI_SIGNING_PRIVATE_KEY + TAURI_SIGNING_PRIVATE_KEY_PASSWORD); pubkey
 wired into tauri.conf.json (updater endpoints stay EMPTY — no update
-service exists yet; signatures ship so future installs can verify).
+service exists yet). CORRECTION (verified post-ship): v26.12.4's
+bundles are NOT signature-stamped — Tauri v2 only signs with
+bundle.createUpdaterArtifacts: true, which this config predates; flip
+it + add *.sig to the release upload globs when the update service
+wires up.
 Versions reconciled to 26.12.4 across package.json + Cargo.toml +
 Cargo.lock (hand-edit of the sidecoin entry — no cargo needed) +
 tauri.conf.json + the Settings debug line + its test pin. CHANGELOG.md
@@ -1762,3 +1766,15 @@ and there is no active MacInCloud account — Windows + Linux binaries
 ONLY for now (the universal-binary recipe is preserved in comments at
 build-macos; restore it + the macos-latest matrix leg when resolved).
 Tag v26.12.4 was deleted and re-pushed on the fix commit.
+
+SHIPPED — v26.12.4 (run 47427412132, attempt 2, published
+2026-12-04T21:43:13Z): the FIRST desktop binaries in repo history.
+ci-gate green (ubuntu-24.04 + windows-latest), one mobile-flake rerun
+(PlatformDetailScreen cold-start timeout, the documented flake class —
+439/440, green on rerun; if it recurs, run the gate's mobile step with
+--maxWorkers=2 per the AGENTS mitigation). Artifacts LIVE:
+Sidecoin_26.12.4_amd64.AppImage (97 MB) · .deb (11 MB) ·
+Sidecoin-26.12.4-1.x86_64.rpm (11 MB) · x64-setup.exe (6 MB) ·
+x64_en-US.msi (9.5 MB) — github.com/APECSdev/sidecoin/releases/tag/
+v26.12.4. The .sig updater signatures did NOT ship (see correction
+above).
