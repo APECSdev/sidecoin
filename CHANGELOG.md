@@ -1,3 +1,5 @@
+<!-- Release-notes style (owner rule 2026-12-04): full lines, normal wrapping — one paragraph or bullet per line, never hard-wrapped. Release text names what shipped; no platform/infra reasons. -->
+
 # Changelog
 
 ## 26.12.4 — First desktop release (Linux · Windows)

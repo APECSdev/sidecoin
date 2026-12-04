@@ -1865,3 +1865,12 @@ commit's CHANGELOG mid-session; both strays were caught + cancelled and
 the body restored via `gh release edit`. Fix release text with
 `gh release edit` ONLY; move a tag only before its release exists, or
 cancel the triggered run immediately.
+
+RELEASE-NOTES STYLE — STANDING RULE FOR ALL FUTURE RELEASES (owner
+order 2026-12-04): CHANGELOG.md and every release body are written in
+FULL LINES with normal wrapping — one paragraph or bullet per line, NO
+hard-wrapped/truncated lines (the source reads like prose; the viewer
+wraps). Together with the same-day public-artifact rule: release text
+names what SHIPPED — never cut platforms, infrastructure, or business
+reasons. Applies to: CHANGELOG.md (the create-release body_path), the
+tag annotation, and any `gh release edit --notes`.

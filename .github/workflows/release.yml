@@ -178,6 +178,10 @@ jobs:
         run: xvfb-run --auto-servernum pnpm --filter @sidecoin/desktop test:e2e
 
   # ── GitHub Release ────────────────────────────────────────
+  # Release-notes style (owner rule 2026-12-04): CHANGELOG.md and the
+  # release body use FULL LINES — one paragraph or bullet per line, no
+  # hard-wrapping. Release text names what SHIPPED; no platform/infra
+  # reasons ever appear in public release artifacts.
 
   create-release:
     needs: ci-gate
