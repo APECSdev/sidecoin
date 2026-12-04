@@ -1855,3 +1855,13 @@ docs/HANDOFF-SIDECOIN-20261202-SHUFFLE-CORE.md. Desktop port order:
 - Box workflow: rsync + md5-verify BOTH sides before every box run (a
   broken && chain once shipped half a diff); CI=true in the container
   guards the desktop postinstall; the box copy is NOT a git repo.
+
+RELEASE-TAG DISCIPLINE (learned live, 2026-12-04): NEVER force-move a
+published release tag. Every tag ref update fires the `on: push: tags`
+trigger — the scrub-round move (tag pushed BEFORE that round's commit
+landed, so it pinned the pre-scrub commit) spawned a stray full release
+run (47434854622) that rewrote the published release body from the tag
+commit's CHANGELOG mid-session; both strays were caught + cancelled and
+the body restored via `gh release edit`. Fix release text with
+`gh release edit` ONLY; move a tag only before its release exists, or
+cancel the triggered run immediately.
