@@ -186,9 +186,6 @@ importers:
 
   apps/liquidity:
     dependencies:
-      '@scure/bip39':
-        specifier: 1.6.0
-        version: 1.6.0
       '@sidecoin/shared':
         specifier: workspace:*
         version: link:../../packages/shared
