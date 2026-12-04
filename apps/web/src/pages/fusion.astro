@@ -272,15 +272,21 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   <section id="status" class="mx-auto max-w-3xl px-6 pb-24 pt-12">
     <h2 class="text-2xl font-bold text-white">7 · Status</h2>
     <p class="mt-3 text-base leading-6 text-gray-300">
-      In design. The shared protocol core (Pedersen commitments, Chaum
-      blind signatures, the phase machine, the OP_RETURN transaction
-      assembly) is being built in
-      <code class="text-ecash-300">packages/shared/src/fusion/</code>
-      alongside the shipped shuffle core; the reference coordinator daemon
-      (open source, for anyone to run) and the wallet wiring follow.
-      eCashFusion is developed <strong class="text-white">in parallel with eCash
-      Shuffle</strong> — the CoinJoin alone is not enough; the residue must
-      have a real solution before Incognito goes to the community.
+      Building. The shared protocol core (Pedersen commitments, Chaum
+      blind signatures — wallet verifier side) is live in
+      <code class="text-ecash-300">packages/shared/src/fusion/</code>,
+      and the reference coordinator daemon — open source, for anyone to
+      run — is shipping in
+      <code class="text-ecash-300">apps/fusion-coord/</code> (Rust,
+      dockerized): the full round engine, the pinned-key BIP-340 identity,
+      the deterministic blame machinery, and the
+      <strong class="text-white">cross-language parity suite</strong> that
+      proves the daemon and the wallets agree byte-for-byte on every
+      cryptographic rule. The Nostr transport wire and the wallet "Fuse"
+      wiring follow. eCashFusion is developed
+      <strong class="text-white">in parallel with eCash Shuffle</strong> —
+      the CoinJoin alone is not enough; the residue must have a real
+      solution before Incognito goes to the community.
     </p>
     <h3 class="mt-8 text-xl font-bold text-white">Changelog</h3>
     <ul class="mt-3 space-y-2 text-base leading-6 text-gray-300">
@@ -291,6 +297,13 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         the pinned-key trust model (default pin: Sidecoin), direct
         player→verifier blame routing, the owner-approved round
         parameters, and the two-engine Incognito wallet UX.
+      </li>
+      <li>
+        <strong class="text-white">v0.1.1</strong> — 2026-12-04 — the
+        coordinator daemon lands: Rust, dockerized (a 13 MB image), with
+        the cross-language parity vectors pinning the Rust daemon and
+        the TypeScript wallet verifier to the same bytes, and the
+        official BIP-340 test vectors pinning the identity layer.
       </li>
     </ul>
   </section>

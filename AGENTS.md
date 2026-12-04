@@ -1084,6 +1084,64 @@ og-banner skill
 and reusable. The 14px font floor (Key conventions #17) is the same owner
 session's order.
 
+**ECASHFUSION — RUST COORDINATOR DAEMON SHIPPED v0.1 (owner orders
+2026-12-04, third batch): the coordinator is RUST (owner picked Rust
+over Python after weighing lineage-vs-binary), DOCKERIZED from day one
+for Akash/Flux Cloud later, and LIVE IN THE REPO at `apps/fusion-coord/`
+— NOT the laptop: ALL Rust compiles run on the approved build boxes
+only. THE TWO APPROVED BUILD BOXES (owner order, reasserted 2026-12-04):
+`apecsdev` = the LOCAL VirtualBox VM (APECS-dev, 4 vCPU / 7.8 GB,
+ssh alias apecsdev → 127.0.0.1:2222, cargo 1.98.1) and
+`apecsdev-namecheap` = the REMOTE Namecheap VPS (8 vCPU / 11 GB,
+root@153.79.252.163, docker 29.1.3). The laptop host builds NOTHING,
+ever — the owner re-ordered mid-session; even the vector-regen node
+script should run on a build box going forward.** Shipped in v0.1:
+- `packages/shared/src/fusion/vectors.json` — the CROSS-LANGUAGE PARITY
+  VECTORS, the neutral oracle between the Rust daemon and the TS wallet
+  verifier: generated from the PRODUCTION TS functions by
+  `packages/shared/scripts/regen-fusion-vectors.mjs` (committed-tool
+  pattern; scalar secrets derive from sha256 of fixed public labels),
+  consumed by BOTH suites (TS: 29 vector tests; Rust: 6 parity tests).
+  RULE: no crypto-rule change on either side without regenerating the
+  vectors and landing BOTH suites in the same change. Test-support-only
+  export `blindMessageFixed` in the TS module (constant blinders destroy
+  unlinkability in production — nothing in the wallets imports it).
+- `apps/fusion-coord/` (k256, pure-Rust, no unsafe): crypto.rs (Pedersen
+  H + commitments + blind Schnorr — byte-matches the vectors),
+  schnorr.rs (BIP-340 identity signing — pinned against the OFFICIAL
+  bitcoin/bips vectors, all 19: 5 deterministic signs incl. the
+  empty-message case + every verify-failure vector;
+  tests/bip340_vectors.json), identity.rs (the pinned-key identity +
+  NIP-01 announcements, byte-compatible with the wallets' relay.ts
+  nostrEventId/verify), round.rs (the full phase machine: blind
+  homomorphic balance checks, excess-fee bounds, duplicate rejection,
+  token-bound intake, fee-arithmetic nets, session hash, OP_RETURN tx
+  skeleton, blame checks), proof.rs (ECDH+AES-256-CBC+HMAC proof
+  envelopes + the deterministic X-based verifier assignment; IV = 16
+  zero bytes is the PINNED v0.1 assumption — change BOTH sides together
+  if upstream differs), player.rs (simulation-side player obligations,
+  porting to @sidecoin/shared next).
+- Engine test receipts (all on the VM): parity 6/6, round engine 7/7
+  (honest full round + every lie caught at its proper net), BIP-340
+  1/1 (19 official cases) = 14 green. Docker: multi-stage alpine image
+  13.2MB, BUILT AND RUN on the Namecheap VPS — the full synthetic round
+  (3 players × 23 components, 69 tokens, 69 sealed proofs verified
+  clean) completes in-container; keygen generates identities.
+- Rust build lessons (k256 0.13.4 API): `Scalar::generate_biased`,
+  `<Scalar as Reduce<U256>>::reduce_bytes` (not from_bytes_reduced),
+  `mul_mod_special(&rhs, Limb(0x1000003D1))` for secp256k1 field math,
+  `U256::to_le_bytes` in fp_pow (BE byte-order bug bit-reversed the
+  exponent — H derivation failed until fixed), compressed-point
+  y-parity lives in the HEADER byte (as_bytes()[0]), BIP-340 nonce =
+  d'⊕tagged_hash("BIP0340/aux",aux) ‖ P.x ‖ m (raw message — the
+  challenge and nonce both), Cargo.lock committed (application crate).
+- NOT yet (the wire tranche): the Nostr transport (relay client,
+  gift-wrap intake, sealed announcements), BIP-143 sighash signature
+  verification of assembled transactions, the serve mode, and the
+  registry/image push for Akash/Flux (ghcr.io under APECSdev is the
+  natural choice — OWNER DECISION at review). The liquidity PLAYER is
+  NOT affected: it stays TypeScript, live on orch-1.
+
 **ECASHFUSION — OWNER DECISIONS 2026-12-04 (second batch, same day; the
 architecture is DECIDED and the core build is UNDERWAY):** (1) **NO
 sidecoin-api Worker** — the fusion coordinator is a **DAEMON ANYONE CAN

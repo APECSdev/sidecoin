@@ -170,6 +170,30 @@ mirroring `shuffle-round.test.ts`).
    (§6); only the coordinator-daemon integration waits on nothing —
    the architecture is decided.
 
+## 5a. Owner language decision (2026-12-04, third batch) — RUST
+
+The coordinator daemon is written in **Rust** (owner order; Python was
+the alternative considered — lineage with the reference CashFusion
+server — but the single-static-binary story won for the decentralized
+deployment target). It is **dockerized from day one** for Akash /
+Flux Cloud. The crate lives at `apps/fusion-coord/` and is BUILT AND
+TESTED on the approved build boxes only (the apecsdev local VirtualBox
+VM and the apecsdev-namecheap remote VPS — NEVER the laptop host).
+
+**Shipped in v0.1 (same day):** the cryptographic core (Pedersen +
+blind Schnorr + the BIP-340 pinned identity), the full round phase
+machine with the deterministic blame machinery, the cross-language
+parity vectors (the neutral oracle shared with the TS wallet
+verifier), the official BIP-340 vector suite, and a 13 MB alpine
+docker image verified running the full synthetic round on the
+Namecheap VPS. 14 tests green. Cross-implementation discipline: no
+crypto rule changes on either side without regenerating the vectors
+and landing BOTH suites in the same change.
+
+**The liquidity PLAYER stays TypeScript** (live on orch-1) — it is an
+ordinary CoinShuffle player, not a coordinator; the fusion coordinator
+language order never applied to it.
+
 ## 6. Immediate next steps (this workstream)
 
 1. Owner answers §5 (server host is the long pole — everything else is
