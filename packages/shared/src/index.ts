@@ -9,4 +9,5 @@ export * from "./types";
 export * from "./wallet";
 export * from "./tx";
 export * from "./shuffle";
+export * from "./fusion";
 export * from "./connect";

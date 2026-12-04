@@ -26,6 +26,11 @@
       "import": "./src/shuffle/index.ts",
       "require": "./src/shuffle/index.ts"
     },
+    "./fusion": {
+      "types": "./src/fusion/index.ts",
+      "import": "./src/fusion/index.ts",
+      "require": "./src/fusion/index.ts"
+    },
     "./types": {
       "types": "./src/types/index.ts",
       "import": "./src/types/index.ts",
