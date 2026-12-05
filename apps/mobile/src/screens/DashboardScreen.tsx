@@ -408,7 +408,9 @@ export function DashboardScreen(): React.JSX.Element {
                       the value returns to its original position and the
                       sparkline pushes NOTHING down (owner order
                       2026-12-05). */}
-                  <View style={styles.sparkFloat}>
+                  {/* Owner order 2026-12-05: the BALANCE sparkline sits
+                      a bit LOWER than its price-card twin. */}
+                  <View style={[styles.sparkFloat, styles.sparkFloatBalance]}>
                     <Sparkline
                       points={balanceSpark}
                       testID="balance-spark"
@@ -443,9 +445,10 @@ export function DashboardScreen(): React.JSX.Element {
                         one line, no wrap. */}
                     <Text style={styles.addressEnd}>{l1Address.slice(0, 8)}</Text>
                     <Text style={styles.addressDot}>·</Text>
-                    <Text style={styles.addressMid}>{l1Address.slice(8, 16)}</Text>
-                    <Text style={styles.addressEllipsis}>…</Text>
-                    <Text style={styles.addressMid}>{l1Address.slice(-14, -6)}</Text>
+                    {/* RN ignores margins on nested Text spans — the
+                        ellipsis spacing must be literal characters
+                        (owner order 2026-12-05). */}
+                    <Text style={styles.addressMid}>{`  ${l1Address.slice(8, 16)}  …  ${l1Address.slice(-14, -6)}  `}</Text>
                     <Text style={styles.addressDot}>·</Text>
                     <Text style={styles.addressEnd}>{l1Address.slice(-6)}</Text>
                   </Text>
@@ -622,11 +625,21 @@ export function DashboardScreen(): React.JSX.Element {
                   {formatSats(totalSats)}{" "}
                   <Text style={styles.balanceUnit}>ECX</Text>
                 </Text>
+                {/* The platforms value in the active display currency —
+                    same treatment as the wallet balance (owner order
+                    2026-12-05). */}
+                {marketPrice && totalSats > 0n ? (
+                  <Text style={styles.fiatValue}>
+                    ≈ ${fiatValueOf(totalSats, marketPrice.price_usd)} USD
+                  </Text>
+                ) : null}
                 {/* Owner order 2026-12-05: Title-cased with LIVE
                     emphasized, MAX contrast — pure white, not the grey
                     ramp. */}
                 <Text style={styles.platformsLiveLine}>
-                  {fundedCount}{" "}
+                  {/* The count in the value's orange (owner order
+                      2026-12-05). */}
+                  <Text style={styles.platformsCountWord}>{fundedCount}</Text>{" "}
                   {platformCountLabel === "platform" ? "Platform" : "Platforms"}{" "}
                   <Text style={styles.platformsLiveWord}>LIVE</Text> On Mainnet
                 </Text>
@@ -815,9 +828,15 @@ const styles = StyleSheet.create({
   // The Platforms count line (owner order 2026-12-05): max contrast —
   // pure white, LIVE emphasized in bold.
   platformsLiveLine: {
-    fontSize: 14,
+    // Slightly larger per the owner order (2026-12-05).
+    fontSize: 16,
     fontWeight: "600",
     color: "#ffffff",
+  },
+  platformsCountWord: {
+    // The same orange as the ECX value above (owner order 2026-12-05).
+    color: ECASH[400],
+    fontWeight: "800",
   },
   platformsLiveWord: {
     fontWeight: "900",
@@ -837,6 +856,11 @@ const styles = StyleSheet.create({
     right: 0,
     justifyContent: "center",
     alignItems: "flex-end",
+  },
+  // Nudges the wallet-balance sparkline a bit further down (owner
+  // order 2026-12-05).
+  sparkFloatBalance: {
+    paddingTop: 12,
   },
   splitRow: {
     flexDirection: "row",
@@ -890,12 +914,7 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: "700",
   },
-  // The ellipsis — spaced off the segments around it (owner order
-  // 2026-12-05).
-  addressEllipsis: {
-    color: GRAY[400],
-    marginHorizontal: 4,
-  },
+
   sourcePill: {
     backgroundColor: GRAY[800],
     borderRadius: 999,

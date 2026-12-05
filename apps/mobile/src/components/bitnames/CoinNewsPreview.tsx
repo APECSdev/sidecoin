@@ -258,10 +258,6 @@ export function CoinNewsPreview({
             </View>
 
             <Title style={styles.heroTitle}>Coin News</Title>
-            <Text style={styles.heroBody}>
-              Signed news posts, weekly broadcasts, and BitNames-linked messages,
-              indexed on-chain.
-            </Text>
             {feedsError ? (
               <Text style={styles.warningText}>{feedsError}</Text>
             ) : null}
@@ -608,7 +604,7 @@ const styles = StyleSheet.create({
   sectionSeparator: {
     height: 1,
     backgroundColor: GRAY[800],
-    marginVertical: 16,
+    marginVertical: 8,
   },
   feedFooter: {
     borderTopWidth: 1,
