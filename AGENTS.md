@@ -1550,6 +1550,47 @@ in isolation.
    - `estimateP2wpkhFee/Vsize` take an optional recipient script-size param
      (default 22, exact golden parity when omitted).
 
+## Crypto verification discipline (standing rule, born 2026-12-05)
+
+A full working day was lost to a wrong conclusion ("our chains use
+single-SHA256 BIP-143") whose sole root cause was an API artifact:
+**@noble/curves 2.x `sign()`/`verify()` hash the message by default; only
+`{ prehash: false }` treats the argument as an already-computed digest.** A
+diagnostic script called bare `verify(sig, digest, pub)`, so it validated
+against `sha256(digest)` — and `sha256(sha256(preimage))` is exactly the
+STANDARD double-SHA BIP-143 sighash. Every "single-SHA" verdict that
+followed was that artifact misread as a chain-consensus discovery. The
+production code was never wrong (every live ECDSA site passes
+`{ prehash: false }` explicitly: deposit.ts:540, shuffle/tx.ts:212/231,
+shuffle/keys.ts). The spec text, both audited libraries (bitcoinjs
+`hash256`, `@scure/btc-signer` `sha256x2`), the Ledger device, and every
+confirmed signature on every chain are the STANDARD double-SHA convention.
+
+Binding on every session (agents and humans alike):
+
+1. **Every ECDSA sign/verify over a digest passes `{ prehash: false }`
+   explicitly** — production code AND scratch/diagnostic tooling. The
+   semantics are pinned permanently by
+   `packages/shared/src/__tests__/ecdsa-semantics.test.ts` (which also pins
+   the BIP-143 official example signature against its own published
+   double-SHA sighash — the anti-dote to this exact trap).
+2. **No crypto verdict is reportable without a known-good control through
+   the identical code path.** Before claiming anything about chain
+   conventions, run the same tool over a signature KNOWN to be standard
+   (the BIP-143 example, or a library-signed control). No control, no
+   verdict.
+3. **A hand-rolled tool that contradicts the spec text + deployed
+   libraries loses by default.** When your measurement surprises you,
+   suspect the instrument first — especially when the standard is
+   implemented everywhere else and working in production.
+4. **Confirmations that share one tool are not independent.** A sweep of
+   N signatures through the same broken `verify()` is one measurement,
+   not N. Cross-check through a different implementation — or the chain
+   itself: broadcast acceptance/rejection is the only consensus arbiter.
+5. **A failing test pin while implementing an analysis-derived change is a
+   premise attack** — stop and re-derive, do not debug around the failure.
+   (On 2026-12-05 the suite caught a wrong "fix" exactly this way.)
+
 ## Versioning (apps/mobile)
 
 **The Android version is DATE-BASED and `versionCode` is EIGHT digits
