@@ -436,6 +436,21 @@ export function DashboardScreen(): React.JSX.Element {
                     />
                   </View>
                 </View>
+                {/* The EXACT sats (owner order 2026-12-05): the 4-decimal
+                    display rounds at the 10,000-sat boundary, which hides
+                    the fee ledger (the owner: "how can it show 5.00 ECX
+                    when the fusion rounds require fees?") — the exact
+                    figure sits under the rounded big number so every
+                    paid fee stays visible. */}
+                <Text style={styles.exactSatsText} testID="balance-exact-sats">
+                  {(scanTotalSats !== null && scanTotalSats > 0n
+                    ? scanTotalSats
+                    : l1Balance
+                      ? l1Balance.totalSats
+                      : 0n
+                  ).toLocaleString("en-US")}{" "}
+                  sats exactly
+                </Text>
                 {/* The wallet's value in the active display currency (owner
                     order 2026-12-05) — USD today; the currency selector
                     drives it once the FX feed lands. */}
@@ -771,6 +786,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     color: GRAY[200],
+  },
+  exactSatsText: {
+    marginTop: 2,
+    fontSize: 14,
+    fontWeight: "400",
+    // Grey ramp — supporting detail, not the hero figure.
+    color: GRAY[300],
   },
   fiatValue: {
     marginTop: 4,

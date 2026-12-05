@@ -337,6 +337,16 @@ export class FusionRunner {
     void this.loop();
   }
 
+  /**
+   * Let the JS thread breathe. A secp256k1 sign is a ~660 ms synchronous
+   * block on-device (owner report 2026-12-05: launch "COMPLETELY BLOCKS
+   * THE UI — can't get the FAB to open"); yielding between signs lets
+   * press handlers + renders run between the blocks.
+   */
+  private static async yieldToUI(): Promise<void> {
+    await new Promise<void>((resolve) => setTimeout(resolve, 16));
+  }
+
   /** Adopt a fresh persisted session (same identity + announcement). */
   private async adoptPersistedSession(): Promise<void> {
     const persisted = await loadFreshSession();
@@ -403,11 +413,14 @@ export class FusionRunner {
       ],
       0,
     );
-    crumbs.forEach((utxo, i) => {
+    for (let i = 0; i < crumbs.length; i += 1) {
+      const utxo = crumbs[i]!;
       const key = signingKeyForCoin(utxo, keys);
       if (!key) throw new Error("No Signing Key Found for a Toxic Crumb");
       tx.signInput(i, key.privateKey);
-    });
+      // YIELD between signs (each is a ~660 ms JS-thread block).
+      await FusionRunner.yieldToUI();
+    }
     const txid = await fusionBroadcast(tx.toHex(), this.chainUrl);
     this.deps.emit({
       kind: "feed",
@@ -478,7 +491,11 @@ export class FusionRunner {
       [{ scriptHex: bytesToHex(key.scriptPubKey), amountSats: payout }],
       0,
     );
-    live.forEach(({ secretKey }, i) => tx.signInput(i, secretKey));
+    for (let i = 0; i < live.length; i += 1) {
+      tx.signInput(i, live[i]!.secretKey);
+      // YIELD between signs (each is a ~660 ms JS-thread block).
+      await FusionRunner.yieldToUI();
+    }
     const txid = await fusionBroadcast(tx.toHex(), this.chainUrl);
     // The sweep's output carries the lineage forward (a sweep is not a
     // round — the depth stays at the deepest input's).

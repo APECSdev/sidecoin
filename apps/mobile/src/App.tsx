@@ -21,7 +21,7 @@
 // equivalent surface.
 
 import React, { useEffect } from "react";
-import { StatusBar } from "react-native";
+import { InteractionManager, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { NavigationContainer } from "@react-navigation/native";
@@ -76,10 +76,19 @@ function App(): React.JSX.Element {
   }, []);
 
   // Incognito mode (owner order 2026-12-05): the Settings toggle persists;
-  // if the user left it ON, re-engage the churn on launch. The controller
-  // handles the no-wallet case by publishing a waiting state.
+  // if the user left it ON, re-engage the churn on launch. DEFERRED until
+  // the UI is interactive (owner report: the launch re-arm COMPLETELY
+  // BLOCKED the UI — the FAB would not open) — the re-arm's synchronous
+  // crypto (HD scans + sweep signing, a ~660 ms block per secp256k1 sign)
+  // shares the single JS thread with press handlers; InteractionManager +
+  // a 2 s floor gives the first render + navigation time to settle first.
   useEffect(() => {
-    void resumeIncognitoIfEnabled();
+    const timer = setTimeout(() => {
+      InteractionManager.runAfterInteractions(() => {
+        void resumeIncognitoIfEnabled();
+      });
+    }, 2_000);
+    return () => clearTimeout(timer);
   }, []);
 
   return (
