@@ -1102,8 +1102,24 @@ session's order.
 
 **ECASHFUSION — RUST COORDINATOR DAEMON SHIPPED v0.1 AND MOVED TO
 HUSH YOUR MONEY (owner orders 2026-12-04, third + fourth batch): the
+**THE WALLET-PLAYER HANDOFF (2026-12-05): read
+`../hushyourmoney/docs/FUSION-SIDECOIN-HANDOFF-2026-12-05.md` FIRST in
+any fusion-integration session — THREE coordinator pools are LIVE on
+signet (pins in §1; pools 2/3 each hold 2 operator bots, so ANY single
+funded wallet completes a real round in ~10–12 min; single-user proof:
+tx `0096e121…` block 1912), and the handoff carries the full
+player-port contract (§4: join → register → 23 components → BIP-143
+sign → skeleton verify → receipt) to port from the Rust reference
+(`daemons/fusion-coord/src/live_player.rs`). Verified live from our
+VPS 2026-12-05: pools 2/3 announcing on offchain.pub, tier 100M sats,
+feerate 2, 23 comps. The wallet-side PLAYER half (the port) is NOT
+implemented yet — `packages/shared/src/fusion/` is the verifying half
+only. Signet consensus constants: nVersion=2, nSequence=0xfffffffd
+(RBF), nLockTime=0 — NO replay marker on signet. Trust list = the
+three pins.**
+
 coordinator is RUST (owner picked Rust over Python after weighing
-lineage-vs-binary), DOCKERIZED from day one for Akash/Flux Cloud — and
+lineage-vs-binary), DOCKERIZED from day one for Akash/Flux Cloud — and,
 by a LATER OWNER ORDER it does NOT live in this repo: the crate moved
 to the Hush Your Money repo (github.com/APECSdev/hushyourmoney,
 public) at `fusion-coord/` (repo root — NOT under their daemons/ tree:
