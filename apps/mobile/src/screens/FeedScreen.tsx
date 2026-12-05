@@ -99,8 +99,12 @@ export function FeedScreen(): React.JSX.Element {
 
   return (
     <Screen>
-      <Eyebrow>Feed</Eyebrow>
-      <Title>Feed</Title>
+      {/* Rebranded SOCIAL (owner order 2026-12-05) — the full Nostr
+          client for eCash community engagement ships in a future
+          session; the live Coin News stream stays the content for
+          now (docs/HANDOFF-SIDECOIN-SOCIAL-REBRAND.md). */}
+      <Eyebrow>Social</Eyebrow>
+      <Title>Social</Title>
       <Subtitle>
         Live Coin News posts from the US Weekly and Japan Weekly feeds, in one
         continuous scroll.

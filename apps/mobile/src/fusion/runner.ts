@@ -196,7 +196,13 @@ export class FusionRunner {
     this.pool = new ShuffleRelayPool({ urls: [...relays] });
     this.sessionSecret = randomBytes(32);
     // x-only session pubkey (the gift wraps' #p tag + the subscription).
-    this.sessionPub = shufflePublicKeyHex(this.sessionSecret);
+    // X-ONLY (64 hex) — the coordinator addresses its replies to the
+    // RUMOR's sender pubkey, which the Rust reference creates from
+    // pubkey_x_only ([u8; 32]). shufflePublicKeyHex returns the 33-byte
+    // COMPRESSED key (66 hex chars): a #p filter on that NEVER matches
+    // the coordinator's replies — the joins were accepted but no
+    // nonce points could ever arrive (2026-12-05).
+    this.sessionPub = shufflePublicKeyHex(this.sessionSecret).slice(2);
     this.pin = FUSION_COORDINATOR_PINS[deps.poolIndex ?? 1]!;
     this.chainUrl = deps.chainUrl ?? FUSION_SIGNET_CHAIN_URL;
     this.nowMs = deps.nowMs ?? Date.now;

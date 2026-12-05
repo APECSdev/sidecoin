@@ -112,7 +112,13 @@ export function wrapFusionRumor(opts: WrapFusionRumorOptions): NostrEvent {
 }
 
 function sessionPublicKeyOf(secretKey: Uint8Array): string {
-  return fusionSessionPublicKeyHex(secretKey);
+  // X-ONLY (64 hex) — the Rust reference's create_rumor takes
+  // sender_pub_x: &[u8; 32] and hex::encodes it. shufflePublicKeyHex
+  // returns the COMPRESSED key (33 bytes / 66 hex chars), which nostr-tools'
+  // validateEvent rejects (^[a-f0-9]{64}$) — the on-device
+  // "can't serialize event with wrong or missing properties" crash
+  // at the JOIN publish (2026-12-05).
+  return fusionSessionPublicKeyHex(secretKey).slice(2);
 }
 
 export interface UnwrappedFusionReply {

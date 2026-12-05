@@ -282,8 +282,12 @@ export function ShuffleScreen(): React.JSX.Element {
         </Card>
       ) : null}
 
+      {/* Owner order 2026-12-05: the live status panel sat on the
+          accent tone's #431407 burnt-orange and the owner HATED it —
+          the panel now sits on the standard dark surface (white text
+          unchanged). */}
       {incognito.enabled && (incognito.running || incognito.status === "done" || incognito.status === "failed" || incognito.status === "waiting") ? (
-        <Card tone="accent" style={styles.livePanel} testID="shuffle-live-panel">
+        <Card tone="surface" style={styles.livePanel} testID="shuffle-live-panel">
           <View style={styles.liveStatusRow}>
             {incognito.running ? (
               <View
@@ -298,10 +302,13 @@ export function ShuffleScreen(): React.JSX.Element {
               {incognito.statusDetail ? ` — ${incognito.statusDetail}` : ""}
             </Text>
           </View>
+          {/* Owner order 2026-12-05: the timers split the row into two
+              EVEN columns, each centered — "Current State" +
+              "Total Session". */}
           <View style={styles.timerRow}>
             {stateElapsed !== null ? (
               <View style={styles.timerCell}>
-                <Text style={styles.timerLabel}>In this state</Text>
+                <Text style={styles.timerLabel}>Current State</Text>
                 <Text style={styles.timerValue} testID="shuffle-state-timer">
                   {stateElapsed}
                 </Text>
@@ -309,7 +316,7 @@ export function ShuffleScreen(): React.JSX.Element {
             ) : null}
             {sessionElapsed !== null ? (
               <View style={styles.timerCell}>
-                <Text style={styles.timerLabel}>Session</Text>
+                <Text style={styles.timerLabel}>Total Session</Text>
                 <Text style={styles.timerValue} testID="shuffle-session-timer">
                   {sessionElapsed}
                 </Text>
@@ -518,6 +525,10 @@ const styles = StyleSheet.create({
     gap: SPACE[300],
   },
   timerCell: {
+    // Two even columns across the row, centered (owner order
+    // 2026-12-05).
+    flex: 1,
+    alignItems: "center",
     gap: SPACE[25],
   },
   timerLabel: {

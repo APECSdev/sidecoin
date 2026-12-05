@@ -127,9 +127,9 @@ function treeText(node: unknown): string {
 }
 
 describe("FeedScreen (purely real Coin News)", () => {
-  it("renders the feed heading", () => {
+  it("renders the Social heading (rebrand 2026-12-05)", () => {
     render(<FeedScreen />);
-    expect(screen.getAllByText("Feed").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Social").length).toBeGreaterThan(0);
   });
 
   it("renders real Coin News posts as individual feed rows", async () => {

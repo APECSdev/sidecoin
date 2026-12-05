@@ -29,6 +29,7 @@ jest.mock("@react-navigation/native", () => ({
 // The dashboard's own ScrollView pads its content by the safe-area top
 // inset (fdroiddata!50457 note 4064134145 — titles rendered under the
 // status bar). Zero insets keep layout assertions deterministic.
+jest.mock("react-native-vector-icons/MaterialIcons", () => "Icon");
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
@@ -427,7 +428,7 @@ describe("DashboardScreen", () => {
     // beforeEach cleared storage, so loadWallet() resolves null.
     render(<DashboardScreen />);
     await waitFor(() => {
-      expect(screen.getByText("L1 Wallet Balance")).toBeTruthy();
+      expect(screen.getByText("eCash Wallet Balance")).toBeTruthy();
     });
     expect(screen.getByText(/Wallet setup required/)).toBeTruthy();
     expect(mockGetL1Balance).not.toHaveBeenCalled();

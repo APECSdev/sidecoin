@@ -29,8 +29,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from "react-native";
+import MaterialIcons from "react-native-vector-icons/MaterialIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -60,6 +62,7 @@ import { claimAlphaGrant } from "../alpha";
 import { AlphaMeter } from "../components/AlphaMeter";
 import { CoinNewsPreview } from "../components/bitnames/CoinNewsPreview";
 import { ECASH, GRAY } from "../theme/colors";
+import { ACTIVE_OPACITY } from "../theme/state";
 import { Badge, Button, Card, Eyebrow, Muted, Skeleton, Title } from "../components/ui";
 import type { RootStackParamList } from "../navigation/types";
 
@@ -353,7 +356,7 @@ export function DashboardScreen(): React.JSX.Element {
               inflow fan-out below. */}
           <Card style={styles.balanceCard}>
             <View style={styles.balanceHeader}>
-              <Text style={styles.smallLabel}>L1 Wallet Balance</Text>
+              <Text style={styles.smallLabel}>eCash Wallet Balance</Text>
               <View style={styles.chainPill}>
                 <Text style={styles.chainPillText}>{networkLabel}</Text>
               </View>
@@ -386,7 +389,7 @@ export function DashboardScreen(): React.JSX.Element {
               <>
                 <Text style={styles.balanceValue}>
                   {satsToBtc(l1Balance ? l1Balance.totalSats : 0n)}{" "}
-                  <Text style={styles.balanceUnit}>eCash</Text>
+                  <Text style={styles.balanceUnit}>ECX</Text>
                 </Text>
                 {/* The wallet's value in the active display currency (owner
                     order 2026-12-05) — USD today; the currency selector
@@ -402,14 +405,20 @@ export function DashboardScreen(): React.JSX.Element {
                     confirm and are indexed.
                   </Text>
                 ) : (
-                  <Text style={styles.addressText} testID="dashboard-wallet-address">
-                    {/* High-contrast head + checksum tail (owner order
-                        2026-12-05: the address "nearly blended into the
-                        background") — the bright ends are what a human
-                        compares, the muted middle carries the rest. */}
-                    <Text style={styles.addressEnd}>{l1Address.slice(0, 10)}</Text>
-                    <Text style={styles.addressMid}>{l1Address.slice(10, -6)}</Text>
-                    <Text style={styles.addressEnd}>{l1Address.slice(-6)}</Text>
+                  <Text
+                    style={styles.addressText}
+                    testID="dashboard-wallet-address"
+                    numberOfLines={1}
+                  >
+                    {/* High-contrast head + checksum tail with a CENTER
+                        ellipsis — one line, no wrap, the bech32 checksum
+                        stays visible, and enough of each end shows that
+                        the bright/muted highlighting reads clearly
+                        (owner orders 2026-12-05: "truncated too much" +
+                        "removed the highlighting" — widen both ends). */}
+                    <Text style={styles.addressEnd}>{l1Address.slice(0, 18)}</Text>
+                    <Text style={styles.addressMid}>…</Text>
+                    <Text style={styles.addressEnd}>{l1Address.slice(-12)}</Text>
                   </Text>
                 )}
                 {/* Incognito/Transparent provenance split (owner order
@@ -426,7 +435,8 @@ export function DashboardScreen(): React.JSX.Element {
                         Incognito ({shuffleSummary.shuffledCount})
                       </Text>
                       <Text style={styles.splitShuffledValue}>
-                        {satsToBtc(shuffleSummary.shuffledSats)}
+                        {satsToBtc(shuffleSummary.shuffledSats)}{" "}
+                        <Text style={styles.splitUnit}>ECX</Text>
                       </Text>
                     </View>
                     <View style={styles.splitRow}>
@@ -438,37 +448,54 @@ export function DashboardScreen(): React.JSX.Element {
                         {satsToBtc(
                           shuffleSummary.unshuffledSats +
                             shuffleSummary.toxicSats,
-                        )}
+                        )}{" "}
+                        <Text style={styles.splitUnit}>ECX</Text>
                       </Text>
                     </View>
                   </View>
                 ) : null}
                 {/* Money actions in the balance card (owner order
-                    2026-12-05) — Send / Receive / Scan below the split.
-                    Scan is Send-with-scanner (the FAB convention: a scan
-                    must land on the pre-populated form). */}
-                <View style={styles.balanceActions}>
-                  <Button
-                    label="Send"
-                    size="sm"
-                    variant="secondary"
-                    style={styles.balanceAction}
+                    2026-12-05, extended same day): a SEGMENTED CONTROL —
+                    one full-width connected bar, icon + label per
+                    segment. Scan is Send-with-scanner (the FAB
+                    convention: a scan must land on the pre-populated
+                    form). Static styles only — css-interop drops
+                    function styles in release builds (gotcha 17). */}
+                <View style={styles.balanceActions} testID="balance-action-row">
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Send"
+                    activeOpacity={ACTIVE_OPACITY}
                     onPress={() => navigation.navigate("send")}
-                  />
-                  <Button
-                    label="Receive"
-                    size="sm"
-                    variant="secondary"
-                    style={styles.balanceAction}
+                    style={styles.balanceSegment}
+                  >
+                    <MaterialIcons name="send" size={16} color={GRAY[200]} />
+                    <Text style={styles.balanceSegmentLabel}>Send</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Receive"
+                    activeOpacity={ACTIVE_OPACITY}
                     onPress={() => navigation.navigate("receive")}
-                  />
-                  <Button
-                    label="Scan"
-                    size="sm"
-                    variant="secondary"
-                    style={styles.balanceAction}
+                    style={[styles.balanceSegment, styles.balanceSegmentDivider]}
+                  >
+                    <MaterialIcons name="qr-code" size={16} color={GRAY[200]} />
+                    <Text style={styles.balanceSegmentLabel}>Receive</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Scan"
+                    activeOpacity={ACTIVE_OPACITY}
                     onPress={() => navigation.navigate("send", { autoScan: true })}
-                  />
+                    style={[styles.balanceSegment, styles.balanceSegmentDivider]}
+                  >
+                    <MaterialIcons
+                      name="qr-code-scanner"
+                      size={16}
+                      color={GRAY[200]}
+                    />
+                    <Text style={styles.balanceSegmentLabel}>Scan</Text>
+                  </TouchableOpacity>
                 </View>
               </>
             )}
@@ -611,13 +638,35 @@ const styles = StyleSheet.create({
   balanceCard: {
     padding: 24,
   },
+  // The segmented action bar (owner order 2026-12-05): full card
+  // width, connected segments — the row carries the border + radius,
+  // the middle segments carry 1px dividers.
   balanceActions: {
     flexDirection: "row",
-    gap: 8,
     marginTop: 12,
+    borderWidth: 1,
+    borderColor: GRAY[700],
+    borderRadius: 10,
+    overflow: "hidden",
+    // Inset-dark bar on the surface card — the inset/surface tone pair.
+    backgroundColor: GRAY[950],
   },
-  balanceAction: {
+  balanceSegment: {
     flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+  },
+  balanceSegmentDivider: {
+    borderLeftWidth: 1,
+    borderLeftColor: GRAY[700],
+  },
+  balanceSegmentLabel: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: GRAY[200],
   },
   fiatValue: {
     marginTop: 4,
@@ -721,6 +770,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
+  },
+  splitUnit: {
+    // The ECX unit after the Incognito/Transparent values (owner order
+    // 2026-12-05).
+    fontSize: 14,
+    fontFamily: undefined,
+    fontWeight: "600",
   },
   splitShuffled: {
     fontSize: 14,

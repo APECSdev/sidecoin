@@ -1289,6 +1289,16 @@ The second team's UNCOMMITTED `apps/wallet/src/api/index.ts` (Tier-A
 deposit tracker on their committed `L1TxStatus`) was in flight all
 session — stage explicit paths only, never `git add -A`.
 
+**SOCIAL REBRAND (owner order 2026-12-05): the "Feed" tab is now
+"Social" — the FULL Nostr client for eCash community engagement is a
+FUTURE SESSION.** The label + icon swap shipped (tab label "Social",
+`forum` glyph, FeedScreen eyebrow/title; internal route name stays
+"feed"). That session's entry point:
+`docs/HANDOFF-SIDECOIN-SOCIAL-REBRAND.md` — read it FIRST; it carries
+the owner's mission statement, the already-shipped Nostr machinery the
+client builds on (relay pool, NIP-44/NIP-59, identity key), and the
+identity/custody questions to ask BEFORE building.
+
 **REVISIT (owner note 2026-12-05): the Coin News feed is STALE and must be
 re-examined.** The on-device news looked "VERY old" and the live probe
 confirms it: the adapter's `/v1/coin-news` index serves nothing newer than

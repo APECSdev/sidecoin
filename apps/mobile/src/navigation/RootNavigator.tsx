@@ -99,7 +99,11 @@ const FAB_HIDDEN_ROUTES: readonly string[] = ["main", "onboarding"];
 const TAB_ICONS: Record<keyof TabParamList, string> = {
   dashboard: "dashboard",
   platforms: "layers",
-  feed: "rss-feed",
+  // Owner order 2026-12-05: the Feed tab is rebranded SOCIAL — a
+  // full Nostr client for eCash community engagement ships in a
+  // future session (docs/HANDOFF-SIDECOIN-SOCIAL-REBRAND.md). The
+  // internal route name stays "feed" (routes are never renamed).
+  feed: "forum",
   explore: "public",
 };
 
@@ -147,7 +151,7 @@ function MainTabs(): React.JSX.Element {
         <Tab.Screen
           name="feed"
           component={FeedScreen}
-          options={{ tabBarLabel: "Feed" }}
+          options={{ tabBarLabel: "Social" }}
         />
         <Tab.Screen
           name="explore"
