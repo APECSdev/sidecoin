@@ -25,6 +25,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { canShuffleAtAnyTier } from "@sidecoin/shared";
 import { loadWallet } from "../keystore";
+import { startKeepAlive, stopKeepAlive } from "../keepalive";
 import { ShuffleChurnDriver, type ChurnInput, type ShuffleChurnEvent } from "./round-driver";
 import {
   FusionRunner,
@@ -278,6 +279,10 @@ function onFusionEvent(event: FusionRunnerEvent): void {
       statusDetail: event.detail ?? null,
       running: event.status !== "Stopped",
     });
+    // The depth target completing stops the engine from inside — the
+    // foreground service must release with it (the notification is the
+    // service's contract; nothing is running to keep alive).
+    if (event.status === "Done") stopKeepAlive();
     return;
   }
   feedCounter += 1;
@@ -311,6 +316,8 @@ let cycleBusy = false;
 function stopMachine(): void {
   activeFusionRunner?.stop();
   activeFusionRunner = null;
+  // Release the foreground service — nothing is running to keep alive.
+  stopKeepAlive();
   activeDriver?.stop();
   activeDriver = null;
   publish({
@@ -466,6 +473,10 @@ async function startMachine(): Promise<void> {
     targetRounds: depth.fusions,
   });
   activeFusionRunner = runner;
+  // THE FOREGROUND SERVICE (owner order 2026-12-05): the engine must
+  // survive screen-off Doze + backgrounding — the user cannot be
+  // expected to keep the app in the foreground during a round.
+  startKeepAlive("Incognito is fusing your coins in the background.");
   void runner.start();
   cycleBusy = false;
 }

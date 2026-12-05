@@ -3,6 +3,7 @@
 package app.sidecoin
 
 import android.app.Application
+import app.sidecoin.keepalive.KeepAlivePackage
 import app.sidecoin.scanner.ZxingQrScannerPackage
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
@@ -29,6 +30,10 @@ class MainApplication : Application(), ReactApplication {
                     // for why the VisionCamera scanner could not be used in an
                     // F-Droid build.
                     add(ZxingQrScannerPackage())
+                    // The Incognito foreground-service bridge (the fusion
+                    // engine must survive screen-off Doze — owner order
+                    // 2026-12-05).
+                    add(KeepAlivePackage())
                 }
 
             override fun getJSMainModuleName(): String = "index"

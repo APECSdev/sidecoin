@@ -10,6 +10,18 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
 
+    <!-- Incognito foreground service (owner order 2026-12-05: the fusion
+         engine MUST survive screen-off Doze + backgrounding). FOREGROUND_SERVICE
+         + the dataSync type permission (API 34+ requires the type-specific
+         grant), WAKE_LOCK for the partial lock that holds the CPU, and
+         POST_NOTIFICATIONS for the persistent low-importance notification
+         Android requires in exchange (on 13+ without the runtime grant the
+         SERVICE STILL RUNS — only the notification is hidden). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:name=".MainApplication"
         android:label="@string/app_name"
@@ -30,6 +42,18 @@
             Inert on the fdroid flavor, which ships no Sentry classes.
         -->
         <meta-data android:name="io.sentry.auto-init" android:value="false" />
+
+        <!--
+            The Incognito foreground service: keeps the fusion engine's
+            sockets + timers alive through screen-off (Doze) and app
+            backgrounding, holding a partial WakeLock and a persistent
+            low-importance notification. Never exported — only the app's own
+            KeepAlive native module may start it.
+        -->
+        <service
+            android:name=".keepalive.FusionKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!--
             FOSS QR scanner (CameraX + ZXing). Launched by the ZxingQrScanner
