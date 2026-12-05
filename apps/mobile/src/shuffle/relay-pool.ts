@@ -402,7 +402,18 @@ export class ShuffleRelayPool {
       if (!sub || typeof event?.id !== "string") return;
       if (sub.seen.has(event.id)) return;
       sub.seen.add(event.id);
-      sub.onEvent(event as unknown as NostrEvent, entry.url);
+      // ISOLATION (2026-12-05 incident): a throwing handler must never
+      // escape into the socket dispatch and kill the frame pipeline —
+      // the whole subscription went silent the moment one round-skeleton
+      // event hit a bad path. Log + keep serving frames.
+      try {
+        sub.onEvent(event as unknown as NostrEvent, entry.url);
+      } catch (error) {
+        console.error(
+          `[relay ${entry.url}] event handler threw (kind ${(event as { kind?: unknown }).kind}):`,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
       return;
     }
     if (type === "OK") {

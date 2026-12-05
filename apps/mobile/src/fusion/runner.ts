@@ -546,6 +546,12 @@ export class FusionRunner {
         await this.signaturePhase(announcement, round);
       } catch (error) {
         if (this.stopped) return;
+        // THE DIAG RING gets the error too (2026-12-05 incident: a
+        // skeleton-phase throw was feed-only — invisible to every diag
+        // pull while the loop silently re-climbed or died).
+        warn(
+          `[fusion] loop error: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+        );
         this.deps.emit({
           kind: "error",
           message: error instanceof Error ? error.message : String(error),
@@ -742,12 +748,16 @@ export class FusionRunner {
     announcement: NostrEvent,
     roundEvent: NostrEvent,
   ): Promise<void> {
+    warn("[fusion] signature phase: parsing skeleton");
     const params = parseAnnouncementContent(announcement.content)!;
     const roundKeyHex = params.roundKeyHex;
     const payload = parseRoundContent(roundEvent.content)!;
     const tx = fusionSkeletonToTx(payload.skeleton);
     const expectedTxid = tx.txidHex();
     const fee = tx.feeSats();
+    warn(
+      `[fusion] skeleton ok: ${payload.skeleton.inputs.length} inputs / ${payload.skeleton.outputs.length} outputs, fee ${fee}, txid ${expectedTxid.slice(0, 12)}…`,
+    );
 
     this.deps.emit({
       kind: "status",
@@ -760,6 +770,7 @@ export class FusionRunner {
     });
 
     // Find + sign every skeleton input that is ours.
+    warn("[fusion] signature phase: scanning skeleton inputs for ours");
     const entries: { index: number; sigHex: string; pubkeyHex: string }[] = [];
     for (let index = 0; index < payload.skeleton.inputs.length; index++) {
       const input = payload.skeleton.inputs[index]!;
@@ -788,6 +799,7 @@ export class FusionRunner {
     if (entries.length === 0) {
       throw new Error("Our UTXO Is Not in the Published Skeleton");
     }
+    warn(`[fusion] signature phase: signed ${entries.length} of our input(s)`);
 
     const content = JSON.stringify(
       sigsContent(payload.sessionHashHex, entries),
