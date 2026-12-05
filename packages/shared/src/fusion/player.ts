@@ -1,0 +1,360 @@
+// packages/shared/src/fusion/player.ts
+//
+// eCashFusion — the PLAYER-SIDE obligations (the port of
+// hush daemons/fusion-coord/src/player.rs + the live player's material
+// builder, byte-parity via the existing vector-pinned primitives in
+// pedersen.ts / blind-signature.ts):
+//
+// Per player (CashFusion Phase 3, adapted):
+//   • 23 components: inputs / outputs / blanks, each with a random salt;
+//   • per-component commitments: Hash(Salt, component) + a Pedersen
+//     commitment under a fresh nonce + a fresh communication key;
+//   • the summed opening (k_total, the declared excess) — the excess
+//     fee is the player's fee contribution above the component fees;
+//   • Hash(X) with the secret X kept for the blame phase;
+//   • 23 blind-signature requests over hex(Hash(Salt, component)) —
+//     the anti-stuffing tokens the covert components carry.
+//
+// The wallet shape (the handoff §4.2 — port from day one): a player
+// may carry MULTIPLE inputs, every UTXO carries its OWN spending key,
+// and the outputs are FRESH keys in a MIXED-DENOMINATION allocation
+// (round amounts at varied granularities + the organic remainder —
+// never even splits, never clones).
+
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+
+/** The curve order (noble 2.2.0's canonical scalar field — the house
+ * pattern: Point.Fn.ORDER, NOT CURVE.n, whose typing wobbles). */
+const N = secp256k1.Point.Fn.ORDER;
+import { sha256 } from "@noble/hashes/sha256.js";
+import { bytesToHex, hexToBytes, randomBytes } from "@noble/hashes/utils";
+
+import {
+  blindMessage,
+  unblindSignature,
+  type BlindedChallenge,
+  type FusionToken,
+} from "./blind-signature";
+import { commitAmount, componentCommitAmountSats, randomPedersenNonce } from "./pedersen";
+import { FUSION_DUST_LIMIT_SATS, fusionHash160 } from "./bip143";
+import {
+  componentSaltHash,
+  type FusionComponent,
+  type FusionComponentBody,
+  type FusionComponentCommitment,
+  type FusionRegistration,
+} from "./wire";
+
+// ---- the announced round parameters -------------------------------------
+
+/** The announced pool parameters (sized from the 21010 content). */
+export interface FusionRoundParams {
+  tierSats: bigint;
+  feerateSatPerVb: number;
+  minExcessSats: number;
+  maxExcessSats: number;
+  componentsPerPlayer: number;
+  networkId: string;
+}
+
+export const DEFAULT_FUSION_PARAMS: Omit<FusionRoundParams, "networkId"> = {
+  tierSats: 100_000_000n,
+  feerateSatPerVb: 2,
+  minExcessSats: 30,
+  maxExcessSats: 100_000,
+  componentsPerPlayer: 23,
+};
+
+/** A P2WPKH input's component fee at the announced feerate (68 vB). */
+export function inputComponentFeeSats(params: FusionRoundParams): bigint {
+  return BigInt(params.feerateSatPerVb) * 68n;
+}
+
+/** A P2WPKH output's component fee at the announced feerate (31 vB). */
+export function outputComponentFeeSats(params: FusionRoundParams): bigint {
+  return BigInt(params.feerateSatPerVb) * 31n;
+}
+
+// ---- the player's input/output wallet shape ------------------------------
+
+/** One REAL input UTXO — every UTXO carries its OWN spending key
+ * (the fleet-evolution shape: fused outputs return under fresh keys). */
+export interface FusionPlayerInput {
+  readonly txidHex: string;
+  readonly vout: number;
+  readonly amountSats: bigint;
+  /** The 33-byte compressed pubkey this input's key controls. */
+  readonly pubkeyHex: string;
+  /** The 32-byte scalar that signs this input. */
+  readonly secretKey: Uint8Array;
+}
+
+/** One output component — a FRESH key's P2WPKH script + the amount. */
+export interface FusionPlayerOutput {
+  readonly scriptHex: string;
+  readonly amountSats: bigint;
+}
+
+// ---- the material ---------------------------------------------------------
+
+/** A per-component opening — kept private (the blame phase). */
+export interface FusionOpening {
+  readonly saltHex: string;
+  readonly nonce: bigint;
+  readonly amount: bigint;
+}
+
+export class FusionPlayerMaterial {
+  readonly x: Uint8Array;
+  readonly registration: FusionRegistration;
+  readonly openings: readonly FusionOpening[];
+  /** The components' salts, parallel-indexed. */
+  readonly components: readonly FusionComponent[];
+  private blinded: BlindedChallenge[] = [];
+  private readonly tokens: FusionToken[] = [];
+
+  constructor(
+    x: Uint8Array,
+    registration: FusionRegistration,
+    openings: FusionOpening[],
+    components: FusionComponent[],
+    private readonly commSecrets: readonly bigint[],
+  ) {
+    this.x = x;
+    this.registration = registration;
+    this.openings = openings;
+    this.components = components;
+  }
+
+  /**
+   * Prepare the 23 blind-signature requests against the issued nonce
+   * points (Message 3's requests). The token message for each
+   * component is hex(Hash(Salt, component)) — the binding the covert
+   * component carries.
+   */
+  makeRequests(noncePoints: readonly string[], roundPublicKeyHex: string): void {
+    if (noncePoints.length !== this.components.length) {
+      throw new Error(
+        `expected ${this.components.length} nonce points, got ${noncePoints.length}`,
+      );
+    }
+    this.registration.noncePoints = [...noncePoints];
+    this.registration.blindRequests = [];
+    this.blinded = [];
+    for (let i = 0; i < this.components.length; i++) {
+      const message = bytesToHex(componentSaltHash(this.components[i]!));
+      const blinded = blindMessage(message, noncePoints[i]!, roundPublicKeyHex);
+      this.registration.blindRequests.push(bytesToHex(scalarToBytes(blinded.challenge)));
+      this.blinded.push(blinded);
+    }
+  }
+
+  /**
+   * Unblind the coordinator's responses into the transferable tokens
+   * (Message 4 → the covert components carry them).
+   */
+  unblindTokens(responses: readonly string[]): void {
+    if (responses.length !== this.blinded.length) {
+      throw new Error(
+        `expected ${this.blinded.length} token responses, got ${responses.length}`,
+      );
+    }
+    this.tokens.length = 0;
+    for (let i = 0; i < responses.length; i++) {
+      const response = BigInt(`0x${responses[i]!}`);
+      const token = unblindSignature(this.blinded[i]!, response);
+      this.tokens.push(token);
+      const component = this.components[i] as { tokenBlindedPointHex: string; tokenSignatureHex: string };
+      component.tokenBlindedPointHex = token.blindedPointHex;
+      component.tokenSignatureHex = bytesToHex(scalarToBytes(token.signatureScalar));
+    }
+  }
+
+  /** The registration's blind requests (hex scalars), for the wire. */
+  get tokenCount(): number {
+    return this.tokens.length;
+  }
+}
+
+// ---- the builders ---------------------------------------------------------
+
+/**
+ * Build a complete player from EXPLICIT output components — the
+ * REAL-INPUT mode. Amount arithmetic is asserted EXACT:
+ * Σ inputs − declared excess − component fees = Σ outputs (the
+ * engine's fee-arithmetic check, caught at build time instead of at
+ * assembly). Every output must clear dust.
+ */
+export function buildFusionPlayer(
+  params: FusionRoundParams,
+  inputs: readonly FusionPlayerInput[],
+  outputs: readonly FusionPlayerOutput[],
+  declaredExcess: number,
+): FusionPlayerMaterial {
+  if (inputs.length === 0) throw new Error("a fusion player needs at least one input");
+  if (outputs.length === 0) throw new Error("a fusion player needs at least one output");
+  if (inputs.length + outputs.length > params.componentsPerPlayer) {
+    throw new Error(
+      `inputs (${inputs.length}) + outputs (${outputs.length}) exceed the ` +
+        `${params.componentsPerPlayer}-component budget`,
+    );
+  }
+  const feeIn = inputComponentFeeSats(params) * BigInt(inputs.length);
+  const feeOut = outputComponentFeeSats(params) * BigInt(outputs.length);
+  const inputTotal = inputs.reduce((sum, i) => sum + i.amountSats, 0n);
+  const spendable = inputTotal - BigInt(declaredExcess) - feeIn - feeOut;
+  const outSum = outputs.reduce((sum, o) => sum + o.amountSats, 0n);
+  if (spendable !== outSum) {
+    throw new Error(
+      `outputs must spend inputs − excess − component fees exactly: ` +
+        `Σin ${inputTotal} − excess ${declaredExcess} − fees ${feeIn + feeOut} = ${spendable} ≠ Σout ${outSum}`,
+    );
+  }
+  for (const o of outputs) {
+    if (o.amountSats < FUSION_DUST_LIMIT_SATS) {
+      throw new Error(`output ${o.amountSats} below the ${FUSION_DUST_LIMIT_SATS} dust limit`);
+    }
+  }
+  if (declaredExcess < params.minExcessSats || declaredExcess > params.maxExcessSats) {
+    throw new Error(
+      `excess ${declaredExcess} outside the announced window [${params.minExcessSats}, ${params.maxExcessSats}]`,
+    );
+  }
+
+  const openings: FusionOpening[] = [];
+  const commitments: FusionComponentCommitment[] = [];
+  const components: FusionComponent[] = [];
+  const commSecrets: bigint[] = [];
+
+  const push = (
+    kind: "input" | "output" | "blank",
+    valueSats: bigint,
+    body: FusionComponentBody,
+  ): void => {
+    const salt = randomBytes(32);
+    const fee =
+      kind === "input"
+        ? inputComponentFeeSats(params)
+        : kind === "output"
+          ? outputComponentFeeSats(params)
+          : 0n;
+    const amount = componentCommitAmountSats(kind, valueSats, fee);
+    const nonce = randomPedersenNonce();
+    const commitmentHex = commitAmount(nonce, amount);
+    const commSecret = randomScalar();
+    const commPub = bytesToHex(secp256k1.getPublicKey(scalarToBytes(commSecret), true));
+    const component: FusionComponent = {
+      saltHex: bytesToHex(salt),
+      body,
+      tokenBlindedPointHex: "",
+      tokenSignatureHex: "",
+    };
+    openings.push({ saltHex: bytesToHex(salt), nonce, amount });
+    commitments.push({
+      saltHashHex: bytesToHex(componentSaltHash(component)),
+      pedersenHex: commitmentHex,
+      commKeyHex: commPub,
+    });
+    commSecrets.push(commSecret);
+    components.push(component);
+  };
+
+  for (const input of inputs) {
+    push("input", input.amountSats, {
+      type: "input",
+      txidHex: input.txidHex,
+      vout: input.vout,
+      pubkeyHex: input.pubkeyHex,
+      amountSats: input.amountSats,
+    });
+  }
+  for (const output of outputs) {
+    push("output", output.amountSats, {
+      type: "output",
+      scriptHex: output.scriptHex,
+      amountSats: output.amountSats,
+    });
+  }
+  const nBlanks = params.componentsPerPlayer - inputs.length - outputs.length;
+  for (let i = 0; i < nBlanks; i++) {
+    push("blank", 0n, { type: "blank" });
+  }
+
+  const totalNonce = openings.reduce((sum, o) => (sum + o.nonce) % N, 0n);
+  const x = randomBytes(32);
+  const registration: FusionRegistration = {
+    commitments,
+    totalNonceHex: bytesToHex(scalarToBytes(totalNonce)),
+    totalAmount: declaredExcess,
+    xHashHex: bytesToHex(sha256(x)),
+    noncePoints: [],
+    blindRequests: [],
+  };
+  return new FusionPlayerMaterial(x, registration, openings, components, commSecrets);
+}
+
+/**
+ * The varied, organic output allocation (live_player.rs): round
+ * denominations + the remainder — for n outputs the first n−1 are
+ * ROUND amounts (a decreasing share of the spendable at varied
+ * granularities — 10M, 1M, 100k — so the outputs read like ordinary
+ * wallet activity), and the LAST output carries the organic remainder
+ * with its odd sats. All amounts are distinct by construction and
+ * dust-safe.
+ */
+export function allocateFusionOutputs(spendable: bigint, n: number, seed: number): bigint[] {
+  const GRANULARITY = [10_000_000n, 1_000_000n, 100_000n];
+  const WEIGHTS: number[][] = [
+    [0.55, 0.0, 0.0],
+    [0.42, 0.28, 0.0],
+    [0.36, 0.26, 0.18],
+  ];
+  const weights = WEIGHTS[Math.min(n - 2, 2)] ?? WEIGHTS[2]!;
+  const amounts: bigint[] = [];
+  let used = 0n;
+  for (let i = 0; i < n - 1; i++) {
+    let gran = GRANULARITY[(i + seed) % 3]!;
+    const share = BigInt(Math.floor(Number(spendable) * weights[i]!));
+    while (gran > share && gran > 100_000n) {
+      gran /= 10n;
+    }
+    const amount = gran <= share ? (share / gran) * gran : share;
+    amounts.push(amount);
+    used += amount;
+  }
+  amounts.push(spendable - used);
+  return amounts;
+}
+
+/** A fresh P2WPKH output script for a fresh key — the wallet-evolution
+ * shape: fused outputs return under keys the wallet generates. Returns
+ * the script + the private scalar (the wallet stores the key). */
+export function freshFusionOutput(): { scriptHex: string; secretKey: Uint8Array } {
+  const secretKey = scalarToBytes(randomScalar());
+  const pubkey = secp256k1.getPublicKey(secretKey, true);
+  return {
+    scriptHex: `0014${bytesToHex(fusionHash160(pubkey))}`,
+    secretKey,
+  };
+}
+
+// ---- scalar helpers --------------------------------------------------------
+
+/** A uniformly random non-zero scalar (the comm keys + fresh output keys
+ * are opaque keypairs — any valid scalar serves). */
+function randomScalar(): bigint {
+  for (;;) {
+    const candidate = BigInt(`0x${bytesToHex(randomBytes(32))}`);
+    if (candidate > 0n && candidate < N) return candidate;
+  }
+}
+
+function scalarToBytes(value: bigint): Uint8Array {
+  let v: bigint = ((value % N) + N) % N;
+  const out = new Uint8Array(32);
+  for (let i = 31; i >= 0; i--) {
+    out[i] = Number(v & 0xffn);
+    v = v >> 8n;
+  }
+  return out;
+}

@@ -15,3 +15,6 @@
 
 export * from "./pedersen";
 export * from "./blind-signature";
+export * from "./bip143";
+export * from "./wire";
+export * from "./player";

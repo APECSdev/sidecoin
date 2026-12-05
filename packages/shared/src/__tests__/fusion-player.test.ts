@@ -1,0 +1,451 @@
+// packages/shared/src/__tests__/fusion-player.test.ts
+//
+// The PLAYER-PORT parity suite — the fusion player (bip143.ts + wire.ts
+// + player.ts) against the same three oracles that pin the Rust
+// reference (hush daemons/fusion-coord/tests/bip143_tests.rs):
+//
+//   1. the OFFICIAL BIP-143 "Native P2WPKH" vector — the published
+//      sighash, the signature reproduced byte-for-byte (RFC-6979 +
+//      low-S), verification of the official signature;
+//   2. the WALLETS' golden vector — the shared builder's node-verified
+//      golden hex: this port reproduces the wallets' signed bytes and
+//      txid exactly;
+//   3. the full local issuance chain: build a player → issue nonces +
+//      blind-sign (the coordinator side, ours too) → unblind → every
+//      token verifies against the round key — the vector-pinned
+//      primitives driving the real player flow end to end, plus the
+//      registration/component codec round-trips and the exact-sum
+//      arithmetic.
+
+import { describe, expect, it } from "vitest";
+
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
+
+import {
+  FUSION_SEQUENCE_RBF,
+  FUSION_TX_VERSION,
+  FusionConsensusTx,
+  fusionSkeletonToTx,
+  verifyToken,
+  issueBlindNonce,
+  fusionRoundKeypair,
+  blindSign,
+  verifyAmountOpening,
+  sumCommitments,
+  type FusionTxInput,
+} from "../fusion";
+import {
+  blindMessage,
+  buildFusionPlayer,
+  allocateFusionOutputs,
+  componentFromJson,
+  componentSaltHash,
+  componentToJson,
+  parseReplyContent,
+  registrationFromJson,
+  registrationToJson,
+  type FusionPlayerInput,
+  type FusionRoundParams,
+} from "../fusion";
+
+function txFromFields(
+  version: number,
+  inputs: Array<[string, number, bigint, string, number]>,
+  outputs: Array<[string, bigint]>,
+  locktime: number,
+): FusionConsensusTx {
+  return new FusionConsensusTx(
+    version,
+    inputs.map(([txidHex, vout, amountSats, pubkeyHex, sequence]) => ({
+      txidHex,
+      vout,
+      amountSats,
+      pubkeyHex,
+      sequence,
+      sig: null,
+    })),
+    outputs.map(([scriptHex, amountSats]) => ({ scriptHex, amountSats })),
+    locktime,
+  );
+}
+
+describe("fusion bip143 — the official native-P2WPKH vector", () => {
+  // The BIP-143 document's native P2WPKH example, transcribed
+  // field-for-field. Input 1 spends a 6.0 BTC P2WPKH output under
+  // private key 619c3350…6feb9 / pubkey 025476c2…6357.
+  const official = txFromFields(
+    1,
+    [
+      [
+        "9f96ade4b41d5433f4eda31e1738ec2b36f6e7d1420d94a6af99801a88f7f7ff",
+        0,
+        625_000_000n,
+        "03c9f4836b9a4f77fc0d81f7bcb01b7f1b35916864b9476c241ce9fc198bd25432",
+        0xffffffee,
+      ],
+      [
+        "8ac60eb9575db5b2d987e29f301b5b819ea83a5c6579d282d189cc04b8e151ef",
+        1,
+        600_000_000n,
+        "025476c2e83188368da1ff3e292e7acafcdb3566bb0ad253f62fc70f07aeee6357",
+        0xffffffff,
+      ],
+    ],
+    [
+      ["76a9148280b37df378db99f66f85c95a783a76ac7a6d5988ac", 0x06b22c20n],
+      ["76a9143bde42dbee7e4dbe6a21b2d50ce2f0167faa815988ac", 0x0d519390n],
+    ],
+    17,
+  );
+
+  it("reproduces the published sighash for input 1", () => {
+    expect(bytesToHex(official.sighashV0(1))).toBe(
+      "c37af31116d1b27caf68aae9e3ac82f1477929014d5b917657d0eb49478cb670",
+    );
+  });
+
+  it("verifies the official signature", () => {
+    const officialSig = hexToBytes(
+      "304402203609e17b84f6a7d30c80bfa610b5b4542f32a8a0d5447a12fb1366d7f01cc44a0220573a954c4518331561406f90300e8f3358f51928d43c212a8caed02de67eebee01",
+    );
+    expect(official.verifySigAt(1, officialSig)).toBe(true);
+  });
+
+  it("reproduces the official signature byte-for-byte (RFC-6979 + low-S)", () => {
+    const signed = txFromFields(
+      1,
+      [
+        [
+          "9f96ade4b41d5433f4eda31e1738ec2b36f6e7d1420d94a6af99801a88f7f7ff",
+          0,
+          625_000_000n,
+          "03c9f4836b9a4f77fc0d81f7bcb01b7f1b35916864b9476c241ce9fc198bd25432",
+          0xffffffee,
+        ],
+        [
+          "8ac60eb9575db5b2d987e29f301b5b819ea83a5c6579d282d189cc04b8e151ef",
+          1,
+          600_000_000n,
+          "025476c2e83188368da1ff3e292e7acafcdb3566bb0ad253f62fc70f07aeee6357",
+          0xffffffff,
+        ],
+      ],
+      [
+        ["76a9148280b37df378db99f66f85c95a783a76ac7a6d5988ac", 0x06b22c20n],
+        ["76a9143bde42dbee7e4dbe6a21b2d50ce2f0167faa815988ac", 0x0d519390n],
+      ],
+      17,
+    );
+    const key = hexToBytes(
+      "619c335025c7f4012e556c2a58b2506e30b8511b53ade95ea316fd8c3286feb9",
+    );
+    const ours = signed.signInput(1, key);
+    expect(bytesToHex(ours)).toBe(
+      "304402203609e17b84f6a7d30c80bfa610b5b4542f32a8a0d5447a12fb1366d7f01cc44a0220573a954c4518331561406f90300e8f3358f51928d43c212a8caed02de67eebee01",
+    );
+  });
+
+  it("rejects a tampered signature and a signature at the wrong index", () => {
+    const officialSig = hexToBytes(
+      "304402203609e17b84f6a7d30c80bfa610b5b4542f32a8a0d5447a12fb1366d7f01cc44a0220573a954c4518331561406f90300e8f3358f51928d43c212a8caed02de67eebee01",
+    );
+    const bad = new Uint8Array(officialSig);
+    bad[10] ^= 0x01;
+    expect(official.verifySigAt(1, bad)).toBe(false);
+    expect(official.verifySigAt(0, officialSig)).toBe(false);
+  });
+});
+
+describe("fusion bip143 — the wallets' golden vector, byte-exact", () => {
+  // The shared golden (tx-p2wpkh.test.ts): fixture input a162…fc9c:0
+  // (200,000 sats) under BIP84 key 0 of the abandon mnemonic → 50,000
+  // to key 1's P2WPKH + 148,000 change, fee 282, RBF sequence. The
+  // wallets' builder produced this exact hex (node-verified via
+  // decoderawtransaction + testmempoolaccept).
+  const GOLDEN_SIGNED_HEX =
+    "020000000001019cfcf72f97fb21bf6303fc15c796fcb5bc07d8226a5e9614040c2dd7e6ec62a10000000000fdffffff0250c30000000000001600146fa016500a3c6a737ebb260e2ddca78ba9234558d648020000000000160014d0c4a3ef09e997b6e99e397e518fe3e41a118ca1024730440220273efc630dc41f0cc4804c3906648e42506d6d263651942b3f68eaa384aead92022066b4894105a38d600c0b284b07e8496d74a5cf54690da22d051d1f40fbe34dcd012102e7ab2537b5d49e970309aae06e9e49f36ce1c9febbd44ec8e0d1cca0b4f9c31900000000";
+  const GOLDEN_TXID =
+    "102432cd73834bd5676c6cff93e3c7848a6b5b85c64cae11b403cc4722bbcf69";
+
+  function goldenTx(): FusionConsensusTx {
+    return txFromFields(
+      FUSION_TX_VERSION,
+      [
+        [
+          "a162ece6d72d0c0414965e6a22d807bcb5fc96c715fc0363bf21fb972ff7fc9c",
+          0,
+          200_000n,
+          "02e7ab2537b5d49e970309aae06e9e49f36ce1c9febbd44ec8e0d1cca0b4f9c319",
+          FUSION_SEQUENCE_RBF,
+        ],
+      ],
+      [
+        ["00146fa016500a3c6a737ebb260e2ddca78ba9234558", 50_000n],
+        ["0014d0c4a3ef09e997b6e99e397e518fe3e41a118ca1", 149_718n],
+      ],
+      0,
+    );
+  }
+
+  it("signs to the wallets' golden hex", () => {
+    const tx = goldenTx();
+    tx.signInput(
+      0,
+      hexToBytes("a9c4134b73560f43fc5c081e5c1daa7ce068adc806d80e1f37cb658e0fea4c8d"),
+    );
+    expect(tx.toHex()).toBe(GOLDEN_SIGNED_HEX);
+    expect(tx.txidHex()).toBe(GOLDEN_TXID);
+    expect(tx.feeSats()).toBe(282n);
+    expect(
+      tx.verifySigAt(
+        0,
+        hexToBytes(
+          "30440220273efc630dc41f0cc4804c3906648e42506d6d263651942b3f68eaa384aead92022066b4894105a38d600c0b284b07e8496d74a5cf54690da22d051d1f40fbe34dcd01",
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it("the unsigned skeleton's txid IS the final txid (witnesses never enter it)", () => {
+    const tx = txFromFields(
+      FUSION_TX_VERSION,
+      [
+        [
+          bytesToHex(new Uint8Array(32).fill(0x11)),
+          0,
+          100_000n,
+          "02e7ab2537b5d49e970309aae06e9e49f36ce1c9febbd44ec8e0d1cca0b4f9c319",
+          FUSION_SEQUENCE_RBF,
+        ],
+      ],
+      [["0014d0c4a3ef09e997b6e99e397e518fe3e41a118ca1", 99_000n]],
+      0,
+    );
+    const before = tx.txidHex();
+    tx.signInput(
+      0,
+      hexToBytes("a9c4134b73560f43fc5c081e5c1daa7ce068adc806d80e1f37cb658e0fea4c8d"),
+    );
+    expect(tx.txidHex()).toBe(before);
+  });
+});
+
+// ---- the player material end to end (the local issuance chain) -----------
+
+const PARAMS: FusionRoundParams = {
+  tierSats: 100_000_000n,
+  feerateSatPerVb: 2,
+  minExcessSats: 30,
+  maxExcessSats: 100_000,
+  componentsPerPlayer: 23,
+  networkId: "signet",
+};
+
+function realInput(): FusionPlayerInput {
+  const secret = hexToBytes(
+    "a9c4134b73560f43fc5c081e5c1daa7ce068adc806d80e1f37cb658e0fea4c8d",
+  );
+  return {
+    txidHex: "a162ece6d72d0c0414965e6a22d807bcb5fc96c715fc0363bf21fb972ff7fc9c",
+    vout: 0,
+    amountSats: 200_000n,
+    pubkeyHex: bytesToHex(secp256k1.getPublicKey(secret, true)),
+    secretKey: secret,
+  };
+}
+
+describe("fusion player — the full material + issuance chain", () => {
+  it("builds a 23-component player with exact-sum arithmetic", () => {
+    const input = realInput();
+    const feeIn = 2n * 68n;
+    const feeOut = 2n * 31n * 2n; // BOTH outputs' component fees
+    // Σout = Σin − excess − fees, exactly.
+    const outputs = [
+      { scriptHex: "0014" + "11".repeat(20), amountSats: 100_000n },
+      {
+        scriptHex: "0014" + "22".repeat(20),
+        amountSats: 200_000n - 500n - feeIn - feeOut - 100_000n,
+      },
+    ];
+    const material = buildFusionPlayer(PARAMS, [input], outputs, 500);
+
+    expect(material.components).toHaveLength(23);
+    expect(material.components.filter((c) => c.body.type === "input")).toHaveLength(1);
+    expect(material.components.filter((c) => c.body.type === "output")).toHaveLength(2);
+    expect(material.components.filter((c) => c.body.type === "blank")).toHaveLength(20);
+    expect(material.registration.commitments).toHaveLength(23);
+    // The summed commitment opens to the declared excess — the engine's
+    // homomorphic check.
+    const summed = sumCommitments(
+      material.registration.commitments.map((c) => c.pedersenHex),
+    );
+    const totalNonce = material.openings.reduce((s, o) => s + o.nonce, 0n);
+    expect(verifyAmountOpening(summed, totalNonce, BigInt(500))).toBe(true);
+  });
+
+  it("rejects a non-exact output split and below-dust outputs", () => {
+    const input = realInput();
+    expect(() =>
+      buildFusionPlayer(
+        PARAMS,
+        [input],
+        [{ scriptHex: "0014" + "11".repeat(20), amountSats: 199_000n }],
+        500,
+      ),
+    ).toThrow(/exactly/);
+    // Exact arithmetic can still land below dust: a tiny input sums to
+    // a 302-sat output — dust rejection fires on the exact sum.
+    const tinySecret = hexToBytes(
+      "a9c4134b73560f43fc5c081e5c1daa7ce068adc806d80e1f37cb658e0fea4c8d",
+    );
+    const tiny: FusionPlayerInput = {
+      txidHex: "a162ece6d72d0c0414965e6a22d807bcb5fc96c715fc0363bf21fb972ff7fc9c",
+      vout: 0,
+      amountSats: 1_000n,
+      pubkeyHex: bytesToHex(secp256k1.getPublicKey(tinySecret, true)),
+      secretKey: tinySecret,
+    };
+    expect(() =>
+      buildFusionPlayer(
+        PARAMS,
+        [tiny],
+        [{ scriptHex: "0014" + "11".repeat(20), amountSats: 302n }],
+        500,
+      ),
+    ).toThrow(/dust/);
+  });
+
+  it("runs the full issuance chain: nonces → blind requests → responses → tokens verify", () => {
+    const input = realInput();
+    const outputs = [
+      { scriptHex: "0014" + "11".repeat(20), amountSats: 100_000n },
+      {
+        scriptHex: "0014" + "22".repeat(20),
+        amountSats: 200_000n - 500n - 136n - 124n - 100_000n,
+      },
+    ];
+    const material = buildFusionPlayer(PARAMS, [input], outputs, 500);
+
+    // The coordinator side (ours too): a round keypair + 23 one-shot
+    // nonces (the secrets stay with the signer — the daemon's role in
+    // this local chain).
+    const round = fusionRoundKeypair();
+    const nonces = Array.from({ length: 23 }, () => issueBlindNonce());
+    const noncePoints = nonces.map((n) => n.noncePointHex);
+
+    material.makeRequests(noncePoints, round.publicKeyHex);
+    expect(material.registration.noncePoints).toHaveLength(23);
+    expect(material.registration.blindRequests).toHaveLength(23);
+
+    // The coordinator blind-signs each request (s = r + c·x mod n).
+    const responses = material.registration.blindRequests.map((request, i) =>
+      bytesToHex(
+        scalarToHex(blindSign(nonces[i]!.nonceSecret, round.secretKey, BigInt(`0x${request}`))),
+      ),
+    );
+    material.unblindTokens(responses);
+
+    // Every token verifies against the round key + its component's
+    // message (hex(Hash(Salt, component))).
+    for (let i = 0; i < 23; i++) {
+      const component = material.components[i]!;
+      const message = bytesToHex(componentSaltHash(component));
+      expect(
+        verifyToken(
+          {
+            blindedPointHex: component.tokenBlindedPointHex,
+            signatureScalar: BigInt(`0x${component.tokenSignatureHex}`),
+          },
+          message,
+          round.publicKeyHex,
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("round-trips the registration and every component through the wire codecs", () => {
+    const input = realInput();
+    const outputs = [
+      { scriptHex: "0014" + "11".repeat(20), amountSats: 100_000n },
+      {
+        scriptHex: "0014" + "22".repeat(20),
+        amountSats: 200_000n - 500n - 136n - 124n - 100_000n,
+      },
+    ];
+    const material = buildFusionPlayer(PARAMS, [input], outputs, 500);
+    const round = fusionRoundKeypair();
+    const nonces = Array.from({ length: 23 }, () => issueBlindNonce());
+    material.makeRequests(
+      nonces.map((n) => n.noncePointHex),
+      round.publicKeyHex,
+    );
+    material.unblindTokens(
+      material.registration.blindRequests.map((request, i) =>
+        bytesToHex(
+          scalarToHex(blindSign(nonces[i]!.nonceSecret, round.secretKey, BigInt(`0x${request}`))),
+        ),
+      ),
+    );
+
+    // The registration JSON round-trips (amounts are JSON numbers).
+    const regJson = JSON.parse(JSON.stringify(registrationToJson(material.registration)));
+    const back = registrationFromJson(regJson);
+    expect(back).not.toBeNull();
+    expect(back!.commitments).toHaveLength(23);
+    expect(back!.totalAmount).toBe(500);
+    expect(back!.noncePoints).toHaveLength(23);
+
+    // Every component round-trips, salts binding: the decoded salt
+    // reproduces the same Hash(Salt, component).
+    for (const component of material.components) {
+      const json = JSON.parse(JSON.stringify(componentToJson(component)));
+      const decoded = componentFromJson(json);
+      expect(decoded).not.toBeNull();
+      expect(bytesToHex(componentSaltHash(decoded!))).toBe(
+        bytesToHex(componentSaltHash(component)),
+      );
+    }
+  });
+
+  it("parses the coordinator reply shapes", () => {
+    expect(parseReplyContent(JSON.stringify({ noncePoints: ["aa", "bb"] }))).toEqual({
+      kind: "nonce-points",
+      points: ["aa", "bb"],
+    });
+    expect(parseReplyContent(JSON.stringify({ tokenResponses: ["01"] }))).toEqual({
+      kind: "token-responses",
+      responses: ["01"],
+    });
+    expect(
+      parseReplyContent(JSON.stringify({ sigAck: { covered: 3, total: 3 } })),
+    ).toEqual({ kind: "sig-ack", covered: 3, total: 3 });
+    expect(parseReplyContent(JSON.stringify({ error: "bad" }))).toEqual({
+      kind: "error",
+      reason: "bad",
+    });
+  });
+
+  it("allocates mixed denominations — never clones, always exact, dust-safe", () => {
+    const spendable = 199_302n;
+    const amounts = allocateFusionOutputs(spendable, 3, 0);
+    expect(amounts).toHaveLength(3);
+    expect(amounts.reduce((a, b) => a + b, 0n)).toBe(spendable);
+    for (const amount of amounts) {
+      expect(amount).toBeGreaterThanOrEqual(546n);
+    }
+    expect(new Set(amounts.map((a) => a.toString())).size).toBe(3);
+  });
+});
+
+// ---- helpers -----------------------------------------------------------
+
+function scalarToHex(value: bigint): Uint8Array {
+  const out = new Uint8Array(32);
+  let v = value;
+  for (let i = 31; i >= 0; i--) {
+    out[i] = Number(v & 0xffn);
+    v >>= 8n;
+  }
+  return out;
+}
