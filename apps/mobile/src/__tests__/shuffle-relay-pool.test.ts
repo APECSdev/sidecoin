@@ -247,4 +247,32 @@ describe("ShuffleRelayPool", () => {
     expect(notices).toEqual([["wss://r0.test", "rate limited"]]);
     pool.close();
   });
+
+
+  it("recycles a zombie socket after the liveness timeout (2026-12-05 device stall)", () => {
+    jest.useFakeTimers();
+    try {
+      const relays = [new FakeRelay(), new FakeRelay()];
+      let next = 0;
+      const pool = new ShuffleRelayPool({
+        urls: ["wss://z0.test"],
+        socketFactory: () => relays[Math.min(next++, relays.length - 1)],
+        publishTimeoutMs: 40,
+        reconnectBaseMs: 1,
+      });
+      pool.connect();
+      relays[0].emit("open");
+      // No message frames EVER arrive — the zombie condition.
+      // The watchdog ticks every 30s; the recycle fires on the first
+      // tick PAST the 150s timeout (the tick AT 150s compares equal).
+      jest.advanceTimersByTime(185_000);
+      // The zombie was force-closed and a fresh socket took over
+      // (the factory had to produce the replacement).
+      expect(relays[0].closedByUser).toBe(true);
+      expect(next).toBeGreaterThanOrEqual(2);
+      pool.close();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

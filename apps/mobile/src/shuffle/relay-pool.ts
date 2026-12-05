@@ -76,6 +76,8 @@ interface RelayEntry {
   reconnectTimer: ReturnType<typeof setTimeout> | null;
   /** True once the FIRST connection attempt settled (open or closed). */
   firstAttemptSettled: boolean;
+  /** Last frame (or open) timestamp — the zombie-socket watchdog. */
+  lastAliveAt: number;
 }
 
 interface SubscriptionEntry {
@@ -96,6 +98,12 @@ interface PendingPublish {
 const PUBLISH_TIMEOUT_MS = 5_000;
 const RECONNECT_BASE_MS = 500;
 const RECONNECT_CAP_MS = 8_000;
+/** The zombie-socket watchdog (2026-12-05 device stall): a socket with
+ *  no frame for this long is presumed silently dead (mobile networks
+ *  kill TCP without a close event) and is force-recycled. The fleet's
+ *  announcements keep a live socket well under this. */
+const LIVENESS_TIMEOUT_MS = 150_000;
+const LIVENESS_TICK_MS = 30_000;
 
 /**
  * A pool of relay connections. One instance per shuffle session (the
@@ -132,13 +140,23 @@ export class ShuffleRelayPool {
         backoffMs: this.reconnectBaseMs,
         reconnectTimer: null,
         firstAttemptSettled: false,
+        lastAliveAt: Date.now(),
       });
     }
   }
 
+  /** The zombie-socket watchdog timer (null while closed). */
+  private livenessTimer: ReturnType<typeof setInterval> | null = null;
+
   /** Open a socket to every relay (idempotent; re-opens after close()). */
   connect(): void {
     this.closedByUser = false;
+    if (this.livenessTimer === null) {
+      this.livenessTimer = setInterval(
+        () => this.checkLiveness(),
+        LIVENESS_TICK_MS,
+      );
+    }
     for (const entry of this.entries) {
       if (entry.socket === null && entry.reconnectTimer === null) {
         this.openSocket(entry);
@@ -166,6 +184,10 @@ export class ShuffleRelayPool {
   /** Tear down every connection and stop reconnecting. */
   close(): void {
     this.closedByUser = true;
+    if (this.livenessTimer !== null) {
+      clearInterval(this.livenessTimer);
+      this.livenessTimer = null;
+    }
     for (const entry of this.entries) {
       if (entry.reconnectTimer !== null) {
         clearTimeout(entry.reconnectTimer);
@@ -287,8 +309,34 @@ export class ShuffleRelayPool {
     }
   }
 
+  /**
+   * The zombie-socket watchdog (2026-12-05 device stall): mobile
+   * networks kill TCP silently — no close event ever fires and the
+   * socket looks open forever while delivering nothing. A socket with
+   * no frame for LIVENESS_TIMEOUT_MS is force-recycled through the
+   * normal reconnect path.
+   */
+  private checkLiveness(): void {
+    if (this.closedByUser) return;
+    const now = Date.now();
+    for (const entry of this.entries) {
+      if (
+        entry.socket !== null &&
+        entry.status === "open" &&
+        now - entry.lastAliveAt > LIVENESS_TIMEOUT_MS
+      ) {
+        const zombie = entry.socket;
+        entry.socket = null;
+        entry.status = "closed";
+        zombie.close();
+        this.scheduleReconnect(entry);
+      }
+    }
+  }
+
   private openSocket(entry: RelayEntry): void {
     entry.status = "connecting";
+    entry.lastAliveAt = Date.now();
     let socket: RelaySocketLike;
     try {
       socket = this.socketFactory(entry.url);
@@ -309,6 +357,7 @@ export class ShuffleRelayPool {
     });
     socket.addEventListener("message", (ev) => {
       if (entry.socket !== socket) return;
+      entry.lastAliveAt = Date.now();
       this.handleFrame(entry, ev);
     });
     socket.addEventListener("close", () => {
