@@ -102,6 +102,18 @@ function formatSats(sats: bigint): string {
 }
 
 /** Format an ISO timestamp as a human-readable local time string. */
+/** The wallet's value in the active display currency: sats × the
+ * spot price, 2 decimals, comma thousands (owner order 2026-12-05). */
+function fiatValueOf(totalSats: bigint, priceUsd: string): string {
+  const price = Number(priceUsd);
+  if (!Number.isFinite(price) || price <= 0) return "0.00";
+  const value = (Number(totalSats) / 1e8) * price;
+  return value.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 function formatLocalTime(iso: string): string {
   const date = new Date(iso);
   if (isNaN(date.getTime())) return iso;
@@ -376,13 +388,29 @@ export function DashboardScreen(): React.JSX.Element {
                   {satsToBtc(l1Balance ? l1Balance.totalSats : 0n)}{" "}
                   <Text style={styles.balanceUnit}>eCash</Text>
                 </Text>
+                {/* The wallet's value in the active display currency (owner
+                    order 2026-12-05) — USD today; the currency selector
+                    drives it once the FX feed lands. */}
+                {marketPrice && l1Balance && l1Balance.totalSats > 0n ? (
+                  <Text style={styles.fiatValue}>
+                    ≈ ${fiatValueOf(l1Balance.totalSats, marketPrice.price_usd)} USD
+                  </Text>
+                ) : null}
                 {l1Balance && !l1Balance.seen ? (
                   <Text style={styles.unseenText}>
                     Address not yet seen on-chain. New deposits appear after they
                     confirm and are indexed.
                   </Text>
                 ) : (
-                  <Text style={styles.addressText}>{l1Address}</Text>
+                  <Text style={styles.addressText} testID="dashboard-wallet-address">
+                    {/* High-contrast head + checksum tail (owner order
+                        2026-12-05: the address "nearly blended into the
+                        background") — the bright ends are what a human
+                        compares, the muted middle carries the rest. */}
+                    <Text style={styles.addressEnd}>{l1Address.slice(0, 10)}</Text>
+                    <Text style={styles.addressMid}>{l1Address.slice(10, -6)}</Text>
+                    <Text style={styles.addressEnd}>{l1Address.slice(-6)}</Text>
+                  </Text>
                 )}
                 {/* Incognito/Transparent provenance split (owner order
                     2026-12-04: two rows — the toxic bucket folds into
@@ -415,6 +443,33 @@ export function DashboardScreen(): React.JSX.Element {
                     </View>
                   </View>
                 ) : null}
+                {/* Money actions in the balance card (owner order
+                    2026-12-05) — Send / Receive / Scan below the split.
+                    Scan is Send-with-scanner (the FAB convention: a scan
+                    must land on the pre-populated form). */}
+                <View style={styles.balanceActions}>
+                  <Button
+                    label="Send"
+                    size="sm"
+                    variant="secondary"
+                    style={styles.balanceAction}
+                    onPress={() => navigation.navigate("send")}
+                  />
+                  <Button
+                    label="Receive"
+                    size="sm"
+                    variant="secondary"
+                    style={styles.balanceAction}
+                    onPress={() => navigation.navigate("receive")}
+                  />
+                  <Button
+                    label="Scan"
+                    size="sm"
+                    variant="secondary"
+                    style={styles.balanceAction}
+                    onPress={() => navigation.navigate("send", { autoScan: true })}
+                  />
+                </View>
               </>
             )}
           </Card>
@@ -452,7 +507,7 @@ export function DashboardScreen(): React.JSX.Element {
             ) : marketPrice ? (
               <>
                 <Text style={styles.balanceValue}>
-                  USD {marketPrice.price_usd}
+                  {`$${marketPrice.price_usd} USD`}
                 </Text>
                 <Text style={styles.marketTime}>
                   {formatLocalTime(marketPrice.as_of)}
@@ -555,6 +610,21 @@ const styles = StyleSheet.create({
   },
   balanceCard: {
     padding: 24,
+  },
+  balanceActions: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 12,
+  },
+  balanceAction: {
+    flex: 1,
+  },
+  fiatValue: {
+    marginTop: 4,
+    fontSize: 16,
+    fontWeight: "600",
+    // White, not the grey ramp — the owner's standing contrast order.
+    color: "#E6EDF3",
   },
   balanceHeader: {
     flexDirection: "row",
@@ -673,8 +743,16 @@ const styles = StyleSheet.create({
   addressText: {
     marginTop: 8,
     fontSize: 14,
-    color: GRAY[600],
     fontFamily: "monospace",
+  },
+  addressEnd: {
+    // The bright head + the bech32 checksum tail — high contrast
+    // (owner order 2026-12-05).
+    color: "#E6EDF3",
+    fontWeight: "700",
+  },
+  addressMid: {
+    color: GRAY[400],
   },
   sourcePill: {
     backgroundColor: GRAY[800],

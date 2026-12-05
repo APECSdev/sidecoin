@@ -53,10 +53,24 @@ import {
   useEntitlements,
 } from "../entitlements";
 import { IS_FDROID_BUILD } from "../buildFlavor";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   isIncognitoEnabled,
   setIncognitoEnabled,
 } from "../shuffle/incognito";
+
+/** The display-currency + language selector options (owner order
+ * 2026-12-05). USD is live today (the eCash Farm spot); the other
+ * majors land with the FX feed. English is the app's only language
+ * today — translations are their own tranche. */
+const CURRENCIES = ["USD", "EUR", "GBP", "JPY"] as const;
+const LANGUAGES = [
+  { code: "en", label: "English" },
+  { code: "es", label: "Español" },
+  { code: "ja", label: "日本語" },
+] as const;
+const DISPLAY_CURRENCY_KEY = "sidecoin.displayCurrency.v1";
+const LANGUAGE_KEY = "sidecoin.language.v1";
 import {
   WALLET_THEMES,
   getWalletTheme,
@@ -115,7 +129,19 @@ export function SettingsScreen(): React.JSX.Element {
   // ONLY control for the churn — there is no start button anywhere.
   const [incognitoEnabled, setIncognitoEnabledState] = useState(false);
   const [incognitoBusy, setIncognitoBusy] = useState(false);
+  const [displayCurrency, setDisplayCurrency] = useState<string>("USD");
+  const [language, setLanguage] = useState<string>("en");
   const biometricTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const selectCurrency = useCallback(async (code: string) => {
+    setDisplayCurrency(code);
+    await AsyncStorage.setItem(DISPLAY_CURRENCY_KEY, code);
+  }, []);
+
+  const selectLanguage = useCallback(async (code: string) => {
+    setLanguage(code);
+    await AsyncStorage.setItem(LANGUAGE_KEY, code);
+  }, []);
 
   // ─── Sidecoin PRO entitlement key ──────────────────────
   // Hidden entirely on F-Droid builds (no paid tier there by policy,
@@ -237,6 +263,12 @@ export function SettingsScreen(): React.JSX.Element {
       setSelectedTheme(await getWalletTheme());
       if (cancelled) return;
       setIncognitoEnabledState(await isIncognitoEnabled());
+      if (cancelled) return;
+      setDisplayCurrency(
+        (await AsyncStorage.getItem(DISPLAY_CURRENCY_KEY)) ?? "USD",
+      );
+      if (cancelled) return;
+      setLanguage((await AsyncStorage.getItem(LANGUAGE_KEY)) ?? "en");
       if (cancelled) return;
 
       try {
@@ -593,6 +625,81 @@ export function SettingsScreen(): React.JSX.Element {
         </View>
       </Card>
 
+      {/* ─── Display Currency (owner order 2026-12-05) ────────
+          USD is live (the eCash Farm spot); the other majors unlock
+          when the FX feed lands — selectable now, honestly marked. */}
+      <Card style={styles.section} testID="currency-settings-card">
+        <Text style={styles.sectionTitle}>Display Currency</Text>
+        <Muted style={styles.hint}>
+          Prices and your wallet's value render in this currency. USD is
+          live today (the eCash Farm spot); the others arrive with the FX
+          feed.
+        </Muted>
+        <View style={styles.selectorColumn}>
+          {CURRENCIES.map((code) => (
+            <Pressable
+              key={code}
+              accessibilityRole="button"
+              accessibilityLabel={`Currency ${code}`}
+              disabled={code !== "USD"}
+              onPress={() => void selectCurrency(code)}
+              style={styles.selectorRow}
+              testID={`currency-option-${code}`}
+            >
+              <Text
+                style={[
+                  styles.selectorLabel,
+                  displayCurrency === code ? styles.selectorActive : null,
+                ]}
+              >
+                {code === "USD" ? "USD — US Dollar" : code}
+              </Text>
+              {displayCurrency === code ? (
+                <Text style={styles.selectorMark}>● Active</Text>
+              ) : (
+                <Text style={styles.selectorComing}>Soon</Text>
+              )}
+            </Pressable>
+          ))}
+        </View>
+      </Card>
+
+      {/* ─── Language (owner order 2026-12-05) ──────────────
+          English is the app's only language today; translations are
+          their own tranche. */}
+      <Card style={styles.section} testID="language-settings-card">
+        <Text style={styles.sectionTitle}>Language</Text>
+        <Muted style={styles.hint}>
+          The app speaks English today — translations are a coming update.
+        </Muted>
+        <View style={styles.selectorColumn}>
+          {LANGUAGES.map((lang) => (
+            <Pressable
+              key={lang.code}
+              accessibilityRole="button"
+              accessibilityLabel={`Language ${lang.label}`}
+              disabled={lang.code !== "en"}
+              onPress={() => void selectLanguage(lang.code)}
+              style={styles.selectorRow}
+              testID={`language-option-${lang.code}`}
+            >
+              <Text
+                style={[
+                  styles.selectorLabel,
+                  language === lang.code ? styles.selectorActive : null,
+                ]}
+              >
+                {lang.label}
+              </Text>
+              {language === lang.code ? (
+                <Text style={styles.selectorMark}>● Active</Text>
+              ) : (
+                <Text style={styles.selectorComing}>Soon</Text>
+              )}
+            </Pressable>
+          ))}
+        </View>
+      </Card>
 
       {/* ─── Founder Identity Key ────────────────────────────
           Appstore/dev builds only: the claim flow lives at sidecoin.app/pro
@@ -848,6 +955,33 @@ const styles = StyleSheet.create({
   },
   saveButton: {
     alignSelf: "flex-start",
+  },
+  selectorColumn: {
+    marginTop: 8,
+    gap: 4,
+  },
+  selectorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  selectorLabel: {
+    fontSize: 15,
+    color: GRAY[300],
+  },
+  selectorActive: {
+    color: "#ffffff",
+    fontWeight: "700",
+  },
+  selectorMark: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: ECASH[400],
+  },
+  selectorComing: {
+    fontSize: 13,
+    color: GRAY[500],
   },
   sectionTitle: {
     marginTop: 8,

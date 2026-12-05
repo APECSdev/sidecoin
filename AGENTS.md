@@ -1289,6 +1289,18 @@ The second team's UNCOMMITTED `apps/wallet/src/api/index.ts` (Tier-A
 deposit tracker on their committed `L1TxStatus`) was in flight all
 session — stage explicit paths only, never `git add -A`.
 
+**REVISIT (owner note 2026-12-05): the Coin News feed is STALE and must be
+re-examined.** The on-device news looked "VERY old" and the live probe
+confirms it: the adapter's `/v1/coin-news` index serves nothing newer than
+2026-07-14 (the newest US Weekly post is a test broadcast). The OWNER
+finds it "VERY hard to believe that NO NEWS has been posted since July" —
+so a future session must determine whether (a) the chain really went quiet,
+or (b) the ADAPTER'S BACKING INDEXER stopped indexing in July while the
+chain kept moving (probe the on-chain OP_RETURN stream around slots 2/12
+directly, plus any third-party BitNames index, before concluding (a)),
+and then either refresh the indexer or wire an external news source.
+Do NOT treat "the source says so" as proof the chain is silent.
+
 **Still queued:** BitNames signet (L2L outreach; check orch-1 watchtower
 first) — extended 2026-12-02: the watchtower now ALSO trips for
 `TRUTHCOIN_SIGNET_UNBLOCKED` (slot 13, owner-armed same day) and

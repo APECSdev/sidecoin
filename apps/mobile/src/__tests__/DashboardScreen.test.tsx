@@ -341,7 +341,10 @@ describe("DashboardScreen", () => {
     await waitFor(() => {
       expect(screen.getByText("Live API wallet post")).toBeTruthy();
     });
-    expect(screen.getAllByText("Title").length).toBeGreaterThan(0);
+    // The consolidated table (owner order 2026-12-05): no column-header
+    // row — each post's TITLE is its own full-width line with the
+    // date/fee columns beneath a clear separator.
+    expect(screen.getAllByText("Live API wallet post").length).toBeGreaterThan(0);
     expect(mockGetCoinNewsPosts).toHaveBeenCalledWith("us-weekly", {
       limit: 5,
     });
@@ -409,7 +412,8 @@ describe("DashboardScreen", () => {
     await waitFor(() => {
       expect(screen.getByText("ECX Market Price")).toBeTruthy();
     });
-    expect(screen.getByText(/USD 30\.00/)).toBeTruthy();
+    // Owner order 2026-12-05: the price carries a "$" prefix.
+    expect(screen.getByText(/\$30\.00 USD/)).toBeTruthy();
     expect(mockGetMarketPrice).toHaveBeenCalledWith("ecash");
     // Source is now eCash Farm (linked), not SupaQt.
     expect(screen.getByTestId("market-price-source")).toBeTruthy();

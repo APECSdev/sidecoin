@@ -192,7 +192,7 @@ export function MarketsScreen(): React.JSX.Element {
 
             <Card tone="inset" style={styles.tile}>
               <Text style={styles.tileLabel}>Price</Text>
-              <Text style={[styles.tileValue, styles.price]}>USD {price.price_usd}</Text>
+              <Text style={[styles.tileValue, styles.price]}>{`$${price.price_usd} USD`}</Text>
               <Muted style={styles.tileSub}>{formatSource(price.source)}</Muted>
             </Card>
 

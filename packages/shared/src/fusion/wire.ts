@@ -326,6 +326,38 @@ export function parseReplyContent(content: string): FusionReply {
   return { kind: "unknown" };
 }
 
+// ---- the tier display names -------------------------------------------
+
+/** The owner's size-ordered sea-creature ladder (owner order
+ * 2026-12-05: "Joining — Shark Pool 1.0 ECX" style). The five fusion/
+ * shuffle tiers map 1:1; any other tier falls back to the plain
+ * 4-decimal amount. */
+const FUSION_TIER_NAMES: ReadonlyArray<[bigint, string]> = [
+  [1_000_000_000n, "Whale"],
+  [100_000_000n, "Shark"],
+  [10_000_000n, "Lobster"],
+  [1_000_000n, "Shrimp"],
+  [100_000n, "Plankton"],
+];
+
+/** The tier amount, 4-decimal formatted ("1.0", "0.001", "12.3456"). */
+export function fusionTierAmount(tierSats: bigint): string {
+  const rounded = ((tierSats + 5_000n) / 10_000n) * 10_000n;
+  const whole = rounded / 100_000_000n;
+  const frac = (rounded % 100_000_000n).toString().padStart(8, "0").slice(0, 4).replace(/0+$/, "");
+  const decimals = frac.length < 2 ? frac.padEnd(2, "0") : frac;
+  return `${whole}.${decimals}`;
+}
+
+/** "Shark" for 100,000,000 sats, "Whale" for 1,000,000,000, … — the
+ * amount falls back for unmapped tiers. */
+export function fusionTierName(tierSats: bigint): string {
+  for (const [tier, name] of FUSION_TIER_NAMES) {
+    if (tier === tierSats) return name;
+  }
+  return fusionTierAmount(tierSats);
+}
+
 // ---- the announcement (kind 21010) ---------------------------------------
 
 /** The announced round parameters (the announcement content). */

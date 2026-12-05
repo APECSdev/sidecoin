@@ -38,7 +38,12 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 
-import { bestShuffleTierFor, canShuffleAtAnyTier } from "@sidecoin/shared";
+import {
+  bestShuffleTierFor,
+  canShuffleAtAnyTier,
+  fusionTierAmount,
+  fusionTierName,
+} from "@sidecoin/shared";
 import { satsToBtc } from "../api";
 import { loadWallet } from "../keystore";
 import {
@@ -143,6 +148,7 @@ export function ShuffleScreen(): React.JSX.Element {
   const [coins, setCoins] = useState<ScannedCoin[]>([]);
   const [incognito, setIncognito] = useState<IncognitoState>(getIncognitoState());
   const [noteOpen, setNoteOpen] = useState(false);
+  const [costOpen, setCostOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const rescanTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -235,7 +241,8 @@ export function ShuffleScreen(): React.JSX.Element {
     if (!coin) return null;
     const best = bestShuffleTierFor(coin.utxo.valueSats);
     if (best === null) return null;
-    return `Pools at the ${satsToBtc(best)} ECX Tier.`;
+    // The sea-creature ladder (owner order 2026-12-05).
+    return `Pools at the ${fusionTierName(best)} Tier (${fusionTierAmount(best)} ECX).`;
   })();
 
   // (rescan lives above the subscription so it can be referenced there)
@@ -318,12 +325,9 @@ export function ShuffleScreen(): React.JSX.Element {
               ))}
             </View>
           ) : null}
-          <Text style={styles.costNote}>
-            Rounds are costless until every player signs the same transaction —
-            aborts and timeouts spend nothing.
-          </Text>
-          {/* Owner order 2026-12-05: the participants count rides the
-              status detail ("N/3 In Pool") — no separate element needed. */}
+          {/* Owner order 2026-12-05: LESS supporting text in the live
+              panel — the cost note moved to its own bottom accordion;
+              the panel is the status, the timers, and the feed. */}
         </Card>
       ) : null}
 
@@ -396,6 +400,30 @@ export function ShuffleScreen(): React.JSX.Element {
           </Body>
         </Card>
       ) : null}
+
+      {/* The costless note — its own bottom accordion (owner order
+          2026-12-05: supporting text collapses; status + timers rule). */}
+      <Card tone="inset" testID="shuffle-cost-note">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Rounds are costless — show details"
+          onPress={() => setCostOpen((open) => !open)}
+          testID="shuffle-cost-toggle"
+        >
+          <View style={styles.noteHeaderRow}>
+            <Text style={styles.costHeaderText}>
+              Rounds Are Costless
+            </Text>
+            <Text style={styles.noteChevron}>{costOpen ? "Hide" : "Show"}</Text>
+          </View>
+        </Pressable>
+        {costOpen ? (
+          <Text style={styles.costNote}>
+            Rounds are costless until every player signs the same transaction —
+            aborts and timeouts spend nothing.
+          </Text>
+        ) : null}
+      </Card>
 
       {/* §7 IP caveat — BOTTOM of the screen, COLLAPSED by default
           (owner order 2026-12-05: hidden unless asked for; the copy is
@@ -523,6 +551,12 @@ const styles = StyleSheet.create({
     opacity: 0.85,
     fontSize: TYPE.bodySmall.size,
     lineHeight: TYPE.bodySmall.lineHeight,
+  },
+  costHeaderText: {
+    color: "#ffffff",
+    fontSize: TYPE.titleSmall.size,
+    lineHeight: TYPE.titleSmall.lineHeight,
+    fontWeight: TYPE.titleSmall.weight,
   },
   coinsCard: {
     gap: SPACE[150],

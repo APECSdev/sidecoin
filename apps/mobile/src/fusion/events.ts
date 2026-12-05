@@ -13,8 +13,14 @@
 // wrap a fusion rumor for the coordinator, unwrap a reply, and nothing
 // else.
 
-import { finalizeEvent, type Event as NostrToolsEvent } from "nostr-tools";
-import { unwrapEvent, wrapEvent } from "nostr-tools/nip59";
+import {
+  finalizeEvent,
+  generateSecretKey,
+  getEventHash,
+  type Event as NostrToolsEvent,
+} from "nostr-tools";
+import { unwrapEvent } from "nostr-tools/nip59";
+import { v2 as nip44v2 } from "nostr-tools/nip44";
 
 import {
   FUSION_GIFT_WRAP_KIND,
@@ -45,15 +51,68 @@ export interface WrapFusionRumorOptions {
  * idempotent per sender (repeated JOINs re-send the same nonce points,
  * repeated registrations re-send the stored token responses), so relay
  * flakes are retried by simply re-wrapping.
+ *
+ * THE TIMESTAMP FIX (2026-12-05, the no-reply root cause): nostr-tools'
+ * wrapEvent BACKDATES the seal and wrap a random 0–2 days (NIP-59's
+ * optional timestamp hiding). The public relays ACCEPT day-old wraps
+ * (OK=true) but never store/deliver them — the coordinator's live
+ * intake never saw a single one of our ~240 hourly joins, while the
+ * Rust reference (fresh timestamps in the deployed image) was answered
+ * instantly. NIP-59 backdating is OPTIONAL ("may be backdated"); we
+ * build the seal + wrap ourselves with NOW timestamps — same layers
+ * (NIP-44 v2, seal kind 13, wrap kind 1059 #p recipient), fresh clocks.
  */
 export function wrapFusionRumor(opts: WrapFusionRumorOptions): NostrEvent {
+  const nowValue = opts.nowSecValue ?? nowSec();
+  // The unsigned rumor — the packet's plaintext (nostr-tools' shape,
+  // including its computed id for maximal interop).
   const rumor = {
+    pubkey: sessionPublicKeyOf(opts.senderSecretKey),
+    created_at: nowValue,
     kind: opts.kind,
-    created_at: opts.nowSecValue ?? nowSec(),
-    tags: [],
+    tags: [] as [],
     content: opts.content,
   };
-  return wrapEvent(rumor, opts.senderSecretKey, opts.recipientPubkeyHex) as unknown as NostrEvent;
+  const rumorWithId = { ...rumor, id: getEventHash(rumor as never) };
+
+  // The seal: NIP-44-encrypt the rumor JSON to the recipient, signed by
+  // the sender — created_at NOW (the fix).
+  const seal = finalizeEvent(
+    {
+      kind: 13,
+      content: nip44v2.encrypt(
+        JSON.stringify(rumorWithId),
+        nip44v2.utils.getConversationKey(
+          opts.senderSecretKey,
+          opts.recipientPubkeyHex,
+        ),
+      ),
+      created_at: nowValue,
+      tags: [],
+    },
+    opts.senderSecretKey,
+  );
+
+  // The gift wrap: NIP-44-encrypt the seal JSON under a FRESH throwaway
+  // key, #p-tagging only the recipient — created_at NOW.
+  const throwaway = generateSecretKey();
+  const wrap = finalizeEvent(
+    {
+      kind: 1059,
+      content: nip44v2.encrypt(
+        JSON.stringify(seal),
+        nip44v2.utils.getConversationKey(throwaway, opts.recipientPubkeyHex),
+      ),
+      created_at: nowValue,
+      tags: [["p", opts.recipientPubkeyHex]],
+    },
+    throwaway,
+  );
+  return wrap as unknown as NostrEvent;
+}
+
+function sessionPublicKeyOf(secretKey: Uint8Array): string {
+  return fusionSessionPublicKeyHex(secretKey);
 }
 
 export interface UnwrappedFusionReply {

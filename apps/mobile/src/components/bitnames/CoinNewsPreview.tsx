@@ -190,8 +190,65 @@ export function CoinNewsPreview({
     void loadCoinNews();
   }, [loadCoinNews]);
 
+  // THE CONSOLIDATED CARD (owner order 2026-12-05): one "Coin News"
+  // title — the hero and the feed used to render as TWO cards, each
+  // with its own "Coin News" header. With showHero, the single card
+  // carries: the ONE title, a clear separator, the stats, the US
+  // Weekly section, and the table.
+  const feedHeader = (
+    <View style={styles.feedHeader}>
+      <View style={styles.growShrink}>
+        {showHero ? (
+          <Muted style={styles.feedSubtitle}>US Weekly</Muted>
+        ) : (
+          <>
+            <SectionTitle style={styles.feedTitle}>Coin News</SectionTitle>
+            <Muted style={styles.feedSubtitle}>US Weekly</Muted>
+          </>
+        )}
+      </View>
+
+      <View style={styles.feedActions}>
+        <View style={styles.disabledSelect}>
+          <Text style={styles.disabledSelectText}>US Weekly</Text>
+        </View>
+        <PressableButton
+          label="Broadcast News"
+          disabled={dashboard}
+          onPress={() => void openComposer()}
+        />
+      </View>
+    </View>
+  );
+
+  const usWeeklyBody = (
+    <>
+      {usWeeklyLoading ? (
+        <Text style={styles.loadingText}>Loading live US Weekly posts…</Text>
+      ) : usWeeklyError ? (
+        <Text style={styles.warningText}>{usWeeklyError}</Text>
+      ) : usWeeklyRows.length === 0 ? (
+        <Muted style={styles.emptyText}>
+          No live US Weekly posts are indexed yet.
+        </Muted>
+      ) : (
+        <FeedTable
+          rows={usWeeklyRows}
+          formatDate={formatDate}
+          formatFee={formatFee}
+        />
+      )}
+
+      <Text style={styles.feedFooter}>
+        {feedPostCount("us-weekly", usWeeklyRows)} indexed posts
+      </Text>
+    </>
+  );
+
   return (
     <View style={styles.root}>
+      {composerOpen && !dashboard ? <CoinNewsComposer /> : null}
+
       {showHero ? (
         <Card style={styles.hero}>
           <View>
@@ -221,50 +278,20 @@ export function CoinNewsPreview({
               bordered
             />
           </View>
+
+          {/* The clear separator between the hero head and the feed
+              section (owner order 2026-12-05). */}
+          <View style={styles.sectionSeparator} />
+
+          {feedHeader}
+          {usWeeklyBody}
         </Card>
-      ) : null}
-
-      {composerOpen && !dashboard ? <CoinNewsComposer /> : null}
-
-      <Card tone="inset" style={styles.feedCard}>
-        <View style={styles.feedHeader}>
-          <View style={styles.growShrink}>
-            <SectionTitle style={styles.feedTitle}>Coin News</SectionTitle>
-            <Muted style={styles.feedSubtitle}>US Weekly</Muted>
-          </View>
-
-          <View style={styles.feedActions}>
-            <View style={styles.disabledSelect}>
-              <Text style={styles.disabledSelectText}>US Weekly</Text>
-            </View>
-            <PressableButton
-              label="Broadcast News"
-              disabled={dashboard}
-              onPress={() => void openComposer()}
-            />
-          </View>
-        </View>
-
-        {usWeeklyLoading ? (
-          <Text style={styles.loadingText}>Loading live US Weekly posts…</Text>
-        ) : usWeeklyError ? (
-          <Text style={styles.warningText}>{usWeeklyError}</Text>
-        ) : usWeeklyRows.length === 0 ? (
-          <Muted style={styles.emptyText}>
-            No live US Weekly posts are indexed yet.
-          </Muted>
-        ) : (
-          <FeedTable
-            rows={usWeeklyRows}
-            formatDate={formatDate}
-            formatFee={formatFee}
-          />
-        )}
-
-        <Text style={styles.feedFooter}>
-          {feedPostCount("us-weekly", usWeeklyRows)} indexed posts
-        </Text>
-      </Card>
+      ) : (
+        <Card tone="inset" style={styles.feedCard}>
+          {feedHeader}
+          {usWeeklyBody}
+        </Card>
+      )}
 
       {showJapanFeed ? (
         <Card tone="inset" style={styles.feedCard}>
@@ -320,30 +347,22 @@ function FeedTable({
 }): React.JSX.Element {
   return (
     <View style={styles.table}>
-      <View style={styles.tableHead}>
-        <Text style={[styles.th, styles.colDate]}>Date</Text>
-        <Text style={[styles.th, styles.colFee]}>Fee</Text>
-        <Text style={[styles.th, styles.colTitle]}>Title</Text>
-      </View>
       {rows.map((row) => (
-        <View key={row.id} style={styles.tr}>
-          <Text
-            style={[styles.tdMono, styles.colDate]}
-            numberOfLines={1}
-          >
-            {formatDate(row.created_at)}
-          </Text>
-          <Text
-            style={[styles.tdMono, styles.colFee]}
-            numberOfLines={1}
-          >
-            {formatFee(row.fee_sats)}
-          </Text>
-          <Text
-            style={[styles.tdTitle, styles.colTitle]}
-          >
-            {row.title}
-          </Text>
+        <View key={row.id} style={styles.postBlock}>
+          {/* The post's title — its OWN full-width line (owner order
+              2026-12-05: "the title MUST be its own line, that spans the
+              width of the other columns"), then a clear separator,
+              then the date/fee columns. */}
+          <Text style={styles.postTitle}>{row.title}</Text>
+          <View style={styles.postSeparator} />
+          <View style={styles.postMetaRow}>
+            <Text style={[styles.tdMono, styles.colDate]} numberOfLines={1}>
+              {formatDate(row.created_at)}
+            </Text>
+            <Text style={[styles.tdMono, styles.colFee]} numberOfLines={1}>
+              {formatFee(row.fee_sats)}
+            </Text>
+          </View>
         </View>
       ))}
     </View>
@@ -557,43 +576,39 @@ const styles = StyleSheet.create({
   table: {
     width: "100%",
   },
-  tableHead: {
-    flexDirection: "row",
-    backgroundColor: "#030712cc",
-    paddingHorizontal: 16,
+  // The post block (owner order 2026-12-05): the title on its own
+  // full-width line, a clear separator, then the date/fee columns.
+  postBlock: {
     paddingVertical: 12,
   },
-  th: {
-    fontSize: 14,
-    textTransform: "uppercase",
-    letterSpacing: 2,
-    color: GRAY[500],
+  postTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#ffffff",
+    lineHeight: 21,
   },
-  tr: {
+  postSeparator: {
+    height: 1,
+    backgroundColor: GRAY[700],
+    marginVertical: 8,
+  },
+  postMetaRow: {
     flexDirection: "row",
-    borderTopWidth: 1,
-    borderTopColor: GRAY[900],
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    gap: 24,
   },
   tdMono: {
     fontSize: 14,
     color: GRAY[300],
     fontFamily: "monospace",
   },
-  tdTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#ffffff",
-  },
-  colDate: {
-    width: 120,
-  },
-  colFee: {
-    width: 100,
-  },
-  colTitle: {
-    flex: 1,
+  colDate: {},
+  colFee: {},
+  // The clear separator between the hero head and the feed section
+  // (the consolidated card — owner order 2026-12-05).
+  sectionSeparator: {
+    height: 1,
+    backgroundColor: GRAY[800],
+    marginVertical: 16,
   },
   feedFooter: {
     borderTopWidth: 1,

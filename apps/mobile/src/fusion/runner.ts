@@ -31,6 +31,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { bytesToHex, hexToBytes, randomBytes } from "@noble/hashes/utils";
 
 import {
+  fusionTierAmount,
+  fusionTierName,
   shufflePublicKeyHex,
   buildFusionPlayer,
   allocateFusionOutputs,
@@ -63,6 +65,26 @@ import {
 } from "@sidecoin/shared";
 
 import { ShuffleRelayPool } from "../shuffle/relay-pool";
+
+/** Live diagnostics — an AsyncStorage ring buffer (side: the release
+ * build strips console.*; the rooted device reads RKStorage directly).
+ * TEMPORARY v0.1 instrumentation for the first live rounds. */
+const DIAG_KEY = "sidecoin.fusion.diag.v1";
+const diagLines: string[] = [];
+let diagFlushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function warn(message: string): void {
+  const line = `${new Date().toISOString().slice(11, 19)} ${message}`;
+  diagLines.push(line);
+  if (diagLines.length > 400) diagLines.splice(0, diagLines.length - 400);
+  console.error(message);
+  if (diagFlushTimer === null) {
+    diagFlushTimer = setTimeout(() => {
+      diagFlushTimer = null;
+      void AsyncStorage.setItem(DIAG_KEY, JSON.stringify(diagLines)).catch(() => {});
+    }, 2_000);
+  }
+}
 import {
   fetchScanUtxos,
   signingKeyForCoin,
@@ -245,6 +267,11 @@ export class FusionRunner {
       if (this.stopped) return null;
       await this.sleep(500);
       const events = this.drainSeen();
+      // Pick the LATEST fresh announcement (max created_at) — the inbox
+      // can hold re-announces of an already-rolled round; joining a stale
+      // one guarantees a rollover mid-attempt (the repeating-grace bug:
+      // the pool re-announces every 120 s, so the newest is the live one).
+      let best: NostrEvent | null = null;
       for (const event of events) {
         if (event.kind !== FUSION_ANNOUNCE_KIND) continue;
         if (!verifyAnnouncement(event, this.pin)) continue;
@@ -256,7 +283,13 @@ export class FusionRunner {
         }
         const age = Math.floor(this.nowMs() / 1000) - event.created_at;
         if (age > MAX_ANNOUNCE_AGE_SEC) continue;
-        return event;
+        if (best === null || event.created_at > best.created_at) {
+          best = event;
+        }
+      }
+      if (best !== null) {
+        warn(`[fusion] joining announcement ${best.id.slice(0, 8)} age ${Math.floor(this.nowMs() / 1000) - best.created_at}s`);
+        return best;
       }
     }
   }
@@ -300,7 +333,9 @@ export class FusionRunner {
     this.deps.emit({
       kind: "status",
       status: "Joining",
-      detail: `Tier ${withCommas(params.tierSats)} Sats`,
+      // Owner order 2026-12-05: "Joining — Shark Pool 1.0 ECX" — the
+      // sea-creature ladder, not raw sats.
+      detail: `${fusionTierName(params.tierSats)} Pool ${fusionTierAmount(params.tierSats)} ECX`,
     });
     this.sendGift(FUSION_JOIN_KIND, "");
     attempt.lastJoin = this.nowMs();
@@ -645,7 +680,11 @@ export class FusionRunner {
       content,
       recipientPubkeyHex: this.pin,
     });
-    void this.pool.publish(wrap);
+    warn(`[fusion] send kind=${kind} id=${wrap.id.slice(0, 8)} contentLen=${content.length}`);
+    void this.pool.publish(wrap).then((outcomes) => {
+      const accepted = outcomes.filter((o) => o.ok).length;
+      warn(`[fusion] send kind=${kind} accepted=${accepted}/${outcomes.length}`);
+    });
   }
 
   private handleGift(
@@ -654,8 +693,12 @@ export class FusionRunner {
     roundKeyHex: string,
   ): void {
     const reply = unwrapFusionReply(event, this.sessionSecret);
-    if (reply === null) return;
+    if (reply === null) {
+      warn(`[fusion] reply unwrap FAILED for gift ${event.id.slice(0, 8)}`);
+      return;
+    }
     const parsed = parseReplyContent(reply.content);
+    warn(`[fusion] reply parsed kind=${parsed.kind}`);
     if (parsed.kind === "nonce-points") {
       if (attempt.noncePoints === null && parsed.points.length > 0) {
         const roundPub = bytesToHex(hexToBytes(roundKeyHex).slice(1));
@@ -692,6 +735,7 @@ export class FusionRunner {
     if (this.seen.has(event.id)) return;
     this.seen.add(event.id);
     if (this.seen.size > 5_000) this.seen.clear();
+    warn(`[fusion] recv kind=${event.kind} id=${event.id.slice(0, 8)}`);
     this.inbox.push(event);
   }
 
