@@ -163,13 +163,17 @@ export interface FusionRunnerDeps {
   readonly nowMs?: () => number;
 }
 
-interface PersistedFusionOutput {
+export interface PersistedFusionOutput {
   txidHex: string;
   vout: number;
   scriptPubKey: string;
   /** Present on post-fix (seed-derived) outputs — receipts WITHOUT it
    *  are the pre-fix random-key outputs the rescue sweep reclaims. */
   derivationIndex?: number;
+  /** The FUSION lineage depth of this output (rounds completed before
+   *  it + 1) — "Your Coins" shows Round D of T + remaining (owner order
+   *  2026-12-05). Absent on pre-depth receipts (depth unknown → 1). */
+  depth?: number;
   amountSats: string;
   keyHex: string;
   createdAt: number;
@@ -253,8 +257,10 @@ export class FusionRunner {
     );
     this.deps.emit({
       kind: "status",
-      status: "Waiting for a Pool",
-      detail: `pool ${this.pin.slice(0, 8)}… on ${this.deps.network}`,
+      // Owner order 2026-12-05: sentence case, the pool id alone on
+      // its own line, no network suffix.
+      status: "Waiting for a pool",
+      detail: `Pool ${this.pin.slice(0, 8)}…`,
     });
     // The one-time rescue (2026-12-05): the FIRST round (pre-custody-fix)
     // paid fresh outputs to RANDOM receipt keys outside every scan set —
@@ -334,6 +340,26 @@ export class FusionRunner {
     );
     live.forEach(({ secretKey }, i) => tx.signInput(i, secretKey));
     const txid = await fusionBroadcast(tx.toHex(), this.chainUrl);
+    // The sweep's output carries the lineage forward (a sweep is not a
+    // round — the depth stays at the deepest input's).
+    const sweptDepth = Math.max(
+      0,
+      ...stranded
+        .filter((r) => live.some((l) => l.utxo.txid === r.txidHex))
+        .map((r) => r.depth ?? 1),
+    );
+    await this.persistPendingOutputs([
+      {
+        txidHex: txid,
+        vout: 0,
+        scriptPubKey: bytesToHex(key.scriptPubKey),
+        amountSats: payout.toString(),
+        keyHex: bytesToHex(key.privateKey),
+        createdAt: this.nowMs(),
+        derivationIndex: index,
+        depth: sweptDepth,
+      },
+    ]);
     this.deps.emit({
       kind: "feed",
       text: `Rescued ${live.length} Stranded Output${live.length === 1 ? "" : "s"} — ${payout} Sats Home (Txid ${txid.slice(0, 16)}…)`,
@@ -796,12 +822,23 @@ export class FusionRunner {
         keyHex: bytesToHex(key.privateKey),
         createdAt: this.nowMs(),
         derivationIndex: index,
+        depth: this.roundsCompleted + 1,
       });
     }
     // Persist the fresh output keys BEFORE anything is submitted — the
     // fused funds must never exist only in flight.
     await this.persistPendingOutputs(pending);
     return { outputs, excess };
+  }
+
+  /** Every persisted receipt (the "Your Coins" lineage view reads this). */
+  static async loadReceipts(): Promise<PersistedFusionOutput[]> {
+    try {
+      const raw = await AsyncStorage.getItem(RECEIPTS_KEY);
+      return raw === null ? [] : (JSON.parse(raw) as PersistedFusionOutput[]);
+    } catch {
+      return [];
+    }
   }
 
   private async persistPendingOutputs(

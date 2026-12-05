@@ -41,6 +41,7 @@ jest.mock("../fusion/runner", () => ({
       mockRunnerInstances.push(this as never);
     }
     sessionPublicKeyHex = "aa".repeat(32);
+    static loadReceipts = jest.fn().mockResolvedValue([]);
   },
 }));
 
@@ -53,6 +54,7 @@ jest.mock("../keystore", () => ({
   loadWallet: jest.fn(),
 }));
 
+jest.mock("react-native-vector-icons/MaterialIcons", () => "Icon");
 jest.mock("@react-navigation/native", () => ({
   useFocusEffect: (cb: () => void | (() => void)) => {
     const React = require("react");

@@ -52,7 +52,7 @@ const INCognito_STORAGE_KEY = "sidecoin.incognito.v1";
  *  tier (the Tor-browser ladder pattern). Persisted; read at machine
  *  start. */
 export const FUSION_DEPTH_LADDER = [
-  { id: "quick", label: "Quick", rounds: 3 },
+  { id: "quick", label: "Express", rounds: 3 },
   { id: "balanced", label: "Balanced", rounds: 7 },
   { id: "paranoid", label: "Paranoid", rounds: 15 },
 ] as const;

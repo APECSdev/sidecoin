@@ -74,8 +74,10 @@ import {
   type FusionDepthId,
   type IncognitoState,
 } from "../shuffle/incognito";
+import { FusionRunner, type PersistedFusionOutput } from "../fusion/runner";
 import { Alert, Badge, Body, Button, Card, Eyebrow, Loading, Screen, Title } from "../components/ui";
 import Svg, { Circle, Path } from "react-native-svg";
+import MaterialIcons from "react-native-vector-icons/MaterialIcons";
 import { ECASH, GRAY, ROLES } from "../theme/colors";
 import { SPACE } from "../theme/spacing";
 import { ACTIVE_OPACITY } from "../theme/state";
@@ -118,6 +120,14 @@ const RESCAN_DEBOUNCE_MS = 2_500;
  * it's got some character"): three inputs converge through the mix into
  * one indistinguishable output. Gold rings + the ECASH accent — the
  * palette stays inside the theme ramps (no new hex). */
+/** The depth ladder's glyphs (owner order 2026-12-05): bolt = Express,
+ * balance = Balanced, security = Paranoid. */
+const DEPTH_TAB_ICONS: Record<FusionDepthId, string> = {
+  quick: "bolt",
+  balanced: "balance",
+  paranoid: "security",
+};
+
 function ShuffleMotif(): React.JSX.Element {
   const gold = ECASH[500];
   const soft = "#ffffff";
@@ -143,6 +153,29 @@ function ShuffleMotif(): React.JSX.Element {
 }
 
 /** m:ss under an hour, h:mm:ss above — the live elapsed format. */
+/** The per-coin lineage line: "Round D of T — R Remaining" (owner
+ *  order 2026-12-05: "Your Coins" shows the last tx + the remaining
+ *  rounds). Depth comes from the fusion receipts; a coin with no
+ *  receipt lineage is a fresh deposit (depth 0). */
+function coinLineageText(
+  fundingTxid: string,
+  receipts: ReadonlyArray<{ txidHex: string; depth?: number }>,
+  depthId: FusionDepthId,
+): string {
+  const target =
+    FUSION_DEPTH_LADDER.find((t) => t.id === depthId)?.rounds ?? 3;
+  const receipt = receipts.find((r) => r.txidHex === fundingTxid);
+  const depth = receipt?.depth ?? 0;
+  const remaining = Math.max(0, target - depth);
+  if (depth === 0) {
+    return `Not Fused — ${target} Rounds Remaining`;
+  }
+  if (remaining === 0) {
+    return `Round ${depth} of ${target} — Depth Complete`;
+  }
+  return `Round ${depth} of ${target} — ${remaining} Remaining`;
+}
+
 /** timeAgo stamp for the timeline bullets (owner order 2026-12-05). */
 function timeAgo(at: number, nowMs: number): string {
   const secs = Math.max(0, Math.floor((nowMs - at) / 1_000));
@@ -176,6 +209,10 @@ export function ShuffleScreen(): React.JSX.Element {
   // The depth ladder tabs (owner order 2026-12-05: Quick / Balanced /
   // Paranoid = 3/7/15 rounds per coin lineage).
   const [depthId, setDepthId] = useState<FusionDepthId>("quick");
+  // The fusion receipt lineage — funds the per-coin "Round D of T"
+  // status (owner order 2026-12-05: "Your Coins" lists the last tx and
+  // the remaining rounds).
+  const [receipts, setReceipts] = useState<PersistedFusionOutput[]>([]);
   const rescanTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // THE SCREEN MUST VISIBLY MOVE (owner order 2026-12-05: "right now
@@ -215,6 +252,9 @@ export function ShuffleScreen(): React.JSX.Element {
         fetchTx: makeEsploraShuffleTxFetcher(wallet.network),
       });
       setCoins(classified);
+      // The receipt lineage funds the per-coin round status (owner
+      // order 2026-12-05).
+      setReceipts(await FusionRunner.loadReceipts());
     } catch (e) {
       console.error("[ShuffleScreen] scan failed:", e);
       setScanError("We couldn't load your coins. Please try again shortly.");
@@ -328,6 +368,11 @@ export function ShuffleScreen(): React.JSX.Element {
                 ]}
                 testID={`depth-tab-${tier.id}`}
               >
+                <MaterialIcons
+                  name={DEPTH_TAB_ICONS[tier.id]}
+                  size={16}
+                  color={active ? "#ffffff" : GRAY[300]}
+                />
                 <Text
                   style={[
                     styles.depthTabLabel,
@@ -371,9 +416,15 @@ export function ShuffleScreen(): React.JSX.Element {
             ) : null}
             <Text style={styles.liveStatus} testID="shuffle-status">
               {displayStatus(incognito.status)}
-              {incognito.statusDetail ? ` — ${incognito.statusDetail}` : ""}
             </Text>
           </View>
+          {/* Owner order 2026-12-05: the detail gets its OWN line
+              under the status — "Pool 80586bc9…", the tier, etc. */}
+          {incognito.statusDetail ? (
+            <Text style={styles.liveStatusDetail} testID="shuffle-status-detail">
+              {incognito.statusDetail}
+            </Text>
+          ) : null}
           {/* Owner order 2026-12-05: the timers split the row into two
               EVEN columns, each centered — "Current State" +
               "Total Session". */}
@@ -462,9 +513,17 @@ export function ShuffleScreen(): React.JSX.Element {
                   </Text>
                   {inRound ? <Badge label="In round" tone="active" /> : null}
                   <Badge label={badge.label} tone={badge.tone} />
-                  <Text style={styles.coinConfirmations}>
+                    <Text style={styles.coinConfirmations}>
                     {coin.utxo.confirmations} Confirmation
                     {coin.utxo.confirmations === 1 ? "" : "s"}
+                  </Text>
+                  {/* Owner order 2026-12-05: the coin's lineage — the
+                      creating tx + the depth ladder progress. */}
+                  <Text style={styles.coinLineage}>
+                    From Tx {coin.utxo.txid.slice(0, 10)}…
+                  </Text>
+                  <Text style={styles.coinLineage}>
+                    {coinLineageText(coin.utxo.txid, receipts, depthId)}
                   </Text>
                 </View>
               );
@@ -584,6 +643,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: SPACE[100],
   },
+  liveStatusDetail: {
+    // The detail line under the status (owner order 2026-12-05).
+    fontSize: TYPE.bodySmall.size,
+    lineHeight: TYPE.bodySmall.lineHeight,
+    color: GRAY[300],
+  },
   liveStatus: {
     flex: 1,
     color: "#ffffff", // accent-card text — the MarketsScreen/Toolbox pattern
@@ -649,6 +714,9 @@ const styles = StyleSheet.create({
     borderColor: GRAY[700],
     paddingHorizontal: 16,
     paddingVertical: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
   depthTabActive: {
     borderColor: ECASH[400],
@@ -741,6 +809,12 @@ const styles = StyleSheet.create({
     fontSize: TYPE.bodySmall.size,
     fontWeight: "700",
     fontFamily: "monospace",
+  },
+  coinLineage: {
+    // The per-coin lineage lines (owner order 2026-12-05).
+    fontSize: TYPE.labelMedium.size,
+    lineHeight: TYPE.labelMedium.lineHeight,
+    color: GRAY[300],
   },
   coinConfirmations: {
     color: "#ffffff",
