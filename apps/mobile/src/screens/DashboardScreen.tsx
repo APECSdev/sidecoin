@@ -394,10 +394,16 @@ export function DashboardScreen(): React.JSX.Element {
             ) : (
               <>
                 {/* Wallet-balance history sparkline (owner order
-                    2026-12-05) — below the network pill, right aligned.
-                    MOCK series for now; the future session wires the real
-                    history (see components/Sparkline.tsx). */}
-                <View style={styles.sparkRow}>
+                    2026-12-05) — right-aligned BELOW the network pill,
+                    but sharing the value's row so it pushes NOTHING
+                    down (owner: "avoid breaking the rest of the UI").
+                    MOCK series for now; the future session wires the
+                    real history (see components/Sparkline.tsx). */}
+                <View style={styles.balanceValueRow}>
+                  <Text style={styles.balanceValue}>
+                    {satsToBtc(l1Balance ? l1Balance.totalSats : 0n)}{" "}
+                    <Text style={styles.balanceUnit}>ECX</Text>
+                  </Text>
                   <Sparkline
                     points={balanceSpark}
                     testID="balance-spark"
@@ -405,10 +411,6 @@ export function DashboardScreen(): React.JSX.Element {
                     height={32}
                   />
                 </View>
-                <Text style={styles.balanceValue}>
-                  {satsToBtc(l1Balance ? l1Balance.totalSats : 0n)}{" "}
-                  <Text style={styles.balanceUnit}>ECX</Text>
-                </Text>
                 {/* The wallet's value in the active display currency (owner
                     order 2026-12-05) — USD today; the currency selector
                     drives it once the FX feed lands. */}
@@ -428,15 +430,18 @@ export function DashboardScreen(): React.JSX.Element {
                     testID="dashboard-wallet-address"
                     numberOfLines={1}
                   >
-                    {/* High-contrast head + checksum tail with a CENTER
-                        ellipsis — one line, no wrap, the bech32 checksum
-                        stays visible, and enough of each end shows that
-                        the bright/muted highlighting reads clearly
-                        (owner orders 2026-12-05: "truncated too much" +
-                        "removed the highlighting" — widen both ends). */}
-                    <Text style={styles.addressEnd}>{l1Address.slice(0, 18)}</Text>
+                    {/* The owner's exact address format (order
+                        2026-12-05): first 8 chars HIGH CONTRAST · 8
+                        more · 8 preceding the checksum · the final
+                        bech32 CHECKSUM (6 chars) in HIGH CONTRAST —
+                        one line, no wrap. */}
+                    <Text style={styles.addressEnd}>{l1Address.slice(0, 8)}</Text>
+                    <Text style={styles.addressMid}>·</Text>
+                    <Text style={styles.addressMid}>{l1Address.slice(8, 16)}</Text>
                     <Text style={styles.addressMid}>…</Text>
-                    <Text style={styles.addressEnd}>{l1Address.slice(-12)}</Text>
+                    <Text style={styles.addressMid}>{l1Address.slice(-14, -6)}</Text>
+                    <Text style={styles.addressMid}>·</Text>
+                    <Text style={styles.addressEnd}>{l1Address.slice(-6)}</Text>
                   </Text>
                 )}
                 {/* Incognito/Transparent provenance split (owner order
@@ -552,9 +557,12 @@ export function DashboardScreen(): React.JSX.Element {
             ) : marketPrice ? (
               <>
                 {/* ECX market-price history sparkline (owner order
-                    2026-12-05) — below the eCash Farm source pill,
-                    right aligned. MOCK series for now. */}
-                <View style={styles.sparkRow}>
+                    2026-12-05) — right-aligned, sharing the price
+                    row so nothing below moves. MOCK series for now. */}
+                <View style={styles.balanceValueRow}>
+                  <Text style={styles.balanceValue}>
+                    {`$${marketPrice.price_usd} USD`}
+                  </Text>
                   <Sparkline
                     points={priceSpark}
                     testID="price-spark"
@@ -562,9 +570,6 @@ export function DashboardScreen(): React.JSX.Element {
                     height={32}
                   />
                 </View>
-                <Text style={styles.balanceValue}>
-                  {`$${marketPrice.price_usd} USD`}
-                </Text>
                 <Text style={styles.marketTime}>
                   {formatLocalTime(marketPrice.as_of)}
                 </Text>
@@ -794,9 +799,16 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     gap: 4,
   },
-  // The right-aligned sparkline rows (owner order 2026-12-05).
-  sparkRow: {
-    alignItems: "flex-end",
+  // The value row that carries the right-aligned sparkline WITHOUT
+  // pushing the rest of the card down (owner order 2026-12-05).
+  balanceValueRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    // Breathing room below the header label (owner: "the sparkline is
+    // too close to the label above it" — 2026-12-05).
+    marginTop: 10,
   },
   splitRow: {
     flexDirection: "row",
