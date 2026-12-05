@@ -44,6 +44,7 @@ import {
   SHUFFLE_DEFAULT_RELAY_URLS,
   SHUFFLE_GIFT_WRAP_KIND,
   SHUFFLE_PACKET_KIND,
+  SHUFFLE_POOL_SIZE,
   type AssembledPool,
   type ShuffleAction,
   type ShufflePacket,
@@ -74,6 +75,10 @@ const ROUND_TIMEOUT_MS = 60_000;
 
 /** Consecutive-failure ceiling before the churn stalls (surfaced, not silent). */
 const MAX_CONSECUTIVE_FAILURES = 10;
+
+/** Owner order 2026-12-05: numbers render with thousands commas. */
+const withCommas = (value: bigint): string =>
+  value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /** The coin being churned: the claim plus the key that controls it. */
 export interface ChurnInput {
@@ -269,7 +274,7 @@ export class ShuffleChurnDriver {
       return;
     }
 
-    this.setStatus("joining", `tier ${tier} sats`);
+    this.setStatus("joining", `Tier ${withCommas(tier)} Sats`);
     const session = new ShufflePoolSession({
       tierSats: tier,
       feeRateSatPerVb: this.opts.feeRateSatPerVb,
@@ -278,11 +283,20 @@ export class ShuffleChurnDriver {
       fetchInput: this.opts.fetchInput,
       graceMs: this.opts.graceMs,
       now: this.nowMs,
+      // Owner order 2026-12-05: the panel must show how many players are
+      // in the pool — every accepted registration (ours included) updates
+      // the joining detail with "N/M In Pool".
+      onQueued: (count) => {
+        this.setStatus(
+          "joining",
+          `Tier ${withCommas(tier)} Sats — ${count}/${SHUFFLE_POOL_SIZE} In Pool`,
+        );
+      },
       onPoolFormed: (pool, seat) => {
         if (!this.running) return;
         if (seat === null) {
           // Overflow: the pool formed without us — we stay queued.
-          this.setStatus("queued", "waiting for the next pool");
+          this.setStatus("queued", "Waiting for the Next Pool");
           return;
         }
         void this.runRound(session, pool, seat, input, roundNumber);
@@ -323,11 +337,11 @@ export class ShuffleChurnDriver {
     this.emit({
       kind: "round-aborted",
       roundNumber,
-      reason: `join failed: ${failure}`,
+      reason: "Join Failed: Publish Policy",
       attempt: this.failures,
     });
     if (this.failures >= this.opts.maxConsecutiveFailures) {
-      this.setStatus("stalled", "too many consecutive failures");
+      this.setStatus("stalled", "Too Many Consecutive Failures");
       this.running = false;
       return;
     }
@@ -545,7 +559,7 @@ export class ShuffleChurnDriver {
       attempt: this.failures,
     });
     if (this.failures >= this.opts.maxConsecutiveFailures) {
-      this.setStatus("stalled", "too many consecutive failures");
+      this.setStatus("stalled", "Too Many Consecutive Failures");
       this.running = false;
       return;
     }

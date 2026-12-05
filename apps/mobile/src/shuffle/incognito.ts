@@ -150,24 +150,38 @@ function guarded(chain: Promise<void>): void {
   });
 }
 
+/** Owner order 2026-12-05: Title casing on every status the panel
+ * shows — statuses are display labels, not prose ("joining" → "Joining",
+ * "churn-complete" → "Churn Complete"). Internal identifiers stay
+ * untouched — this is display-only. */
+export function displayStatus(status: string): string {
+  return status
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+/** ShufflePhase display ("broadcast-outputs" → "Broadcast Outputs"). */
+const displayPhase = (phase: string): string => displayStatus(phase);
+
 function describeEvent(event: ShuffleChurnEvent): string {
   switch (event.kind) {
     case "status":
-      return `Status: ${event.status}${event.detail ? ` (${event.detail})` : ""}`;
+      return `Status: ${displayStatus(event.status)}${event.detail ? ` (${event.detail})` : ""}`;
     case "round-started":
-      return `Round ${event.roundNumber} started — seat ${event.seat}.`;
+      return `Round ${event.roundNumber} Started — Seat ${event.seat}.`;
     case "phase":
-      return `Round ${event.roundNumber}: ${event.phase}.`;
+      return `Round ${event.roundNumber}: ${displayPhase(event.phase)}.`;
     case "round-complete":
-      return `Round ${event.roundNumber} complete — coin shuffled to a fresh address.`;
+      return `Round ${event.roundNumber} Complete — Coin Shuffled to a Fresh Address.`;
     case "churn-continue":
-      return `Re-shuffling the change at the next tier.`;
+      return `Re-Shuffling the Change at the Next Tier.`;
     case "churn-terminal":
-      return `Churn terminal — no pool can ever handle what is left.`;
+      return `Churn Terminal — No Pool Can Ever Handle What Is Left.`;
     case "churn-complete":
-      return "Churn complete — the coin shuffled entirely; no residual.";
+      return "Churn Complete — The Coin Shuffled Entirely; No Residual.";
     case "round-aborted":
-      return `Round ${event.roundNumber} aborted (${event.reason}); attempt ${event.attempt}. Nothing was spent.`;
+      return `Round ${event.roundNumber} Aborted (${event.reason}); Attempt ${event.attempt}. Nothing Was Spent.`;
     case "error":
       return `Warning: ${event.message}`;
   }

@@ -54,12 +54,14 @@ import {
   type ScannedCoin,
 } from "../shuffle/scan";
 import {
+  displayStatus,
   getIncognitoState,
   subscribeIncognito,
   type IncognitoState,
 } from "../shuffle/incognito";
 import { Alert, Badge, Body, Button, Card, Eyebrow, Loading, Screen, Title } from "../components/ui";
-import { GRAY, ROLES } from "../theme/colors";
+import Svg, { Circle, Path } from "react-native-svg";
+import { ECASH, ROLES } from "../theme/colors";
 import { SPACE } from "../theme/spacing";
 import { SHAPE } from "../theme/shape";
 import { TYPE, TYPE_EMPHASIZED } from "../theme/typography";
@@ -91,6 +93,34 @@ const COIN_MUTATING_EVENTS = new Set([
 /** Esplora indexes a broadcast within seconds; the debounce also batches
  * churn bursts (round-complete + churn-continue arrive back-to-back). */
 const RESCAN_DEBOUNCE_MS = 2_500;
+
+/** The CoinShuffle motif (owner order 2026-12-05: "add any graphics so
+ * it's got some character"): three inputs converge through the mix into
+ * one indistinguishable output. Gold rings + the ECASH accent — the
+ * palette stays inside the theme ramps (no new hex). */
+function ShuffleMotif(): React.JSX.Element {
+  const gold = ECASH[500];
+  const soft = "#ffffff";
+  return (
+    <Svg width={148} height={56} testID="shuffle-motif">
+      {/* The three inputs (transparent coins). */}
+      <Circle cx={18} cy={14} r={9} stroke={soft} strokeWidth={2} fill="none" />
+      <Circle cx={18} cy={42} r={9} stroke={soft} strokeWidth={2} fill="none" />
+      <Circle cx={18} cy={28} r={9} stroke={gold} strokeWidth={2} fill="none" />
+      {/* Converging paths into the mix. */}
+      <Path d="M27 14 C 45 14, 50 28, 62 28" stroke={soft} strokeWidth={1.5} fill="none" />
+      <Path d="M27 28 C 42 28, 48 28, 62 28" stroke={gold} strokeWidth={1.5} fill="none" />
+      <Path d="M27 42 C 45 42, 50 28, 62 28" stroke={soft} strokeWidth={1.5} fill="none" />
+      {/* The mix — three interleaved rings. */}
+      <Circle cx={74} cy={28} r={11} stroke={gold} strokeWidth={2} fill="none" />
+      <Circle cx={80} cy={28} r={11} stroke={soft} strokeWidth={1.5} fill="none" opacity={0.6} />
+      <Circle cx={68} cy={28} r={11} stroke={soft} strokeWidth={1.5} fill="none" opacity={0.6} />
+      {/* One indistinguishable output. */}
+      <Path d="M92 28 C 102 28, 108 28, 118 28" stroke={gold} strokeWidth={1.5} fill="none" />
+      <Circle cx={130} cy={28} r={10} fill={gold} />
+    </Svg>
+  );
+}
 
 /** m:ss under an hour, h:mm:ss above — the live elapsed format. */
 function formatElapsed(ms: number): string {
@@ -201,7 +231,7 @@ export function ShuffleScreen(): React.JSX.Element {
     if (!coin) return null;
     const best = bestShuffleTierFor(coin.utxo.valueSats);
     if (best === null) return null;
-    return `Pools at the ${satsToBtc(best)} ECX tier.`;
+    return `Pools at the ${satsToBtc(best)} ECX Tier.`;
   })();
 
   // (rescan lives above the subscription so it can be referenced there)
@@ -230,6 +260,7 @@ export function ShuffleScreen(): React.JSX.Element {
           Coin shuffling and fusion rounds over public Nostr relays — turn it
           on in Settings.
         </Body>
+        <ShuffleMotif />
       </View>
 
       {/* The Settings toggle is the ONLY control (owner order 2026-12-05). */}
@@ -252,7 +283,7 @@ export function ShuffleScreen(): React.JSX.Element {
               />
             ) : null}
             <Text style={styles.liveStatus} testID="shuffle-status">
-              {incognito.status}
+              {displayStatus(incognito.status)}
               {incognito.statusDetail ? ` — ${incognito.statusDetail}` : ""}
             </Text>
           </View>
@@ -287,6 +318,8 @@ export function ShuffleScreen(): React.JSX.Element {
             Rounds are costless until every player signs the same transaction —
             aborts and timeouts spend nothing.
           </Text>
+          {/* Owner order 2026-12-05: the participants count rides the
+              status detail ("N/3 In Pool") — no separate element needed. */}
         </Card>
       ) : null}
 
@@ -295,7 +328,7 @@ export function ShuffleScreen(): React.JSX.Element {
       ) : null}
 
       <Card style={styles.coinsCard}>
-        <Title>Your coins</Title>
+        <Title>Your Coins</Title>
         {loading ? (
           <Loading label="Loading coins…" />
         ) : scanError !== null ? (
@@ -332,7 +365,8 @@ export function ShuffleScreen(): React.JSX.Element {
                   {inRound ? <Badge label="In round" tone="active" /> : null}
                   <Badge label={badge.label} tone={badge.tone} />
                   <Text style={styles.coinConfirmations}>
-                    {coin.utxo.confirmations} conf
+                    {coin.utxo.confirmations} Confirmation
+                    {coin.utxo.confirmations === 1 ? "" : "s"}
                   </Text>
                 </View>
               );
@@ -455,7 +489,8 @@ const styles = StyleSheet.create({
     gap: SPACE[25],
   },
   timerLabel: {
-    color: ROLES.onSurfaceVariant,
+    color: "#ffffff",
+    opacity: 0.7,
     fontSize: TYPE.labelMedium.size,
     lineHeight: TYPE.labelMedium.lineHeight,
     fontWeight: TYPE.labelMedium.weight,
@@ -471,13 +506,17 @@ const styles = StyleSheet.create({
   feed: {
     gap: SPACE[50],
   },
+  // OWNER ORDER 2026-12-05: "ENOUGH WITH THE DAMN GREY — use a higher
+  // contrast or simply white." Informational text on this screen is WHITE;
+  // the grey ramp is banned here (feed, notes, labels, confirmations).
   feedLine: {
-    color: GRAY[300],
+    color: "#ffffff",
     fontSize: TYPE.bodySmall.size,
     lineHeight: TYPE.bodySmall.lineHeight,
   },
   costNote: {
-    color: ROLES.onSurfaceVariant,
+    color: "#ffffff",
+    opacity: 0.85,
     fontSize: TYPE.bodySmall.size,
     lineHeight: TYPE.bodySmall.lineHeight,
   },
@@ -489,7 +528,9 @@ const styles = StyleSheet.create({
   },
   coinRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
+    rowGap: SPACE[75],
     gap: SPACE[125],
     borderRadius: SHAPE.medium,
     borderWidth: 1,
@@ -505,8 +546,10 @@ const styles = StyleSheet.create({
     fontFamily: "monospace",
   },
   coinConfirmations: {
-    color: ROLES.onSurfaceVariant,
+    color: "#ffffff",
+    opacity: 0.75,
     fontSize: TYPE.bodySmall.size,
+    lineHeight: TYPE.bodySmall.lineHeight,
     marginLeft: "auto",
   },
   errorBlock: {
@@ -518,7 +561,8 @@ const styles = StyleSheet.create({
     lineHeight: TYPE.bodySmall.lineHeight,
   },
   tierPreview: {
-    color: GRAY[300],
+    color: "#ffffff",
+    opacity: 0.85,
     fontSize: TYPE.bodySmall.size,
     lineHeight: TYPE.bodySmall.lineHeight,
   },

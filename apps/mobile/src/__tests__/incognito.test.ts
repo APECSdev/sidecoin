@@ -209,13 +209,13 @@ describe("incognito controller", () => {
     await until(() => driverInstances.length === 1);
     expect(getIncognitoState().running).toBe(true);
 
-    // The driver gives up — stalled, too many consecutive failures.
+    // The driver gives up — stalled, Too Many Consecutive Failures.
     const beforeStall = getIncognitoState().statusSince;
     const onEvent = driverInstances[0].opts.onEvent as (event: unknown) => void;
     onEvent({
       kind: "status",
       status: "stalled",
-      detail: "too many consecutive failures",
+      detail: "Too Many Consecutive Failures",
     });
 
     // Every status transition re-stamps the elapsed-timer clock (the
@@ -226,7 +226,7 @@ describe("incognito controller", () => {
     const state = getIncognitoState();
     expect(state.running).toBe(false);
     expect(state.status).toBe("stalled");
-    expect(state.statusDetail).toBe("too many consecutive failures");
+    expect(state.statusDetail).toBe("Too Many Consecutive Failures");
     // The typed lastEvent rides every driver event — views react to
     // coin-mutating kinds without parsing feed text.
     expect(state.lastEvent?.kind).toBe("status");

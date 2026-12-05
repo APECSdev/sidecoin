@@ -404,7 +404,7 @@ describe("ShuffleScreen", () => {
       expect(screen.getByTestId("shuffle-live-panel")).toBeTruthy();
     });
     expect(screen.getByTestId("shuffle-feed")).toBeTruthy();
-    expect(screen.getByText(/Round 1 started/)).toBeTruthy();
+    expect(screen.getByText(/Round 1 Started/)).toBeTruthy();
 
     // The coin being churned carries the "In round" chip (owner order
     // 2026-12-05: focus on the individual coins).

@@ -92,6 +92,10 @@ export interface ShufflePoolSessionOptions {
   readonly onPoolFormed?: (pool: AssembledPool, mySeat: number | null) => void;
   /** Diagnostics: registrations dropped at any intake gate. */
   readonly onIntakeDropped?: (eventId: string, reason: string) => void;
+  /** Fires on every ACCEPTED registration (ours included) with the new
+   * queue count — the owner's "how many other participants" display
+   * (owner order 2026-12-05). */
+  readonly onQueued?: (count: number) => void;
   /** Relay NOTICE messages (congestion — surfaced, never fatal). */
   readonly onRelayNotice?: (url: string, message: string) => void;
 }
@@ -135,6 +139,7 @@ export class ShufflePoolSession {
   private readonly feeRateSatPerVb: number;
   private readonly onPoolFormed?: (pool: AssembledPool, mySeat: number | null) => void;
   private readonly onIntakeDropped?: (eventId: string, reason: string) => void;
+  private readonly onQueued?: (count: number) => void;
 
   private joined = false;
   private unsubscribe: (() => void) | null = null;
@@ -149,6 +154,7 @@ export class ShufflePoolSession {
     this.nowMs = opts.now ?? Date.now;
     this.onPoolFormed = opts.onPoolFormed;
     this.onIntakeDropped = opts.onIntakeDropped;
+    this.onQueued = opts.onQueued;
     this.coordinator = new ShufflePoolCoordinator({
       tierSats: opts.tierSats,
       feeRateSatPerVb: this.feeRateSatPerVb,
@@ -247,6 +253,7 @@ export class ShufflePoolSession {
       this.onIntakeDropped?.(registration.id, intake.rejection ?? "rejected");
       return { ok: false, failure: "insufficient-funds", outcomes: [] };
     }
+    this.onQueued?.(this.coordinator.queuedCount());
 
     // The handshake must land BEFORE the registration is published — the
     // pool refuses a publish to a still-connecting socket ("not
@@ -325,6 +332,7 @@ export class ShufflePoolSession {
         return;
       }
       this.armIfDue(result);
+      this.onQueued?.(this.coordinator.queuedCount());
     } catch {
       this.onIntakeDropped?.(event.id, "intake-error");
     }
