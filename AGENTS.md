@@ -1289,6 +1289,22 @@ The second team's UNCOMMITTED `apps/wallet/src/api/index.ts` (Tier-A
 deposit tracker on their committed `L1TxStatus`) was in flight all
 session — stage explicit paths only, never `git add -A`.
 
+**TOXIC-WASTE POLICY (owner order 2026-12-05): any remaining toxic waste
+automatically consolidates and lands back in the TRANSPARENT pool for a
+FRESH cycle.** Crumbs below the fusion floor (tier + fees + excess)
+ACCUMULATE IN PLACE (owner note: "toxic waste may need to accumulate
+until it is eligible for a fusion round") — no consolidation fires
+until the pile can actually fund a round; then the mass is swept into
+the wallet's account-0 receive address — deliberately NOT a
+shuffle-account address, deliberately NO receipt lineage: the output
+reads Transparent at depth 0, where the normal cycle picks it up again
+once it grows to the tier floor. Implemented as `sweepToxicCrumbs()` in
+`apps/mobile/src/fusion/runner.ts` (runs at machine start, alongside the
+rescue sweep). The depth presets are now TWO-AXED (same owner order):
+Express = 3 shuffles + 1 fusion, Balanced = 7 + 2, Paranoid = 15 + 3 —
+the fusion runner consumes the fusion axis today; the shuffle axis arms
+with the churn machine when the owner activates the shuffles.
+
 **SOCIAL REBRAND (owner order 2026-12-05): the "Feed" tab is now
 "Social" — the FULL Nostr client for eCash community engagement is a
 FUTURE SESSION.** The label + icon swap shipped (tab label "Social",

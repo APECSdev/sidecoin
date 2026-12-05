@@ -55,6 +55,7 @@ jest.mock("../keystore", () => ({
 }));
 
 jest.mock("react-native-vector-icons/MaterialIcons", () => "Icon");
+jest.mock("react-native-vector-icons/FontAwesome", () => "Icon");
 jest.mock("@react-navigation/native", () => ({
   useFocusEffect: (cb: () => void | (() => void)) => {
     const React = require("react");

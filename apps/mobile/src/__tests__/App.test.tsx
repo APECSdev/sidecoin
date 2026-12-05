@@ -265,6 +265,7 @@ jest.mock("@react-navigation/native", () => {
 
 // react-native-vector-icons
 jest.mock("react-native-vector-icons/MaterialIcons", () => "Icon");
+jest.mock("react-native-vector-icons/FontAwesome", () => "Icon");
 jest.mock("react-native-vector-icons/Ionicons", () => "Icon");
 
 // @react-native-clipboard/clipboard — resolves a native TurboModule that does

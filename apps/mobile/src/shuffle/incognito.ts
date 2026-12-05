@@ -52,9 +52,13 @@ const INCognito_STORAGE_KEY = "sidecoin.incognito.v1";
  *  tier (the Tor-browser ladder pattern). Persisted; read at machine
  *  start. */
 export const FUSION_DEPTH_LADDER = [
-  { id: "quick", label: "Express", rounds: 3 },
-  { id: "balanced", label: "Balanced", rounds: 7 },
-  { id: "paranoid", label: "Paranoid", rounds: 15 },
+  // Owner order 2026-12-05: each preset is SHUFFLES + FUSIONS per coin
+  // lineage. The fusion runner consumes `fusions` today; the shuffle
+  // churn machine (dormant until the owner activates the shuffles)
+  // consumes `shuffles` when it re-arms.
+  { id: "quick", label: "Express", shuffles: 3, fusions: 1 },
+  { id: "balanced", label: "Balanced", shuffles: 7, fusions: 2 },
+  { id: "paranoid", label: "Paranoid", shuffles: 15, fusions: 3 },
 ] as const;
 
 export type FusionDepthId = (typeof FUSION_DEPTH_LADDER)[number]["id"];
@@ -457,9 +461,9 @@ async function startMachine(): Promise<void> {
     mnemonic: wallet.mnemonic,
     network: "signet",
     emit: onFusionEvent,
-    // The depth ladder: 3/7/15 completed rounds per lineage (owner
-    // order 2026-12-05).
-    targetRounds: depth.rounds,
+    // The depth ladder's FUSION axis (1/2/3 fusions per lineage; the
+    // shuffle axis re-arms with the churn machine).
+    targetRounds: depth.fusions,
   });
   activeFusionRunner = runner;
   runner.start();

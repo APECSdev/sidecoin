@@ -78,6 +78,7 @@ import { FusionRunner, type PersistedFusionOutput } from "../fusion/runner";
 import { Alert, Badge, Body, Button, Card, Eyebrow, Loading, Screen, Title } from "../components/ui";
 import Svg, { Circle, Path } from "react-native-svg";
 import MaterialIcons from "react-native-vector-icons/MaterialIcons";
+import FontAwesome from "react-native-vector-icons/FontAwesome";
 import { ECASH, GRAY, ROLES } from "../theme/colors";
 import { SPACE } from "../theme/spacing";
 import { ACTIVE_OPACITY } from "../theme/state";
@@ -153,6 +154,48 @@ function ShuffleMotif(): React.JSX.Element {
 }
 
 /** m:ss under an hour, h:mm:ss above — the live elapsed format. */
+/** The status line text (owner order 2026-12-05): "Status: " prefix
+ *  applied at the render site; the waiting state renders lowercase with
+ *  the trailing ellipsis, every other status keeps its casing. */
+function statusLineText(status: string): string {
+  if (status === "Waiting for a pool") return "waiting for a pool...";
+  if (status === "off") return "off";
+  return displayStatus(status);
+}
+
+/** The coin's depth ladder position: depth from the fusion receipts
+ *  (0 = a fresh deposit), the tier target, and the remaining rounds. */
+function coinDepth(
+  fundingTxid: string,
+  receipts: ReadonlyArray<{ txidHex: string; depth?: number }>,
+  depthId: FusionDepthId,
+): { depth: number; target: number; remaining: number } {
+  const target =
+    FUSION_DEPTH_LADDER.find((t) => t.id === depthId)?.fusions ?? 1;
+  const receipt = receipts.find((r) => r.txidHex === fundingTxid);
+  const depth = receipt?.depth ?? 0;
+  return { depth, target, remaining: Math.max(0, target - depth) };
+}
+
+/** The per-coin privacy icon (owner order 2026-12-05): the EYES for a
+ *  transparent coin, a shield while partially private, and the
+ *  trenchcoat-and-hat guy (FontAwesome's user-secret) once the depth
+ *  ladder is complete. Null for toxic coins (the danger badge speaks). */
+function coinPrivacyIcon(
+  depth: { depth: number; remaining: number },
+  shuffled: boolean,
+  toxic: boolean,
+): { name: string; font: "material" | "fa"; color: string } | null {
+  if (toxic) return null;
+  if (depth.depth === 0) {
+    return { name: "visibility", font: "material", color: GRAY[300] };
+  }
+  if (depth.remaining > 0) {
+    return { name: "shield", font: "material", color: ECASH[300] };
+  }
+  return { name: "user-secret", font: "fa", color: ECASH[400] };
+}
+
 /** The per-coin lineage line: "Round D of T — R Remaining" (owner
  *  order 2026-12-05: "Your Coins" shows the last tx + the remaining
  *  rounds). Depth comes from the fusion receipts; a coin with no
@@ -163,7 +206,7 @@ function coinLineageText(
   depthId: FusionDepthId,
 ): string {
   const target =
-    FUSION_DEPTH_LADDER.find((t) => t.id === depthId)?.rounds ?? 3;
+    FUSION_DEPTH_LADDER.find((t) => t.id === depthId)?.fusions ?? 1;
   const receipt = receipts.find((r) => r.txidHex === fundingTxid);
   const depth = receipt?.depth ?? 0;
   const remaining = Math.max(0, target - depth);
@@ -359,7 +402,7 @@ export function ShuffleScreen(): React.JSX.Element {
               <TouchableOpacity
                 key={tier.id}
                 accessibilityRole="tab"
-                accessibilityLabel={`${tier.label} — ${tier.rounds} rounds`}
+                accessibilityLabel={`${tier.label} — ${tier.shuffles} shuffles + ${tier.fusions} fusion${tier.fusions === 1 ? "" : "s"}`}
                 activeOpacity={ACTIVE_OPACITY}
                 onPress={() => void selectDepth(tier.id)}
                 style={[
@@ -386,7 +429,11 @@ export function ShuffleScreen(): React.JSX.Element {
           })}
         </View>
         <Text style={styles.depthHint}>
-          {FUSION_DEPTH_LADDER.find((t) => t.id === depthId)?.rounds} Rounds
+          {/* Owner order 2026-12-05: both axes in the hint. */}
+          {FUSION_DEPTH_LADDER.find((t) => t.id === depthId)?.shuffles}{" "}
+          Shuffles +{" "}
+          {FUSION_DEPTH_LADDER.find((t) => t.id === depthId)?.fusions}{" "}
+          Fusion{FUSION_DEPTH_LADDER.find((t) => t.id === depthId)?.fusions === 1 ? "" : "s"}{" "}
           per Coin
         </Text>
       </View>
@@ -415,7 +462,10 @@ export function ShuffleScreen(): React.JSX.Element {
               />
             ) : null}
             <Text style={styles.liveStatus} testID="shuffle-status">
-              {displayStatus(incognito.status)}
+              {/* Owner order 2026-12-05: every status line carries the
+                  "Status: " prefix; the waiting state reads
+                  "Status: waiting for a pool...". */}
+              Status: {statusLineText(incognito.status)}
             </Text>
           </View>
           {/* Owner order 2026-12-05: the detail gets its OWN line
@@ -498,6 +548,12 @@ export function ShuffleScreen(): React.JSX.Element {
           <View style={styles.coinList}>
             {sortedCoins.map((coin) => {
               const badge = badgeFor(coin.provenance);
+              const depthInfo = coinDepth(coin.utxo.txid, receipts, depthId);
+              const privacyIcon = coinPrivacyIcon(
+                depthInfo,
+                coin.provenance.shuffled,
+                coin.provenance.toxic,
+              );
               const inRound =
                 incognito.running &&
                 incognito.activeInputOutpoint ===
@@ -512,6 +568,21 @@ export function ShuffleScreen(): React.JSX.Element {
                     {satsToBtc(coin.utxo.valueSats)} ECX
                   </Text>
                   {inRound ? <Badge label="In round" tone="active" /> : null}
+                  {privacyIcon !== null ? (
+                    privacyIcon.font === "fa" ? (
+                      <FontAwesome
+                        name={privacyIcon.name}
+                        size={16}
+                        color={privacyIcon.color}
+                      />
+                    ) : (
+                      <MaterialIcons
+                        name={privacyIcon.name}
+                        size={16}
+                        color={privacyIcon.color}
+                      />
+                    )
+                  ) : null}
                   <Badge label={badge.label} tone={badge.tone} />
                     <Text style={styles.coinConfirmations}>
                     {coin.utxo.confirmations} Confirmation

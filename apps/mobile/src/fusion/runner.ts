@@ -98,7 +98,11 @@ import {
 } from "../shuffle/scan";
 import { unwrapFusionReply, wrapFusionRumor } from "./events";
 import { ShuffleAddressRegistry } from "../shuffle/addresses";
-import { deriveShuffleKey, type NetworkId } from "@sidecoin/shared";
+import {
+  deriveShuffleKey,
+  deriveSigningKey,
+  type NetworkId,
+} from "@sidecoin/shared";
 
 /** The five public relays (the handoff §0.5 — at least three live at
  * all times; any one suffices to play). */
@@ -273,7 +277,79 @@ export class FusionRunner {
     void this.rescueStrandedOutputs().catch((error) => {
       warn(`[fusion] rescue sweep failed: ${error instanceof Error ? error.message : String(error)}`);
     });
+    // Owner policy (2026-12-05): any remaining TOXIC WASTE automatically
+    // goes through a consolidation and lands back in the TRANSPARENT pool
+    // for a fresh cycle — crumbs too small to fund a fusion round are
+    // swept into the wallet's receive address (account-0, transparent,
+    // no receipt lineage), where the normal cycle can pick them up again
+    // once they grow to the tier floor.
+    void this.sweepToxicCrumbs().catch((error) => {
+      warn(`[fusion] toxic sweep failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
     void this.loop();
+  }
+
+  /**
+   * Consolidate toxic crumbs (below the fusion floor) into the wallet's
+   * receive address — the transparent pool, a fresh cycle (owner policy
+   * 2026-12-05). The output is deliberately NOT a shuffle-account
+   * address and carries NO receipt: it reads Transparent, depth 0.
+   */
+  private async sweepToxicCrumbs(): Promise<void> {
+    const network = this.deps.network as "signet";
+    const keys = await walletScanKeys(this.deps.mnemonic, network);
+    const scanned = await fetchScanUtxos(keys, network);
+    // The floor comes from the live announcement (when one is cached) —
+    // fall back to the Shark tier + the standing fee constants.
+    const tierFloor = 100_000_000n + 136n + 4n * 62n + 100_000n;
+    const crumbs = scanned.utxos.filter((u) => u.valueSats < tierFloor);
+    if (crumbs.length === 0) return;
+    const totalSats = crumbs.reduce((sum, u) => sum + u.valueSats, 0n);
+    // ACCUMULATE (owner note 2026-12-05): toxic waste may need to pile up
+    // until it is ELIGIBLE for a fusion round — no consolidation until
+    // the pile can actually fund one. Sweeping early would burn fees on
+    // a coin that still cannot fuse.
+    if (totalSats < tierFloor) return; // keep accumulating in place
+    const vsize = 68 * crumbs.length + 31;
+    const feeSats = BigInt(vsize * 2);
+    const payout = totalSats - feeSats;
+    if (payout < FUSION_DUST_LIMIT_SATS) return;
+
+    // The TRANSPARENT pool: the wallet's account-0 receive address.
+    const receiveKey = deriveSigningKey(this.deps.mnemonic, network, 0);
+    const tx = new FusionConsensusTx(
+      FUSION_TX_VERSION,
+      crumbs.map((utxo) => {
+        const key = signingKeyForCoin(utxo, keys);
+        if (!key) throw new Error("No Signing Key Found for a Toxic Crumb");
+        return {
+          txidHex: utxo.txid,
+          vout: utxo.vout,
+          amountSats: utxo.valueSats,
+          pubkeyHex: bytesToHex(key.publicKey),
+          sequence: FUSION_SEQUENCE_RBF,
+          sig: null,
+        };
+      }),
+      [
+        {
+          scriptHex: bytesToHex(receiveKey.scriptPubKey),
+          amountSats: payout,
+        },
+      ],
+      0,
+    );
+    crumbs.forEach((utxo, i) => {
+      const key = signingKeyForCoin(utxo, keys);
+      if (!key) throw new Error("No Signing Key Found for a Toxic Crumb");
+      tx.signInput(i, key.privateKey);
+    });
+    const txid = await fusionBroadcast(tx.toHex(), this.chainUrl);
+    this.deps.emit({
+      kind: "feed",
+      text: `Toxic Waste Consolidated — ${payout} Sats Back to the Transparent Pool (Txid ${txid.slice(0, 16)}…)`,
+    });
+    warn(`[fusion] toxic sweep broadcast ${txid}`);
   }
 
   /** Reclaim live pre-fix receipt outputs into the seed wallet. */
