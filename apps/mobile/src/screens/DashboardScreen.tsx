@@ -407,7 +407,7 @@ export function DashboardScreen(): React.JSX.Element {
                   <Sparkline
                     points={balanceSpark}
                     testID="balance-spark"
-                    width={120}
+                    width={96}
                     height={32}
                   />
                 </View>
@@ -436,11 +436,11 @@ export function DashboardScreen(): React.JSX.Element {
                         bech32 CHECKSUM (6 chars) in HIGH CONTRAST —
                         one line, no wrap. */}
                     <Text style={styles.addressEnd}>{l1Address.slice(0, 8)}</Text>
-                    <Text style={styles.addressMid}>·</Text>
+                    <Text style={styles.addressDot}>·</Text>
                     <Text style={styles.addressMid}>{l1Address.slice(8, 16)}</Text>
-                    <Text style={styles.addressMid}>…</Text>
+                    <Text style={styles.addressEllipsis}>…</Text>
                     <Text style={styles.addressMid}>{l1Address.slice(-14, -6)}</Text>
-                    <Text style={styles.addressMid}>·</Text>
+                    <Text style={styles.addressDot}>·</Text>
                     <Text style={styles.addressEnd}>{l1Address.slice(-6)}</Text>
                   </Text>
                 )}
@@ -566,7 +566,7 @@ export function DashboardScreen(): React.JSX.Element {
                   <Sparkline
                     points={priceSpark}
                     testID="price-spark"
-                    width={120}
+                    width={96}
                     height={32}
                   />
                 </View>
@@ -854,6 +854,19 @@ const styles = StyleSheet.create({
   },
   addressMid: {
     color: GRAY[400],
+  },
+  // The separator dots — BIGGER so they read as deliberate breaks
+  // (owner order 2026-12-05).
+  addressDot: {
+    color: GRAY[300],
+    fontSize: 17,
+    fontWeight: "700",
+  },
+  // The ellipsis — spaced off the segments around it (owner order
+  // 2026-12-05).
+  addressEllipsis: {
+    color: GRAY[400],
+    marginHorizontal: 4,
   },
   sourcePill: {
     backgroundColor: GRAY[800],
