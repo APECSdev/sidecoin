@@ -1,11 +1,12 @@
 // apps/mobile/src/__tests__/ShuffleScreen.test.tsx
 //
-// ShuffleScreen — the one-tap churn surface (MOBILE port of the wallet's
-// ShuffleView tests): the §7 IP caveat, the scan-set coin list with the
-// owner-ordered provenance badges (Incognito / Unshufflable — below every
-// pool size / Transparent; the 2026-12-04 order retires the "Toxic waste"
-// label), the tier preview, the start wiring into the (mocked)
-// ShuffleChurnDriver, and the stop control.
+// ShuffleScreen — the Incognito STATUS view (owner order 2026-12-05: there
+// is NO start button; the Settings toggle is the only control): the §7 IP
+// caveat, the scan-set coin list with the owner-ordered provenance badges
+// (Incognito / Unshufflable — below every pool size / Transparent), the
+// tier preview, the disabled-state hint, and the live panel + feed rendered
+// from the REAL controller state when the toggle drives the (mocked)
+// ShuffleChurnDriver.
 
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
@@ -17,7 +18,9 @@ import { deriveSigningKey } from "@sidecoin/shared";
 // Module mocks. The driver is a class mock capturing every construction;
 // the API keeps its real satsToBtc with getL1Utxos mocked; the keystore
 // returns the stored wallet; useFocusEffect becomes a plain mount effect
-// (the DashboardScreen.test.tsx pattern).
+// (the DashboardScreen.test.tsx pattern). The controller (../shuffle/
+// incognito) runs REAL — the toggle→controller→driver→screen wiring is the
+// contract under test.
 // ---------------------------------------------------------------------------
 
 const driverInstances: Array<{
@@ -64,6 +67,12 @@ jest.mock("react-native-safe-area-context", () => ({
 import { ShuffleScreen } from "../screens/ShuffleScreen";
 import { loadWallet } from "../keystore";
 import { getL1Utxos } from "../api";
+import { setIncognitoEnabled } from "../shuffle/incognito";
+
+// The scan chain runs REAL key derivation per focus — the build VPS is
+// ~5× slower than the laptop, so these tests carry a 20s budget (the
+// ConnectScreen 15s house pattern, scaled for the box).
+jest.setTimeout(20_000);
 
 const mockGetL1Utxos = getL1Utxos as jest.MockedFunction<typeof getL1Utxos>;
 const mockLoadWallet = loadWallet as jest.MockedFunction<typeof loadWallet>;
@@ -116,15 +125,23 @@ async function seedProvenance(
 
 async function renderScreen(): Promise<ReturnType<typeof render>> {
   const wrapper = render(<ShuffleScreen />);
-  // The scan + classify chain runs through async storage settles.
-  await waitFor(() => {
-    expect(screen.queryByText(/Loading coins…/)).toBeNull();
-  });
+  // The scan + classify chain runs through async storage settles + REAL
+  // key derivation — the 15s timeout is the ConnectScreen house pattern
+  // for crypto-heavy flows (the build VPS is ~5× slower than the laptop).
+  await waitFor(
+    () => {
+      expect(screen.queryByText(/Loading coins…/)).toBeNull();
+    },
+    { timeout: 15000 },
+  );
   return wrapper;
 }
 
 beforeEach(async () => {
   await AsyncStorage.clear();
+  // Force the controller to a known off state between tests (any live
+  // cycle from a prior test is torn down here).
+  await setIncognitoEnabled(false);
   driverInstances.length = 0;
   jest.clearAllMocks();
   mockLoadWallet.mockResolvedValue({
@@ -213,7 +230,25 @@ describe("ShuffleScreen", () => {
     );
   });
 
-  it("starts the churn on one tap and wires stop", async () => {
+  it("has NO start button — the disabled state points at Settings (owner order 2026-12-05)", async () => {
+    mockGetL1Utxos.mockResolvedValue({
+      chainId: "signet",
+      address: KEY0.address,
+      truncated: false,
+      utxos: [utxo("cc".repeat(32), 1_200_000n)],
+    });
+
+    await renderScreen();
+
+    expect(screen.queryByText("Go incognito")).toBeNull();
+    expect(screen.queryByText(/Stop churning/)).toBeNull();
+    expect(screen.getByTestId("shuffle-disabled-hint")).toBeTruthy();
+    expect(screen.getByText(/Turn it on in Settings/)).toBeTruthy();
+    // Nothing constructed the driver — the toggle (not the screen) owns it.
+    expect(driverInstances).toHaveLength(0);
+  });
+
+  it("the Settings toggle drives the machine — live panel + feed from the controller state", async () => {
     await seedProvenance("cc".repeat(32), {
       shuffled: false,
       toxic: false,
@@ -229,14 +264,25 @@ describe("ShuffleScreen", () => {
     await renderScreen();
     expect(driverInstances).toHaveLength(0);
 
-    fireEvent.press(screen.getByText("Go incognito"));
-    await waitFor(() => {
-      expect(driverInstances).toHaveLength(1);
+    // ON — the Settings path. act-wrapped because in the app the
+    // toggle's onValueChange runs inside a React event — the controller
+    // publishes batch+commit synchronously; bare (outside any act
+    // scope) the queued setStates land on a dead act queue and never
+    // commit, so the panel would never reflect them.
+    await React.act(async () => {
+      await setIncognitoEnabled(true);
     });
+    await waitFor(
+      () => {
+        expect(driverInstances).toHaveLength(1);
+      },
+      { timeout: 15000 },
+    );
     const driver = driverInstances[0];
     expect(driver.start).toHaveBeenCalledTimes(1);
 
-    // The driver receives the coin's claim with the index-0 key's pubkey.
+    // The driver receives the LARGEST shufflable coin's claim with the
+    // index-0 key's pubkey.
     const input = driver.opts.input as {
       claim: { outpoint: { txid: string }; valueSats: bigint; pubkeyHex: string };
     };
@@ -248,9 +294,8 @@ describe("ShuffleScreen", () => {
         .join(""),
     );
 
-    // Live panel + feed: simulate driver events through the captured
-    // onEvent, then stop.
-    expect(screen.getByTestId("shuffle-live-panel")).toBeTruthy();
+    // Live panel + feed: driver events flow through the REAL controller
+    // into the subscribed screen.
     const onEvent = driver.opts.onEvent as (event: unknown) => void;
     await React.act(async () => {
       onEvent({
@@ -261,11 +306,20 @@ describe("ShuffleScreen", () => {
         seat: 2,
       });
     });
+    await waitFor(() => {
+      expect(screen.getByTestId("shuffle-live-panel")).toBeTruthy();
+    });
     expect(screen.getByTestId("shuffle-feed")).toBeTruthy();
     expect(screen.getByText(/Round 1 started/)).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Stop churning"));
+    // OFF — the Settings path tears the machine down (no screen control).
+    await React.act(async () => {
+      await setIncognitoEnabled(false);
+    });
     expect(driver.stop).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.queryByTestId("shuffle-live-panel")).toBeNull();
+    });
   });
 
   it("shows the no-pool state when every coin is unshufflable", async () => {
@@ -283,6 +337,8 @@ describe("ShuffleScreen", () => {
     });
 
     await renderScreen();
-    expect(screen.getByText(/No pool can handle the selected coin/)).toBeTruthy();
+    expect(
+      screen.getByText(/No pool can handle the largest coin's value/),
+    ).toBeTruthy();
   });
 });

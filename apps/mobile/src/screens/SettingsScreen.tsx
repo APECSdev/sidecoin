@@ -54,6 +54,10 @@ import {
 } from "../entitlements";
 import { IS_FDROID_BUILD } from "../buildFlavor";
 import {
+  isIncognitoEnabled,
+  setIncognitoEnabled,
+} from "../shuffle/incognito";
+import {
   WALLET_THEMES,
   getWalletTheme,
   setWalletTheme,
@@ -106,6 +110,11 @@ export function SettingsScreen(): React.JSX.Element {
   const [biometricBusy, setBiometricBusy] = useState(false);
   const [biometricError, setBiometricError] = useState<string | null>(null);
   const [biometricSaved, setBiometricSaved] = useState(false);
+
+  // Incognito mode (owner order 2026-12-05): the Settings toggle is the
+  // ONLY control for the churn — there is no start button anywhere.
+  const [incognitoEnabled, setIncognitoEnabledState] = useState(false);
+  const [incognitoBusy, setIncognitoBusy] = useState(false);
   const biometricTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ─── Sidecoin PRO entitlement key ──────────────────────
@@ -227,6 +236,8 @@ export function SettingsScreen(): React.JSX.Element {
       if (cancelled) return;
       setSelectedTheme(await getWalletTheme());
       if (cancelled) return;
+      setIncognitoEnabledState(await isIncognitoEnabled());
+      if (cancelled) return;
 
       try {
         // Background read: no prompt. On a gated wallet that has not been
@@ -266,6 +277,19 @@ export function SettingsScreen(): React.JSX.Element {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // The Incognito toggle handler (owner order 2026-12-05). ON runs the
+  // churn machine immediately; OFF aborts any live round (nothing is
+  // spent on an abort — the driver's own rule).
+  const handleIncognitoChange = useCallback(async (next: boolean) => {
+    setIncognitoBusy(true);
+    try {
+      await setIncognitoEnabled(next);
+      setIncognitoEnabledState(next);
+    } finally {
+      setIncognitoBusy(false);
+    }
   }, []);
 
   const handleBiometricsChange = useCallback(
@@ -528,6 +552,41 @@ export function SettingsScreen(): React.JSX.Element {
             value={biometricsEnabled}
             disabled={biometricAvailable !== true || biometricBusy}
             onValueChange={(next) => void handleBiometricsChange(next)}
+            trackColor={{ false: GRAY[700], true: ECASH[600] }}
+            thumbColor="#ffffff"
+          />
+        </View>
+      </Card>
+
+      {/* Privacy — Incognito mode. THE control for the whole feature
+          (owner order 2026-12-05): enabling it here runs the churn machine
+          automatically; there is no start/stop button anywhere else. */}
+      <Card style={styles.section} testID="incognito-settings-card">
+        <View style={styles.rowBetween}>
+          <View style={styles.growShrink}>
+            <View style={styles.titleRow}>
+              <Text style={styles.sectionTitle}>Incognito Mode</Text>
+            </View>
+            <Muted style={styles.hint}>
+              Automatically shuffles your Transparent coins through CoinShuffle
+              pools on public Nostr relays — re-shuffling the change until no
+              pool can handle what is left. Rounds cost nothing unless every
+              player signs the same transaction.
+            </Muted>
+            <Muted style={styles.hint}>
+              Network privacy note: the relays see every publisher's
+              connection — use a VPN for stronger network privacy.
+            </Muted>
+            {incognitoBusy ? (
+              <Text style={styles.activeNote}>Applying…</Text>
+            ) : null}
+          </View>
+
+          <Switch
+            accessibilityLabel="Incognito Mode"
+            value={incognitoEnabled}
+            disabled={incognitoBusy}
+            onValueChange={(next) => void handleIncognitoChange(next)}
             trackColor={{ false: GRAY[700], true: ECASH[600] }}
             thumbColor="#ffffff"
           />

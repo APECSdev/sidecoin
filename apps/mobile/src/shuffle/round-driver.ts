@@ -97,6 +97,7 @@ export type ShuffleChurnStatus =
   | "churn-complete"
   | "churn-terminal"
   | "stalled"
+  | "failed"
   | "stopped";
 
 export type ShuffleChurnEvent =
@@ -236,7 +237,32 @@ export class ShuffleChurnDriver {
   start(): void {
     if (this.running) return;
     this.running = true;
-    void this.bootstrap();
+    this.guarded(this.bootstrap());
+  }
+
+  /** Fire-and-forget chain heads must NEVER reject unhandled — Hermes
+   * escalates an unhandled rejection to a FATAL app crash (measured
+   * 2026-12-05: the TextDecoder ReferenceError inside join() killed the
+   * whole app instead of surfacing as an error event). Every async chain
+   * the driver spawns goes through here; an exception becomes an error
+   * event + a torn-down, stopped machine. Sync-returning steps (runRound
+   * is synchronous — its rounds are event-pumped, not awaited) pass nothing
+   * and are fine: a synchronous throw there unwinds into the CALLING
+   * async step, whose own guarded chain catches it. */
+  private guarded(chain: Promise<void> | void): void {
+    if (!(chain instanceof Promise)) return;
+    chain.catch((error) => {
+      this.running = false;
+      this.teardownActive();
+      if (this.ownsPool) {
+        this.pool.close();
+      }
+      this.emit({
+        kind: "error",
+        message: error instanceof Error ? error.message : String(error),
+      });
+      this.setStatus("failed", "the churn stopped on an internal error");
+    });
   }
 
   private async bootstrap(): Promise<void> {
@@ -249,7 +275,7 @@ export class ShuffleChurnDriver {
       // (documented in the registry header).
     }
     this.failures = 0;
-    void this.churnStep(this.opts.input, 1);
+    this.guarded(this.churnStep(this.opts.input, 1));
   }
 
   /** The user's stop control — tears the whole machine down. */
@@ -307,7 +333,7 @@ export class ShuffleChurnDriver {
           this.setStatus("queued", "waiting for the next pool");
           return;
         }
-        void this.runRound(session, pool, seat, input, roundNumber);
+        this.guarded(this.runRound(session, pool, seat, input, roundNumber));
       },
     });
 
@@ -353,7 +379,7 @@ export class ShuffleChurnDriver {
       this.running = false;
       return;
     }
-    void this.churnStep(input, roundNumber);
+    this.guarded(this.churnStep(input, roundNumber));
   }
 
   /** Our pool formed with us in it — run the full round. */
@@ -484,7 +510,7 @@ export class ShuffleChurnDriver {
         continue;
       }
       if (action.kind === "round-complete") {
-        void this.finalizeRound(active, action.tx);
+        this.guarded(this.finalizeRound(active, action.tx));
         return;
       }
       // round-aborted / restart-without (restart-without cannot occur at
@@ -572,7 +598,7 @@ export class ShuffleChurnDriver {
       return;
     }
     // Same coin, fresh session + keys — the honest players re-register.
-    void this.churnStep(active.input, active.roundNumber);
+    this.guarded(this.churnStep(active.input, active.roundNumber));
   }
 
   private async finalizeRound(
@@ -676,7 +702,7 @@ export class ShuffleChurnDriver {
         },
         secretKey: changeKey.privateKey,
       };
-      void this.churnStep(nextInput, nextRound);
+      this.guarded(this.churnStep(nextInput, nextRound));
       return;
     }
 

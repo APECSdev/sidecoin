@@ -52,13 +52,21 @@ if (typeof globalThis.process === "undefined") {
 // ──────────────────────────────────────────────────────
 // 4. TextEncoder / TextDecoder
 //
-//    Hermes (RN 0.81's default JS engine) provides
-//    TextEncoder/TextDecoder natively. No polyfill
-//    is needed. This comment is kept for documentation
-//    purposes — if targeting an older engine without
-//    native support, install "fast-text-encoding" and
-//    import it here unconditionally.
+//    Hermes (RN 0.81's JS engine) ships TextEncoder but NOT
+//    TextDecoder. Measured, not assumed: the Incognito churn
+//    crashed the whole app on-device (2026-12-05, crash buffer:
+//    "ReferenceError: Property 'TextDecoder' doesn't exist" at
+//    buildRegistrationEvent → shared shuffle/round.ts decodeBytes)
+//    while 376 Jest tests stayed green — Node has the global, so
+//    Jest can never catch a missing-global class of bug. Both
+//    classes are guard-installed via ./text-codec delegating to the
+//    ALREADY polyfilled Buffer's battle-tested UTF-8 codec (no new
+//    deps — fast-text-encoding NOT needed). Guards keep any
+//    real/native implementation when present.
 // ──────────────────────────────────────────────────────
+import { installTextCodecPolyfills } from "./text-codec";
+
+installTextCodecPolyfills(globalThis);
 
 // ──────────────────────────────────────────────────────
 // 5. URL

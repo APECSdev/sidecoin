@@ -495,13 +495,29 @@ pushing a recipe update.
 shomari-elitebook — none, ever. The host crashed 2026-12-03 under a
 containerized gradle build (unbounded, stacked on host load). ALL
 compile-class work — gradle/NDK, jest/vitest/tsc suites, any `pnpm build` —
-runs on the `apecsdev` VPS (the shared APECS build box for the whole
-/Workspace/apecsdev family; 8 vCPU / 12 GB / 240 GB SSD / 16 GB swap; ssh
-alias `apecsdev`, user `apecs`, passwordless sudo, `~/build/<project>`
-layout; the name moved from the local VBox VM 2026-12-03 — the VM's alias
-is `apecsvm` and it retains the hush/pusd ZK state until migrated). adb
+runs on the **`apecsdev-namecheap` VPS** (root@153.79.252.163 — the MAIN
+APECS build box for the whole /Workspace/apecsdev family: 8 vCPU / 12 GB
+RAM / 240 GB SSD, hostname `apecsdev`, Node 22 + corepack pnpm 9.15.4
+installed 2026-12-05; `~/build/<project>` layout). **OWNER ORDER
+2026-12-05: the ssh alias `apecsdev` is NOT reassigned — it stays pointed
+at the LOCAL VirtualBox VM (127.0.0.1:2222), which is NOT a build box** (4
+vCPU on the laptop's own hardware — a session built there 2026-12-05 by
+mistake, read the old "alias moved" text, and burned hours at 5× slower
+jest + crawling clones; always connect to `apecsdev-namecheap` for builds).
+adb
 against the Pixel 5 stays host-side (install the VPS-built APK via scp +
 `adb install -r`). The gradle command below therefore runs ON the VPS.**
+
+**SYNC RULE (owner order 2026-12-05): VPS build boxes get the tree BY RSYNC
+FROM THE HOST CHECKOUT — never by cloning from GitHub. The host→VPS rsync of
+the full tracked tree is ~455 MB / ~6k files with the standard excludes
+(`node_modules`, `tmp`, `dist`, `coverage`, `.wrangler`, `.gradle`,
+`src-tauri/target`, the android `build/` outputs, `*.log`). The active
+build box is `apecsdev-namecheap` (`~/build/sidecoin-mobile`); the local
+VBox VM (alias `apecsdev`) is NOT a build box, and its `~/build/sidecoin`
+is a stale mirror — do not use either for builds. Never commit from a VPS
+box — it is a derived, disposable test/build surface; the host checkout is
+the only place commits are made.**
 
 **STANDING ORDER (owner, 2026-11-30): do NOT build a release while we are
 working on updates. For every update, build the fdroid APK and PUSH it to

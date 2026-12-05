@@ -1,0 +1,297 @@
+// apps/mobile/src/shuffle/incognito.ts
+//
+// The Incognito mode controller (owner order 2026-12-05): Incognito is
+// enabled and disabled ONLY by the Settings toggle — there is no start
+// button anywhere in the app. Enabling it runs the churn machine
+// hands-free: scan the wallet, churn the largest shufflable Transparent
+// coin to completion (the ShuffleChurnDriver already re-shuffles its own
+// change down the tiers), then pick the next coin and keep going until no
+// pool can handle what is left. The Incognito screen and the Settings
+// row render from the SAME state this controller publishes; nothing else
+// starts or stops the machine.
+//
+// Ported from the ShuffleScreen startChurn logic (2026-12-03 shuffle
+// port) with no logic loss — the coin-pick order, the key resolution and
+// the driver wiring are identical; only the trigger changed (Settings
+// toggle instead of a screen button).
+//
+// Failures are contained: every async chain goes through a guarded()
+// head (the 2026-12-05 lesson — an unhandled rejection is FATAL on
+// Hermes), so the worst case is a published error state, never a dead
+// app. The mode persists in AsyncStorage and re-engages on app launch
+// (App.tsx calls resumeIfEnabled once the wallet is loaded).
+
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import { canShuffleAtAnyTier } from "@sidecoin/shared";
+import { loadWallet } from "../keystore";
+import { ShuffleChurnDriver, type ChurnInput, type ShuffleChurnEvent } from "./round-driver";
+import { ShuffleAddressRegistry } from "./addresses";
+import {
+  ShuffleProvenanceStore,
+  makeEsploraShuffleTxFetcher,
+} from "./provenance";
+import {
+  classifyScanCoins,
+  fetchScanUtxos,
+  signingKeyForCoin,
+  walletScanKeys,
+  type ScannedCoin,
+} from "./scan";
+
+/** Persistence key — follows the entitlements-cache naming pattern. */
+const INCognito_STORAGE_KEY = "sidecoin.incognito.v1";
+
+/** The feed keeps the same depth the screen did (last 14 events). */
+const FEED_DEPTH = 14;
+
+export interface IncognitoFeedEntry {
+  id: number;
+  text: string;
+}
+
+export interface IncognitoState {
+  /** The Settings toggle's persisted position. */
+  enabled: boolean;
+  /** True while a churn driver is live (a round may be mid-flight). */
+  running: boolean;
+  /** The driver's status line ("joining", "round 2", "idle", …). */
+  status: string;
+  statusDetail: string | null;
+  feed: IncognitoFeedEntry[];
+  /** The last internal error, if any (contained — never fatal). */
+  error: string | null;
+}
+
+type Listener = (state: IncognitoState) => void;
+
+let state: IncognitoState = {
+  enabled: false,
+  running: false,
+  status: "off",
+  statusDetail: null,
+  feed: [],
+  error: null,
+};
+
+const listeners = new Set<Listener>();
+let feedCounter = 0;
+
+function publish(patch: Partial<IncognitoState>): void {
+  state = { ...state, ...patch };
+  for (const listener of listeners) {
+    listener(state);
+  }
+}
+
+export function getIncognitoState(): IncognitoState {
+  return state;
+}
+
+export function subscribeIncognito(listener: Listener): () => void {
+  listeners.add(listener);
+  listener(state);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Fire-and-forget chain heads must never reject unhandled — an unhandled
+ * rejection is FATAL on Hermes (the 2026-12-05 TextDecoder crash). */
+function guarded(chain: Promise<void>): void {
+  chain.catch((error) => {
+    cycleBusy = false;
+    publish({
+      running: false,
+      error: error instanceof Error ? error.message : String(error),
+      status: "failed",
+    });
+  });
+}
+
+function describeEvent(event: ShuffleChurnEvent): string {
+  switch (event.kind) {
+    case "status":
+      return `Status: ${event.status}${event.detail ? ` (${event.detail})` : ""}`;
+    case "round-started":
+      return `Round ${event.roundNumber} started — seat ${event.seat}.`;
+    case "phase":
+      return `Round ${event.roundNumber}: ${event.phase}.`;
+    case "round-complete":
+      return `Round ${event.roundNumber} complete — coin shuffled to a fresh address.`;
+    case "churn-continue":
+      return `Re-shuffling the change at the next tier.`;
+    case "churn-terminal":
+      return `Churn terminal — no pool can ever handle what is left.`;
+    case "churn-complete":
+      return "Churn complete — the coin shuffled entirely; no residual.";
+    case "round-aborted":
+      return `Round ${event.roundNumber} aborted (${event.reason}); attempt ${event.attempt}. Nothing was spent.`;
+    case "error":
+      return `Warning: ${event.message}`;
+  }
+}
+
+function shufflable(coin: ScannedCoin): boolean {
+  return (
+    !coin.provenance.shuffled &&
+    !coin.provenance.toxic &&
+    canShuffleAtAnyTier(coin.utxo.valueSats) &&
+    coin.utxo.confirmations > 0
+  );
+}
+
+async function readEnabled(): Promise<boolean> {
+  try {
+    const raw = await AsyncStorage.getItem(INCognito_STORAGE_KEY);
+    return raw === "true";
+  } catch {
+    return false;
+  }
+}
+
+async function persistEnabled(next: boolean): Promise<void> {
+  try {
+    await AsyncStorage.setItem(INCognito_STORAGE_KEY, next ? "true" : "false");
+  } catch {
+    // Storage failures never stop the mode — readEnabled falls back to
+    // "false" only when the item is genuinely absent.
+  }
+}
+
+let activeDriver: ShuffleChurnDriver | null = null;
+let cycleBusy = false;
+
+/** Stop the machine (the Settings OFF path). Aborts any round mid-flight —
+ * an aborted round spends nothing (the driver's own rule). */
+function stopMachine(): void {
+  activeDriver?.stop();
+  activeDriver = null;
+  publish({ running: false, status: "off", statusDetail: null, feed: [] });
+}
+
+/** One churn cycle: scan, pick the largest shufflable coin, churn it to
+ * completion. When it ends (terminal/complete), re-scan and continue with
+ * the next coin — the mode is done only when nothing is left to shuffle. */
+async function churnCycle(): Promise<void> {
+  if (!cycleBusy) return;
+  const wallet = await loadWallet({ authenticate: false });
+  if (!wallet) {
+    cycleBusy = false;
+    publish({ running: false, status: "waiting", statusDetail: "no wallet" });
+    return;
+  }
+  const provenance = new ShuffleProvenanceStore();
+  await provenance.load();
+  const registry = new ShuffleAddressRegistry();
+  await registry.load();
+  const keys = await walletScanKeys(wallet.mnemonic, wallet.network);
+  const scanned = await fetchScanUtxos(keys, wallet.network);
+  const coins = await classifyScanCoins(scanned.utxos, {
+    store: provenance,
+    fetchTx: makeEsploraShuffleTxFetcher(wallet.network),
+  });
+
+  // The pick order the screen used: largest shufflable first.
+  const candidates = coins
+    .filter((coin) => shufflable(coin))
+    .sort((a, b) => (a.utxo.valueSats < b.utxo.valueSats ? 1 : -1));
+  const coin = candidates[0] ?? null;
+  if (!coin) {
+    cycleBusy = false;
+    publish({
+      running: false,
+      status: "done",
+      statusDetail: "nothing left that a pool can handle",
+    });
+    return;
+  }
+
+  const key = signingKeyForCoin(coin.utxo, keys);
+  if (!key) {
+    cycleBusy = false;
+    publish({
+      running: false,
+      error: `No signing key found for the coin at ${coin.utxo.address} — cannot shuffle it.`,
+      status: "failed",
+    });
+    return;
+  }
+
+  const input: ChurnInput = {
+    claim: {
+      outpoint: { txid: coin.utxo.txid, vout: coin.utxo.vout },
+      valueSats: coin.utxo.valueSats,
+      pubkeyHex: Array.from(key.publicKey)
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join(""),
+    },
+    secretKey: key.privateKey,
+  };
+
+  const driver = new ShuffleChurnDriver({
+    mnemonic: wallet.mnemonic,
+    network: wallet.network,
+    input,
+    provenance,
+    onEvent: (event) => {
+      if (event.kind === "status") {
+        publish({ status: event.status, statusDetail: event.detail ?? null });
+      }
+      if (event.kind === "error") {
+        publish({ error: event.message });
+      }
+      feedCounter += 1;
+      const entry = { id: feedCounter, text: describeEvent(event) };
+      publish({ feed: [entry, ...state.feed].slice(0, FEED_DEPTH) });
+      if (event.kind === "churn-terminal" || event.kind === "churn-complete") {
+        // The driver stopped itself; move to the next coin (or done).
+        guarded(nextCycle());
+      }
+    },
+  });
+  activeDriver = driver;
+  driver.start();
+}
+
+async function nextCycle(): Promise<void> {
+  if (!cycleBusy) return;
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  await churnCycle();
+}
+
+/** The Settings ON path (also App.tsx's launch re-engage). */
+async function startMachine(): Promise<void> {
+  if (cycleBusy) return;
+  cycleBusy = true;
+  publish({ running: true, status: "starting", statusDetail: null, error: null });
+  await churnCycle();
+}
+
+/** Settings calls this. TRUE starts the machine, FALSE stops it. */
+export async function setIncognitoEnabled(next: boolean): Promise<void> {
+  await persistEnabled(next);
+  publish({ enabled: next });
+  if (next) {
+    guarded(startMachine());
+  } else {
+    cycleBusy = false;
+    stopMachine();
+  }
+}
+
+/** Launch re-engage (App.tsx): if the toggle was left ON, resume. */
+export async function resumeIncognitoIfEnabled(): Promise<void> {
+  const enabled = await readEnabled();
+  publish({ enabled });
+  if (enabled) {
+    guarded(startMachine());
+  }
+}
+
+/** Read-only accessor for the Settings row's initial render. */
+export async function isIncognitoEnabled(): Promise<boolean> {
+  const enabled = await readEnabled();
+  publish({ enabled });
+  return enabled;
+}

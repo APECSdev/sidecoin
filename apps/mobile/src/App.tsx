@@ -36,6 +36,7 @@ import { initSentry } from "./lib/sentry";
 // Entitlements — live plan state (Basic until a key activates)
 // ──────────────────────────────────────────────────────
 import { refreshEntitlements } from "./entitlements";
+import { resumeIncognitoIfEnabled } from "./shuffle/incognito";
 
 // ──────────────────────────────────────────────────────
 // Navigation shell
@@ -72,6 +73,13 @@ function App(): React.JSX.Element {
   // circuits to the local Basic default; offline it falls back to the cache.
   useEffect(() => {
     void refreshEntitlements();
+  }, []);
+
+  // Incognito mode (owner order 2026-12-05): the Settings toggle persists;
+  // if the user left it ON, re-engage the churn on launch. The controller
+  // handles the no-wallet case by publishing a waiting state.
+  useEffect(() => {
+    void resumeIncognitoIfEnabled();
   }, []);
 
   return (

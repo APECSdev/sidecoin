@@ -1,18 +1,21 @@
 // apps/mobile/src/screens/ShuffleScreen.tsx
 //
 // Ported from apps/wallet/src/views/ShuffleView.vue (eCash Shuffle — the
-// one-tap churn surface; owner orders 2026-11-30 + 2026-12-03; the
-// 2026-12-04 order presents the feature as Incognito with the
-// Incognito / Transparent split and retires the "Toxic waste" label).
+// churn surface; owner orders 2026-11-30 + 2026-12-03; the 2026-12-04
+// order presents the feature as Incognito with the Incognito / Transparent
+// split and retires the "Toxic waste" label).
+//
+// OWNER ORDER 2026-12-05: there is NO start button on this screen — or
+// anywhere else. Incognito is enabled and disabled ONLY by the Settings
+// toggle (apps/mobile/src/shuffle/incognito.ts is the controller; this
+// screen is a pure status view of its state: the live feed, the churn
+// status, and the classified coin list).
 //
 // The screen scans the wallet's whole scan set (index-0 + the shuffle
-// account's issued addresses), classifies every coin (Incognito /
-// Transparent / Unshufflable — below every pool size), and lets the
-// user pick the coin to churn. One tap starts the ShuffleChurnDriver —
-// from there the machine is hands-off: it shuffles the coin,
-// re-registers the change at ITS best tier, and flags the terminal
-// residual unshufflable. The live feed surfaces every driver event;
-// the stop control tears it down.
+// account's issued addresses) and classifies every coin (Incognito /
+// Transparent / Unshufflable — below every pool size). While the mode
+// runs, the controller publishes every driver event; this view renders
+// them. Nothing here starts, stops, or selects anything.
 //
 // Port substitutions, no logic loss:
 //   • loadWallet()/the API are async in RN — onMount awaits (the async
@@ -22,26 +25,15 @@
 //   • §7 IP caveat copy carried over exactly (owner order: displayed in
 //     the shuffle UI — the mobile note mirrors the web one).
 //   • NO function styles (house gotcha 17 — css-interop drops them in
-//     release builds): TouchableOpacity + activeOpacity throughout.
+//     release builds).
 
-import React, { useCallback, useRef, useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 
-import {
-  bestShuffleTierFor,
-  canShuffleAtAnyTier,
-  shuffleTiersFor,
-  type SigningKey,
-} from "@sidecoin/shared";
+import { bestShuffleTierFor, canShuffleAtAnyTier } from "@sidecoin/shared";
 import { satsToBtc } from "../api";
 import { loadWallet } from "../keystore";
-import {
-  ShuffleChurnDriver,
-  type ChurnInput,
-  type ShuffleChurnEvent,
-} from "../shuffle/round-driver";
-import { ShuffleAddressRegistry } from "../shuffle/addresses";
 import {
   ShuffleProvenanceStore,
   makeEsploraShuffleTxFetcher,
@@ -51,41 +43,16 @@ import {
   classifyScanCoins,
   fetchScanUtxos,
   provenanceBadgeLabel,
-  signingKeyForCoin,
   walletScanKeys,
   type ScannedCoin,
 } from "../shuffle/scan";
+import {
+  getIncognitoState,
+  subscribeIncognito,
+  type IncognitoState,
+} from "../shuffle/incognito";
 import { Alert, Badge, Body, Button, Card, Eyebrow, Loading, Screen, Title } from "../components/ui";
-import { ECASH, GRAY } from "../theme/colors";
-
-function compressedHex(key: SigningKey): string {
-  return Array.from(key.publicKey)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function describeEvent(event: ShuffleChurnEvent): string {
-  switch (event.kind) {
-    case "status":
-      return `Status: ${event.status}${event.detail ? ` (${event.detail})` : ""}`;
-    case "round-started":
-      return `Round ${event.roundNumber} started at the ${satsToBtc(event.tierSats)} ECX tier — seat ${event.seat}.`;
-    case "phase":
-      return `Round ${event.roundNumber}: ${event.phase}.`;
-    case "round-complete":
-      return `Round ${event.roundNumber} complete — ${satsToBtc(event.shuffledSats)} shuffled to a fresh coin.`;
-    case "churn-continue":
-      return `Re-shuffling the change (${satsToBtc(event.remainingSats)} ECX) at the ${satsToBtc(event.nextTierSats)} tier.`;
-    case "churn-terminal":
-      return `Churn terminal: ${satsToBtc(event.residualSats)} left — no pool can ever handle it.`;
-    case "churn-complete":
-      return "Churn complete — the coin shuffled entirely; no residual.";
-    case "round-aborted":
-      return `Round ${event.roundNumber} aborted (${event.reason}); attempt ${event.attempt}. Nothing was spent.`;
-    case "error":
-      return `Warning: ${event.message}`;
-  }
-}
+import { GRAY } from "../theme/colors";
 
 /** The badge tone + label per classification (owner order 2026-12-04). */
 function badgeFor(provenance: ShuffleCoinProvenance): {
@@ -106,18 +73,12 @@ export function ShuffleScreen(): React.JSX.Element {
   const [loading, setLoading] = useState(true);
   const [scanError, setScanError] = useState<string | null>(null);
   const [coins, setCoins] = useState<ScannedCoin[]>([]);
-  const [selectedAddress, setSelectedAddress] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
-  const [driverStatus, setDriverStatus] = useState("");
-  const [driverDetail, setDriverDetail] = useState<string | null>(null);
-  const [feed, setFeed] = useState<Array<{ id: number; text: string }>>([]);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [incognito, setIncognito] = useState<IncognitoState>(getIncognitoState());
 
-  const driverRef = useRef<ShuffleChurnDriver | null>(null);
-  const feedCounter = useRef(0);
-  const provenanceRef = useRef<ShuffleProvenanceStore | null>(null);
-  const scanKeysRef = useRef<SigningKey[]>([]);
-  const loadedOnce = useRef(false);
+  useEffect(
+    () => subscribeIncognito((next) => setIncognito({ ...next })),
+    [],
+  );
 
   const sortedCoins = [...coins].sort((a, b) =>
     a.utxo.valueSats < b.utxo.valueSats
@@ -135,64 +96,34 @@ export function ShuffleScreen(): React.JSX.Element {
       coin.utxo.confirmations > 0,
   );
 
-  const selectedCoin =
-    sortedCoins.find((c) => c.utxo.address === selectedAddress) ??
-    null;
-
   const shuffledCoins = coins.filter((c) => c.provenance.shuffled);
 
   const tierPreview = (() => {
-    const coin = selectedCoin ?? shufflableCoins[0] ?? null;
+    const coin = shufflableCoins[0] ?? null;
     if (!coin) return null;
     const best = bestShuffleTierFor(coin.utxo.valueSats);
     if (best === null) return null;
-    const optionsText = shuffleTiersFor(coin.utxo.valueSats)
-      .map((tier) => satsToBtc(tier))
-      .join(" / ");
-    return `Pools at the ${satsToBtc(best)} tier — qualifying tiers: ${optionsText} ECX.`;
+    return `Pools at the ${satsToBtc(best)} ECX tier.`;
   })();
 
   const rescan = useCallback(async () => {
-    const wallet = await loadWallet({ authenticate: false });
-    if (!wallet) {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     setScanError(null);
     try {
+      const wallet = await loadWallet({ authenticate: false });
+      if (!wallet) {
+        setCoins([]);
+        return;
+      }
       const provenance = new ShuffleProvenanceStore();
       await provenance.load();
-      provenanceRef.current = provenance;
-      const registry = new ShuffleAddressRegistry();
-      await registry.load();
       const keys = await walletScanKeys(wallet.mnemonic, wallet.network);
-      scanKeysRef.current = keys;
       const scanned = await fetchScanUtxos(keys, wallet.network);
       const classified = await classifyScanCoins(scanned.utxos, {
         store: provenance,
         fetchTx: makeEsploraShuffleTxFetcher(wallet.network),
       });
       setCoins(classified);
-      setSelectedAddress((current) => {
-        if (current !== null) return current;
-        const first = classified
-          .filter(
-            (coin) =>
-              !coin.provenance.shuffled &&
-              !coin.provenance.toxic &&
-              canShuffleAtAnyTier(coin.utxo.valueSats) &&
-              coin.utxo.confirmations > 0,
-          )
-          .sort((a, b) =>
-            a.utxo.valueSats < b.utxo.valueSats
-              ? 1
-              : a.utxo.valueSats > b.utxo.valueSats
-                ? -1
-                : 0,
-          )[0];
-        return first ? first.utxo.address : null;
-      });
     } catch (e) {
       console.error("[ShuffleScreen] scan failed:", e);
       setScanError("We couldn't load your coins. Please try again shortly.");
@@ -203,72 +134,9 @@ export function ShuffleScreen(): React.JSX.Element {
 
   useFocusEffect(
     useCallback(() => {
-      if (loadedOnce.current) return;
-      loadedOnce.current = true;
       void rescan();
     }, [rescan]),
   );
-
-  const stopChurn = useCallback(() => {
-    driverRef.current?.stop();
-    driverRef.current = null;
-    setRunning(false);
-  }, []);
-
-  const startChurn = useCallback(async () => {
-    const wallet = await loadWallet({ authenticate: false });
-    if (!wallet || running) return;
-    const coin = selectedCoin ?? shufflableCoins[0] ?? null;
-    if (!coin) return;
-    const key = signingKeyForCoin(coin.utxo, scanKeysRef.current);
-    if (!key) {
-      setActionError(
-        "No signing key found for that coin's address — cannot shuffle it.",
-      );
-      return;
-    }
-    setActionError(null);
-    setFeed([]);
-    const input: ChurnInput = {
-      claim: {
-        outpoint: { txid: coin.utxo.txid, vout: coin.utxo.vout },
-        valueSats: coin.utxo.valueSats,
-        pubkeyHex: compressedHex(key),
-      },
-      secretKey: key.privateKey,
-    };
-    const driver = new ShuffleChurnDriver({
-      mnemonic: wallet.mnemonic,
-      network: wallet.network,
-      input,
-      provenance: provenanceRef.current ?? undefined,
-      onEvent: (event) => {
-        if (event.kind === "status") {
-          setDriverStatus(event.status);
-          setDriverDetail(event.detail ?? null);
-        }
-        feedCounter.current += 1;
-        const entry = { id: feedCounter.current, text: describeEvent(event) };
-        setFeed((current) => [entry, ...current].slice(0, 14));
-        if (event.kind === "churn-terminal" || event.kind === "churn-complete") {
-          setRunning(false);
-          void rescan();
-        }
-      },
-    });
-    driverRef.current = driver;
-    setRunning(true);
-    setDriverStatus("joining");
-    driver.start();
-  }, [coins, rescan, running, selectedCoin, shufflableCoins]);
-
-  React.useEffect(() => {
-    return () => {
-      // Unmount: tear the machine down (mirrors the Vue onUnmounted hook).
-      driverRef.current?.stop();
-      driverRef.current = null;
-    };
-  }, []);
 
   return (
     <Screen>
@@ -276,9 +144,9 @@ export function ShuffleScreen(): React.JSX.Element {
         <Eyebrow>Privacy</Eyebrow>
         <Title>Incognito</Title>
         <Body>
-          CoinShuffle rounds over public Nostr relays. Pick a coin, tap once —
-          the wallet shuffles it, re-shuffles the change, and keeps going until
-          no pool can handle what is left.
+          CoinShuffle rounds over public Nostr relays. When Incognito is on,
+          the wallet shuffles your Transparent coins, re-shuffles the change,
+          and keeps going until no pool can handle what is left.
         </Body>
       </View>
 
@@ -291,26 +159,31 @@ export function ShuffleScreen(): React.JSX.Element {
         </Text>
       </Card>
 
-      {running ? (
+      {/* The Settings toggle is the ONLY control (owner order 2026-12-05). */}
+      {!incognito.enabled ? (
+        <Card tone="inset" style={styles.enableHintCard} testID="shuffle-disabled-hint">
+          <Title>Incognito is off</Title>
+          <Body>
+            Turn it on in Settings — the toggle is the only control. When on,
+            the wallet churns your Transparent coins automatically.
+          </Body>
+        </Card>
+      ) : null}
+
+      {incognito.enabled && (incognito.running || incognito.status === "done" || incognito.status === "failed" || incognito.status === "waiting") ? (
         <Card tone="accent" style={styles.livePanel} testID="shuffle-live-panel">
-          <View style={styles.liveHeader}>
-            <View style={styles.liveHeaderText}>
-              <Eyebrow>Churn running</Eyebrow>
-              <Text style={styles.liveStatus}>{driverStatus}</Text>
-              {driverDetail !== null ? (
-                <Text style={styles.liveDetail}>{driverDetail}</Text>
-              ) : null}
-            </View>
-            <Button
-              label="Stop churning"
-              variant="secondary"
-              size="sm"
-              onPress={stopChurn}
-            />
+          <View style={styles.liveHeaderText}>
+            <Eyebrow>
+              {incognito.running ? "Churn running" : "Incognito"}
+            </Eyebrow>
+            <Text style={styles.liveStatus} testID="shuffle-status">
+              {incognito.status}
+              {incognito.statusDetail ? ` — ${incognito.statusDetail}` : ""}
+            </Text>
           </View>
-          {feed.length > 0 ? (
+          {incognito.feed.length > 0 ? (
             <View style={styles.feed} testID="shuffle-feed">
-              {feed.map((entry) => (
+              {incognito.feed.map((entry) => (
                 <Text key={entry.id} style={styles.feedLine}>
                   {entry.text}
                 </Text>
@@ -324,9 +197,9 @@ export function ShuffleScreen(): React.JSX.Element {
         </Card>
       ) : null}
 
-      {actionError !== null ? (
+      {incognito.error !== null ? (
         <Alert tone="error" style={styles.actionError}>
-          {actionError}
+          {incognito.error}
         </Alert>
       ) : null}
 
@@ -352,35 +225,12 @@ export function ShuffleScreen(): React.JSX.Element {
           <View style={styles.coinList}>
             {sortedCoins.map((coin) => {
               const badge = badgeFor(coin.provenance);
-              const selectable =
-                !coin.provenance.shuffled &&
-                !coin.provenance.toxic &&
-                !running &&
-                canShuffleAtAnyTier(coin.utxo.valueSats) &&
-                coin.utxo.confirmations > 0;
-              const isSelected = coin.utxo.address === selectedAddress;
               return (
-                <TouchableOpacity
+                <View
                   key={`${coin.utxo.txid}:${coin.utxo.vout}`}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: isSelected, disabled: !selectable }}
-                  activeOpacity={0.9}
-                  disabled={!selectable}
-                  onPress={() => setSelectedAddress(coin.utxo.address)}
-                  style={[
-                    styles.coinRow,
-                    isSelected ? styles.coinRowSelected : null,
-                  ]}
+                  style={styles.coinRow}
                   testID={`shuffle-coin-${coin.utxo.txid.slice(0, 8)}`}
                 >
-                  <View style={styles.coinRadio}>
-                    <View
-                      style={[
-                        styles.coinRadioDot,
-                        isSelected ? styles.coinRadioDotOn : null,
-                      ]}
-                    />
-                  </View>
                   <Text style={styles.coinValue}>
                     {satsToBtc(coin.utxo.valueSats)} ECX
                   </Text>
@@ -388,24 +238,15 @@ export function ShuffleScreen(): React.JSX.Element {
                   <Text style={styles.coinConfirmations}>
                     {coin.utxo.confirmations} conf
                   </Text>
-                </TouchableOpacity>
+                </View>
               );
             })}
           </View>
         )}
         {!loading && coins.length > 0 ? (
-          <>
-            <Text style={styles.tierPreview} testID="shuffle-tier-preview">
-              {tierPreview ??
-                "No pool can handle the selected coin's value."}
-            </Text>
-            <Button
-              label={running ? "Churning…" : "Go incognito"}
-              disabled={running || shufflableCoins.length === 0}
-              fullWidth
-              onPress={() => void startChurn()}
-            />
-          </>
+          <Text style={styles.tierPreview} testID="shuffle-tier-preview">
+            {tierPreview ?? "No pool can handle the largest coin's value."}
+          </Text>
         ) : null}
       </Card>
 
@@ -438,13 +279,10 @@ const styles = StyleSheet.create({
     fontSize: 14, // 14px floor (Key conventions #17)
     lineHeight: 20,
   },
-  livePanel: {
-    gap: 12,
+  enableHintCard: {
+    gap: 8,
   },
-  liveHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
+  livePanel: {
     gap: 12,
   },
   liveHeaderText: {
@@ -455,10 +293,6 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 18,
     fontWeight: "700",
-  },
-  liveDetail: {
-    color: GRAY[300],
-    fontSize: 14,
   },
   feed: {
     gap: 4,
@@ -482,7 +316,6 @@ const styles = StyleSheet.create({
   coinList: {
     gap: 8,
   },
-
   coinRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -493,26 +326,6 @@ const styles = StyleSheet.create({
     backgroundColor: GRAY[900],
     paddingHorizontal: 12,
     paddingVertical: 12,
-  },
-  coinRowSelected: {
-    borderColor: ECASH[600],
-  },
-  coinRadio: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: GRAY[600],
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  coinRadioDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  coinRadioDotOn: {
-    backgroundColor: ECASH[500],
   },
   coinValue: {
     color: "#ffffff",
