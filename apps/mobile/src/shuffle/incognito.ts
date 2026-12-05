@@ -46,6 +46,42 @@ import {
 /** Persistence key — follows the entitlements-cache naming pattern. */
 const INCognito_STORAGE_KEY = "sidecoin.incognito.v1";
 
+/** The depth ladder (owner order 2026-12-05): how many completed fusion
+ *  rounds each coin lineage undergoes. Quick = 3, Balanced = 7,
+ *  Paranoid = 15 — "Balanced" per the standard privacy-tool middle
+ *  tier (the Tor-browser ladder pattern). Persisted; read at machine
+ *  start. */
+export const FUSION_DEPTH_LADDER = [
+  { id: "quick", label: "Quick", rounds: 3 },
+  { id: "balanced", label: "Balanced", rounds: 7 },
+  { id: "paranoid", label: "Paranoid", rounds: 15 },
+] as const;
+
+export type FusionDepthId = (typeof FUSION_DEPTH_LADDER)[number]["id"];
+
+const FUSION_DEPTH_KEY = "sidecoin.fusion.depth.v1";
+
+/** The persisted depth tier id (defaults to Quick). */
+export async function getFusionDepthId(): Promise<FusionDepthId> {
+  try {
+    const raw = await AsyncStorage.getItem(FUSION_DEPTH_KEY);
+    const hit = FUSION_DEPTH_LADDER.find((t) => t.id === raw);
+    return hit ? hit.id : "quick";
+  } catch {
+    return "quick";
+  }
+}
+
+/** Persist the depth tier (the Settings-toggle-only rule stands: the
+ *  tab is a CONFIGURATION, not a start control). */
+export async function setFusionDepthId(id: FusionDepthId): Promise<void> {
+  try {
+    await AsyncStorage.setItem(FUSION_DEPTH_KEY, id);
+  } catch {
+    // Storage failures never block configuration.
+  }
+}
+
 /** The feed keeps the same depth the screen did (last 14 events). */
 const FEED_DEPTH = 14;
 
@@ -413,10 +449,17 @@ async function startMachine(): Promise<void> {
     });
     return;
   }
+  const depthId = await getFusionDepthId();
+  const depth =
+    FUSION_DEPTH_LADDER.find((t) => t.id === depthId) ??
+    FUSION_DEPTH_LADDER[0];
   const runner = new FusionRunner({
     mnemonic: wallet.mnemonic,
     network: "signet",
     emit: onFusionEvent,
+    // The depth ladder: 3/7/15 completed rounds per lineage (owner
+    // order 2026-12-05).
+    targetRounds: depth.rounds,
   });
   activeFusionRunner = runner;
   runner.start();

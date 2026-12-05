@@ -35,7 +35,13 @@
 //     release builds).
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 
 import {
@@ -62,12 +68,17 @@ import {
   displayStatus,
   getIncognitoState,
   subscribeIncognito,
+  FUSION_DEPTH_LADDER,
+  getFusionDepthId,
+  setFusionDepthId,
+  type FusionDepthId,
   type IncognitoState,
 } from "../shuffle/incognito";
 import { Alert, Badge, Body, Button, Card, Eyebrow, Loading, Screen, Title } from "../components/ui";
 import Svg, { Circle, Path } from "react-native-svg";
 import { ECASH, GRAY, ROLES } from "../theme/colors";
 import { SPACE } from "../theme/spacing";
+import { ACTIVE_OPACITY } from "../theme/state";
 import { SHAPE } from "../theme/shape";
 import { TYPE, TYPE_EMPHASIZED } from "../theme/typography";
 
@@ -162,6 +173,9 @@ export function ShuffleScreen(): React.JSX.Element {
   const [noteOpen, setNoteOpen] = useState(false);
   const [costOpen, setCostOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  // The depth ladder tabs (owner order 2026-12-05: Quick / Balanced /
+  // Paranoid = 3/7/15 rounds per coin lineage).
+  const [depthId, setDepthId] = useState<FusionDepthId>("quick");
   const rescanTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // THE SCREEN MUST VISIBLY MOVE (owner order 2026-12-05: "right now
@@ -172,6 +186,15 @@ export function ShuffleScreen(): React.JSX.Element {
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(tick);
+  }, []);
+
+  useEffect(() => {
+    void getFusionDepthId().then(setDepthId);
+  }, []);
+
+  const selectDepth = useCallback(async (id: FusionDepthId) => {
+    setDepthId(id);
+    await setFusionDepthId(id);
   }, []);
 
   const rescan = useCallback(async () => {
@@ -284,6 +307,43 @@ export function ShuffleScreen(): React.JSX.Element {
           on in Settings.
         </Body>
         <ShuffleMotif />
+
+        {/* The depth ladder (owner order 2026-12-05): Quick / Balanced /
+            Paranoid — how many rounds each coin lineage undergoes
+            (3 / 7 / 15). Configuration only: the Settings toggle stays
+            the ONE start control. */}
+        <View style={styles.depthRow} testID="fusion-depth-tabs">
+          {FUSION_DEPTH_LADDER.map((tier) => {
+            const active = depthId === tier.id;
+            return (
+              <TouchableOpacity
+                key={tier.id}
+                accessibilityRole="tab"
+                accessibilityLabel={`${tier.label} — ${tier.rounds} rounds`}
+                activeOpacity={ACTIVE_OPACITY}
+                onPress={() => void selectDepth(tier.id)}
+                style={[
+                  styles.depthTab,
+                  active ? styles.depthTabActive : null,
+                ]}
+                testID={`depth-tab-${tier.id}`}
+              >
+                <Text
+                  style={[
+                    styles.depthTabLabel,
+                    active ? styles.depthTabLabelActive : null,
+                  ]}
+                >
+                  {tier.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <Text style={styles.depthHint}>
+          {FUSION_DEPTH_LADDER.find((t) => t.id === depthId)?.rounds} Rounds
+          per Coin
+        </Text>
       </View>
 
       {/* The Settings toggle is the ONLY control (owner order 2026-12-05). */}
@@ -575,6 +635,40 @@ const styles = StyleSheet.create({
   // OWNER ORDER 2026-12-05: "ENOUGH WITH THE DAMN GREY — use a higher
   // contrast or simply white." Informational text on this screen is WHITE;
   // the grey ramp is banned here (feed, notes, labels, confirmations).
+  // The depth ladder tabs (owner order 2026-12-05): full pills in a row
+  // under the graphic — the Explore bookmark-pill pattern.
+  depthRow: {
+    flexDirection: "row",
+    gap: SPACE[100],
+    marginTop: SPACE[150],
+    justifyContent: "center",
+  },
+  depthTab: {
+    borderRadius: SHAPE.full,
+    borderWidth: 1,
+    borderColor: GRAY[700],
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  depthTabActive: {
+    borderColor: ECASH[400],
+    backgroundColor: "#241a04",
+  },
+  depthTabLabel: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: GRAY[300],
+  },
+  depthTabLabelActive: {
+    color: "#ffffff",
+  },
+  depthHint: {
+    marginTop: SPACE[50],
+    fontSize: TYPE.labelMedium.size,
+    lineHeight: TYPE.labelMedium.lineHeight,
+    color: GRAY[300],
+    textAlign: "center",
+  },
   // The vertical timeline (owner order 2026-12-05): bullets down a
   // connector column, one step per row, timeAgo on the right.
   timelineRow: {

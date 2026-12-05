@@ -152,6 +152,11 @@ export interface FusionRunnerDeps {
   readonly network: string;
   /** Which pinned pool to join (default 1 = pool 2, the bots-standing-by pool). */
   readonly poolIndex?: number;
+  /** The depth target (owner order 2026-12-05): how many completed
+   *  rounds each coin lineage undergoes before the machine declares
+   *  done — the Quick/Balanced/Paranoid ladder (3/7/15). Unlimited
+   *  when absent. */
+  readonly targetRounds?: number;
   readonly relays?: readonly string[];
   readonly chainUrl?: string;
   readonly emit: (event: FusionRunnerEvent) => void;
@@ -198,6 +203,10 @@ export class FusionRunner {
   private readonly chainUrl: string;
   private readonly nowMs: () => number;
   private stopped = false;
+  /** Completed rounds this engagement (the depth-target counter). */
+  private roundsCompleted = 0;
+  /** True when the depth target was reached — stop() stays quiet. */
+  private finishedTarget = false;
   private unsubscribe: (() => void) | null = null;
   private readonly seen = new Set<string>();
   private inbox: NostrEvent[] = [];
@@ -337,7 +346,9 @@ export class FusionRunner {
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.pool.close();
-    this.deps.emit({ kind: "status", status: "Stopped" });
+    if (!this.finishedTarget) {
+      this.deps.emit({ kind: "status", status: "Stopped" });
+    }
   }
 
   // ---- the main loop: one attempt per fresh announcement ------------
@@ -656,6 +667,21 @@ export class FusionRunner {
   }
 
   private complete(txidHex: string, feeSats: bigint): void {
+    this.roundsCompleted += 1;
+    const target = this.deps.targetRounds;
+    if (target !== undefined && this.roundsCompleted >= target) {
+      // The depth target is reached — stop the machine cleanly. The
+      // flag keeps stop()'s "Stopped" status from overwriting the Done
+      // line (the Settings toggle still shows ON; the next toggle
+      // re-arms a fresh lineage count).
+      this.finishedTarget = true;
+      this.deps.emit({
+        kind: "status",
+        status: "Done",
+        detail: `${this.roundsCompleted} Rounds Complete`,
+      });
+      this.stop();
+    }
     this.deps.emit({
       kind: "complete",
       txidHex,
