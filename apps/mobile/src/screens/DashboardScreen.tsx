@@ -399,17 +399,23 @@ export function DashboardScreen(): React.JSX.Element {
                     down (owner: "avoid breaking the rest of the UI").
                     MOCK series for now; the future session wires the
                     real history (see components/Sparkline.tsx). */}
-                <View style={styles.balanceValueRow}>
+                <View style={styles.balanceValueWrap}>
                   <Text style={styles.balanceValue}>
                     {satsToBtc(l1Balance ? l1Balance.totalSats : 0n)}{" "}
                     <Text style={styles.balanceUnit}>ECX</Text>
                   </Text>
-                  <Sparkline
-                    points={balanceSpark}
-                    testID="balance-spark"
-                    width={96}
-                    height={32}
-                  />
+                  {/* FLOATS: absolute overlay, zero layout footprint —
+                      the value returns to its original position and the
+                      sparkline pushes NOTHING down (owner order
+                      2026-12-05). */}
+                  <View style={styles.sparkFloat}>
+                    <Sparkline
+                      points={balanceSpark}
+                      testID="balance-spark"
+                      width={96}
+                      height={32}
+                    />
+                  </View>
                 </View>
                 {/* The wallet's value in the active display currency (owner
                     order 2026-12-05) — USD today; the currency selector
@@ -559,16 +565,18 @@ export function DashboardScreen(): React.JSX.Element {
                 {/* ECX market-price history sparkline (owner order
                     2026-12-05) — right-aligned, sharing the price
                     row so nothing below moves. MOCK series for now. */}
-                <View style={styles.balanceValueRow}>
+                <View style={styles.balanceValueWrap}>
                   <Text style={styles.balanceValue}>
                     {`$${marketPrice.price_usd} USD`}
                   </Text>
-                  <Sparkline
-                    points={priceSpark}
-                    testID="price-spark"
-                    width={96}
-                    height={32}
-                  />
+                  <View style={styles.sparkFloat}>
+                    <Sparkline
+                      points={priceSpark}
+                      testID="price-spark"
+                      width={96}
+                      height={32}
+                    />
+                  </View>
                 </View>
                 <Text style={styles.marketTime}>
                   {formatLocalTime(marketPrice.as_of)}
@@ -612,11 +620,16 @@ export function DashboardScreen(): React.JSX.Element {
                 <Text style={styles.smallLabel}>Platforms</Text>
                 <Text style={styles.balanceValue}>
                   {formatSats(totalSats)}{" "}
-                  <Text style={styles.balanceUnit}>eCash</Text>
+                  <Text style={styles.balanceUnit}>ECX</Text>
                 </Text>
-                <Muted style={styles.activitySub}>
-                  {fundedCount} {platformCountLabel} live on mainnet
-                </Muted>
+                {/* Owner order 2026-12-05: Title-cased with LIVE
+                    emphasized, MAX contrast — pure white, not the grey
+                    ramp. */}
+                <Text style={styles.platformsLiveLine}>
+                  {fundedCount}{" "}
+                  {platformCountLabel === "platform" ? "Platform" : "Platforms"}{" "}
+                  <Text style={styles.platformsLiveWord}>LIVE</Text> On Mainnet
+                </Text>
                 <Text style={styles.activityNote}>
                   Live drivechain treasuries held on the eCash mainnet, indexed
                   on-chain. Tap to open the Platforms tab.
@@ -799,16 +812,31 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     gap: 4,
   },
-  // The value row that carries the right-aligned sparkline WITHOUT
-  // pushing the rest of the card down (owner order 2026-12-05).
-  balanceValueRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    // Breathing room below the header label (owner: "the sparkline is
-    // too close to the label above it" — 2026-12-05).
-    marginTop: 10,
+  // The Platforms count line (owner order 2026-12-05): max contrast —
+  // pure white, LIVE emphasized in bold.
+  platformsLiveLine: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#ffffff",
+  },
+  platformsLiveWord: {
+    fontWeight: "900",
+    color: "#ffffff",
+  },
+  // The value band: the TEXT defines the layout (original position,
+  // untouched); the sparkline FLOATS over the empty right side as an
+  // absolute overlay — zero layout footprint, pushes NOTHING down
+  // (owner order 2026-12-05: "maybe you need to float the sparkline").
+  balanceValueWrap: {
+    position: "relative",
+  },
+  sparkFloat: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    right: 0,
+    justifyContent: "center",
+    alignItems: "flex-end",
   },
   splitRow: {
     flexDirection: "row",

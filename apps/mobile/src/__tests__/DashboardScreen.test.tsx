@@ -300,7 +300,7 @@ describe("DashboardScreen", () => {
     render(<DashboardScreen />);
     await waitFor(() => {
       expect(
-        screen.getByText(/3 platforms live on mainnet/),
+        screen.getByText(/3 Platforms LIVE On Mainnet/),
       ).toBeTruthy();
     });
   });
@@ -460,7 +460,7 @@ describe("DashboardScreen", () => {
     await waitFor(() => {
       expect(screen.getAllByText(/1\.337/).length).toBeGreaterThan(0);
     });
-    expect(screen.getAllByText("eCash").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("ECX").length).toBeGreaterThan(0);
     // Owner order 2026-12-05: the mock balance-history sparkline sits
     // under the network pill (real history = future session).
     expect(screen.getByTestId("balance-spark")).toBeTruthy();
