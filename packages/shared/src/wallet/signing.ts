@@ -29,6 +29,7 @@ import { ripemd160 } from "@noble/hashes/ripemd160";
 
 import type { NetworkId } from "../types/network";
 import { getNetworkOrThrow } from "../chain";
+import { hexToBytes } from "@noble/hashes/utils";
 import { normalizeMnemonic, validateMnemonic } from "./mnemonic";
 import { SPLIT_STAGING_ACCOUNT } from "../tx/split/constants";
 
@@ -249,6 +250,28 @@ export function deriveSplitStagingKey(
  * an observer of the round tx cannot match any output to the wallet's
  * known identity address).
  */
+/**
+ * The P2WPKH ADDRESS for a 22-byte `0014<hash160>` scriptPubKey under
+ * the given network's bech32 HRP — the reverse of the derivation
+ * encode step. Used to locate on-chain coins for scripts the wallet
+ * holds keys for (the fusion receipt rescue sweep, 2026-12-05).
+ */
+export function p2wpkhAddressFromScriptPubKey(
+  scriptHex: string,
+  network: NetworkId,
+): string {
+  const config = getNetworkOrThrow(network);
+  const script = hexToBytes(scriptHex);
+  if (script.length !== 22 || script[0] !== 0x00 || script[1] !== 0x14) {
+    throw new Error(
+      `Not a P2WPKH scriptPubKey (expected 0014<20-byte hash>, got ${scriptHex.slice(0, 12)}…)`,
+    );
+  }
+  const program = script.slice(2);
+  const words = [0, ...bech32.toWords(program)];
+  return bech32.encode(config.bech32.hrp, words);
+}
+
 export const SHUFFLE_OUTPUT_ACCOUNT = 101;
 
 /**

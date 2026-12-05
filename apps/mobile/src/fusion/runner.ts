@@ -36,7 +36,13 @@ import {
   shufflePublicKeyHex,
   buildFusionPlayer,
   allocateFusionOutputs,
+  fusionBroadcast,
   fusionChainHasTx,
+  p2wpkhAddressFromScriptPubKey,
+  FusionConsensusTx,
+  FUSION_DUST_LIMIT_SATS,
+  FUSION_SEQUENCE_RBF,
+  FUSION_TX_VERSION,
   fusionSkeletonToTx,
   inputComponentFeeSats,
   outputComponentFeeSats,
@@ -63,6 +69,7 @@ import {
   type NostrEvent,
 } from "@sidecoin/shared";
 
+import { getL1Utxos, type UtxosResult } from "../api";
 import { ShuffleRelayPool } from "../shuffle/relay-pool";
 
 /** Live diagnostics — an AsyncStorage ring buffer (side: the release
@@ -155,6 +162,9 @@ interface PersistedFusionOutput {
   txidHex: string;
   vout: number;
   scriptPubKey: string;
+  /** Present on post-fix (seed-derived) outputs — receipts WITHOUT it
+   *  are the pre-fix random-key outputs the rescue sweep reclaims. */
+  derivationIndex?: number;
   amountSats: string;
   keyHex: string;
   createdAt: number;
@@ -237,7 +247,89 @@ export class FusionRunner {
       status: "Waiting for a Pool",
       detail: `pool ${this.pin.slice(0, 8)}… on ${this.deps.network}`,
     });
+    // The one-time rescue (2026-12-05): the FIRST round (pre-custody-fix)
+    // paid fresh outputs to RANDOM receipt keys outside every scan set —
+    // those coins are the wallet's entire balance and the next round
+    // cannot fund until they return home. Sweep every LIVE pre-fix
+    // receipt output into ONE fresh registry address (seed-derived,
+    // scan-visible, badged Incognito). Idempotent: post-fix outputs
+    // carry derivationIndex and are skipped; swept coins stop being
+    // live UTXOs. Best-effort — a failure never blocks the rounds.
+    void this.rescueStrandedOutputs().catch((error) => {
+      warn(`[fusion] rescue sweep failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
     void this.loop();
+  }
+
+  /** Reclaim live pre-fix receipt outputs into the seed wallet. */
+  private async rescueStrandedOutputs(): Promise<void> {
+    const network = this.deps.network as NetworkId;
+    const raw = await AsyncStorage.getItem(RECEIPTS_KEY);
+    if (raw === null) return;
+    const receipts = JSON.parse(raw) as PersistedFusionOutput[];
+    // Pre-fix outputs only — seed-derived ones are scan-visible already.
+    const stranded = receipts.filter((r) => r.derivationIndex === undefined);
+    if (stranded.length === 0) return;
+
+    // Find the LIVE ones on-chain (their P2WPKH addresses).
+    type ApiUtxo = UtxosResult["utxos"][number];
+    const live: { utxo: ApiUtxo; secretKey: Uint8Array }[] = [];
+    for (const receipt of stranded) {
+      try {
+        const address = p2wpkhAddressFromScriptPubKey(
+          receipt.scriptPubKey,
+          network,
+        );
+        const result = await getL1Utxos(
+          address,
+          {},
+          network as Parameters<typeof getL1Utxos>[2],
+        );
+        for (const utxo of result.utxos) {
+          live.push({
+            utxo,
+            secretKey: hexToBytes(receipt.keyHex),
+          });
+        }
+      } catch {
+        // A dead/unspendable receipt — skip it.
+      }
+    }
+    if (live.length === 0) return;
+
+    // One fresh registry address consolidates everything home.
+    const registry = new ShuffleAddressRegistry();
+    await registry.load();
+    const index = registry.nextIndex();
+    const key = deriveShuffleKey(this.deps.mnemonic, network, index);
+    registry.record(key.address, index);
+
+    const totalSats = live.reduce((sum, l) => sum + l.utxo.valueSats, 0n);
+    const vsize = 68 * live.length + 31;
+    const feeSats = BigInt(vsize * 2); // the flat 2 szats/vB fee policy
+    const payout = totalSats - feeSats;
+    if (payout < FUSION_DUST_LIMIT_SATS) return;
+
+    const tx = new FusionConsensusTx(
+      FUSION_TX_VERSION,
+      live.map(({ utxo, secretKey }) => ({
+        txidHex: utxo.txid,
+        vout: utxo.vout,
+        amountSats: utxo.valueSats,
+        pubkeyHex: shufflePublicKeyHex(secretKey),
+        sequence: FUSION_SEQUENCE_RBF,
+        sig: null,
+      })),
+      [{ scriptHex: bytesToHex(key.scriptPubKey), amountSats: payout }],
+      0,
+    );
+    live.forEach(({ secretKey }, i) => tx.signInput(i, secretKey));
+    const txid = await fusionBroadcast(tx.toHex(), this.chainUrl);
+    this.deps.emit({
+      kind: "feed",
+      text: `Rescued ${live.length} Stranded Output${live.length === 1 ? "" : "s"} — ${payout} Sats Home (Txid ${txid.slice(0, 16)}…)`,
+    });
+    warn(`[fusion] rescue sweep broadcast ${txid}`);
   }
 
   stop(): void {
@@ -677,6 +769,7 @@ export class FusionRunner {
         amountSats: amountSats.toString(),
         keyHex: bytesToHex(key.privateKey),
         createdAt: this.nowMs(),
+        derivationIndex: index,
       });
     }
     // Persist the fresh output keys BEFORE anything is submitted — the
