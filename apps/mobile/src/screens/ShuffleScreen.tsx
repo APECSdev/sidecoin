@@ -5,11 +5,18 @@
 // order presents the feature as Incognito with the Incognito / Transparent
 // split and retires the "Toxic waste" label).
 //
-// OWNER ORDER 2026-12-05: there is NO start button on this screen — or
-// anywhere else. Incognito is enabled and disabled ONLY by the Settings
-// toggle (apps/mobile/src/shuffle/incognito.ts is the controller; this
-// screen is a pure status view of its state: the live feed, the churn
-// status, and the classified coin list).
+// OWNER ORDER 2026-12-05 (makeover): the screen is a LIVE STATUS BOARD
+// for the individual coins and rounds — one-line intro (nobody reads the
+// old paragraph every visit and it ate half the screen), live elapsed
+// TIMERS + a blinking pulse so the panel always moves, an "In round"
+// chip on the coin the driver is churning, and the §7 network-privacy
+// note as a BOTTOM-OF-SCREEN ACCORDION, collapsed by default.
+//
+// OWNER ORDER 2026-12-05 (unchanged): there is NO start button on this
+// screen — or anywhere else. Incognito is enabled and disabled ONLY by
+// the Settings toggle (apps/mobile/src/shuffle/incognito.ts is the
+// controller; this screen is a pure status view of its state: the live
+// feed, the churn status, and the classified coin list).
 //
 // The screen scans the wallet's whole scan set (index-0 + the shuffle
 // account's issued addresses) and classifies every coin (Incognito /
@@ -28,7 +35,7 @@
 //     release builds).
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 
 import { bestShuffleTierFor, canShuffleAtAnyTier } from "@sidecoin/shared";
@@ -85,12 +92,35 @@ const COIN_MUTATING_EVENTS = new Set([
  * churn bursts (round-complete + churn-continue arrive back-to-back). */
 const RESCAN_DEBOUNCE_MS = 2_500;
 
+/** m:ss under an hour, h:mm:ss above — the live elapsed format. */
+function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mm = m.toString().padStart(2, "0");
+  const ss = s.toString().padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
+}
+
 export function ShuffleScreen(): React.JSX.Element {
   const [loading, setLoading] = useState(true);
   const [scanError, setScanError] = useState<string | null>(null);
   const [coins, setCoins] = useState<ScannedCoin[]>([]);
   const [incognito, setIncognito] = useState<IncognitoState>(getIncognitoState());
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const rescanTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // THE SCREEN MUST VISIBLY MOVE (owner order 2026-12-05: "right now
+  // NOTHING IS MOVING! IT APPEARS TO BE FROZEN!"). The 1s tick drives
+  // the state + session elapsed timers and the running pulse dot — the
+  // AlphaMeter tick-and-rerender house pattern (gotcha 16: engines never
+  // emit on read; a clock that only reads never moves).
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(tick);
+  }, []);
 
   const rescan = useCallback(async () => {
     setLoading(true);
@@ -182,48 +212,67 @@ export function ShuffleScreen(): React.JSX.Element {
     }, [rescan]),
   );
 
+  const stateElapsed = incognito.statusSince > 0 ? formatElapsed(now - incognito.statusSince) : null;
+  const sessionElapsed =
+    incognito.sessionStartedAt !== null && incognito.running
+      ? formatElapsed(now - incognito.sessionStartedAt)
+      : null;
+  const blinkOn = now % 2_000 < 1_000;
+
   return (
     <Screen>
+      {/* ONE line, not a paragraph (owner order 2026-12-05: nobody reads
+          the long copy every visit and it ate half the screen). */}
       <View style={styles.heading}>
         <Eyebrow>Privacy</Eyebrow>
         <Title>Incognito</Title>
         <Body>
-          CoinShuffle rounds over public Nostr relays. When Incognito is on,
-          the wallet shuffles your Transparent coins, re-shuffles the change,
-          and keeps going until no pool can handle what is left.
+          Coin shuffling and fusion rounds over public Nostr relays — turn it
+          on in Settings.
         </Body>
       </View>
-
-      {/* §7 IP caveat (owner order: displayed in the shuffle UI). */}
-      <Card tone="pro" testID="shuffle-ip-caveat">
-        <Text style={styles.caveatText}>
-          Network privacy note. Shuffling from a phone exposes your IP address
-          to the public relays — they see every publisher's connection. For
-          stronger network privacy use Tor or a VPN.
-        </Text>
-      </Card>
 
       {/* The Settings toggle is the ONLY control (owner order 2026-12-05). */}
       {!incognito.enabled ? (
         <Card tone="inset" style={styles.enableHintCard} testID="shuffle-disabled-hint">
           <Title>Incognito is off</Title>
-          <Body>
-            Turn it on in Settings — the toggle is the only control. When on,
-            the wallet churns your Transparent coins automatically.
-          </Body>
+          <Body>Turn it on in Settings — the toggle is the only control.</Body>
         </Card>
       ) : null}
 
       {incognito.enabled && (incognito.running || incognito.status === "done" || incognito.status === "failed" || incognito.status === "waiting") ? (
         <Card tone="accent" style={styles.livePanel} testID="shuffle-live-panel">
-          <View style={styles.liveHeaderText}>
-            <Eyebrow>
-              {incognito.running ? "Churn running" : "Incognito"}
-            </Eyebrow>
+          <View style={styles.liveStatusRow}>
+            {incognito.running ? (
+              <View
+                style={[
+                  styles.pulseDot,
+                  blinkOn ? styles.pulseDotOn : styles.pulseDotOff,
+                ]}
+              />
+            ) : null}
             <Text style={styles.liveStatus} testID="shuffle-status">
               {incognito.status}
               {incognito.statusDetail ? ` — ${incognito.statusDetail}` : ""}
             </Text>
+          </View>
+          <View style={styles.timerRow}>
+            {stateElapsed !== null ? (
+              <View style={styles.timerCell}>
+                <Text style={styles.timerLabel}>In this state</Text>
+                <Text style={styles.timerValue} testID="shuffle-state-timer">
+                  {stateElapsed}
+                </Text>
+              </View>
+            ) : null}
+            {sessionElapsed !== null ? (
+              <View style={styles.timerCell}>
+                <Text style={styles.timerLabel}>Session</Text>
+                <Text style={styles.timerValue} testID="shuffle-session-timer">
+                  {sessionElapsed}
+                </Text>
+              </View>
+            ) : null}
           </View>
           {incognito.feed.length > 0 ? (
             <View style={styles.feed} testID="shuffle-feed">
@@ -267,6 +316,10 @@ export function ShuffleScreen(): React.JSX.Element {
           <View style={styles.coinList}>
             {sortedCoins.map((coin) => {
               const badge = badgeFor(coin.provenance);
+              const inRound =
+                incognito.running &&
+                incognito.activeInputOutpoint ===
+                  `${coin.utxo.txid}:${coin.utxo.vout}`;
               return (
                 <View
                   key={`${coin.utxo.txid}:${coin.utxo.vout}`}
@@ -276,6 +329,7 @@ export function ShuffleScreen(): React.JSX.Element {
                   <Text style={styles.coinValue}>
                     {satsToBtc(coin.utxo.valueSats)} ECX
                   </Text>
+                  {inRound ? <Badge label="In round" tone="active" /> : null}
                   <Badge label={badge.label} tone={badge.tone} />
                   <Text style={styles.coinConfirmations}>
                     {coin.utxo.confirmations} conf
@@ -297,7 +351,6 @@ export function ShuffleScreen(): React.JSX.Element {
           above with their own badge). */}
       {shuffledCoins.length > 0 ? (
         <Card tone="inset" style={styles.shuffledCard}>
-          <Title>Incognito</Title>
           <Body>
             {shuffledCoins.length} coin
             {shuffledCoins.length === 1 ? "" : "s"} with round provenance —
@@ -305,6 +358,32 @@ export function ShuffleScreen(): React.JSX.Element {
           </Body>
         </Card>
       ) : null}
+
+      {/* §7 IP caveat — BOTTOM of the screen, COLLAPSED by default
+          (owner order 2026-12-05: hidden unless asked for; the copy is
+          unchanged from the original order). */}
+      <Card tone="pro" testID="shuffle-ip-caveat">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Network privacy note — show details"
+          onPress={() => setNoteOpen((open) => !open)}
+          testID="shuffle-note-toggle"
+        >
+          <View style={styles.noteHeaderRow}>
+            <Text style={styles.noteHeaderText}>
+              Network privacy note
+            </Text>
+            <Text style={styles.noteChevron}>{noteOpen ? "Hide" : "Show"}</Text>
+          </View>
+        </Pressable>
+        {noteOpen ? (
+          <Text style={styles.caveatText}>
+            Shuffling from a phone exposes your IP address to the public
+            relays — they see every publisher's connection. For stronger
+            network privacy use Tor or a VPN.
+          </Text>
+        ) : null}
+      </Card>
     </Screen>
   );
 }
@@ -320,21 +399,74 @@ const styles = StyleSheet.create({
     fontSize: TYPE.bodySmall.size,
     lineHeight: TYPE.bodySmall.lineHeight,
   },
+  noteHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: SPACE[100],
+  },
+  noteHeaderText: {
+    color: "#fcd34d",
+    fontSize: TYPE.titleSmall.size,
+    lineHeight: TYPE.titleSmall.lineHeight,
+    fontWeight: TYPE.titleSmall.weight,
+  },
+  noteChevron: {
+    color: "#fcd34d",
+    fontSize: TYPE.labelLarge.size,
+    lineHeight: TYPE.labelLarge.lineHeight,
+    fontWeight: TYPE.labelLarge.weight,
+  },
   enableHintCard: {
     gap: SPACE[100],
   },
   livePanel: {
     gap: SPACE[150],
   },
-  liveHeaderText: {
-    flex: 1,
-    gap: SPACE[50],
+  liveStatusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACE[100],
   },
   liveStatus: {
+    flex: 1,
     color: "#ffffff", // accent-card text — the MarketsScreen/Toolbox pattern
     fontSize: TYPE_EMPHASIZED.titleMedium.size,
     lineHeight: TYPE_EMPHASIZED.titleMedium.lineHeight,
     fontWeight: TYPE_EMPHASIZED.titleMedium.weight,
+  },
+  pulseDot: {
+    width: SPACE[125],
+    height: SPACE[125],
+    borderRadius: SHAPE.full,
+    backgroundColor: "#fcd34d",
+  },
+  pulseDotOn: {
+    opacity: 1,
+  },
+  pulseDotOff: {
+    opacity: 0.2, // the blink's dim half — visual value, not spacing
+  },
+  timerRow: {
+    flexDirection: "row",
+    gap: SPACE[300],
+  },
+  timerCell: {
+    gap: SPACE[25],
+  },
+  timerLabel: {
+    color: ROLES.onSurfaceVariant,
+    fontSize: TYPE.labelMedium.size,
+    lineHeight: TYPE.labelMedium.lineHeight,
+    fontWeight: TYPE.labelMedium.weight,
+    letterSpacing: TYPE.labelMedium.letterSpacing,
+  },
+  timerValue: {
+    color: "#ffffff",
+    fontSize: TYPE_EMPHASIZED.titleLarge.size,
+    lineHeight: TYPE_EMPHASIZED.titleLarge.lineHeight,
+    fontWeight: TYPE_EMPHASIZED.titleLarge.weight,
+    fontFamily: "monospace",
   },
   feed: {
     gap: SPACE[50],

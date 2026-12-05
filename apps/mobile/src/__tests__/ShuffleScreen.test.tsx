@@ -162,7 +162,7 @@ describe("ShuffleScreen", () => {
     });
   });
 
-  it("renders the §7 IP caveat (owner order: displayed in the shuffle UI)", async () => {
+  it("renders the §7 IP caveat as a bottom accordion, collapsed by default (owner order 2026-12-05)", async () => {
     mockGetL1Utxos.mockResolvedValue({
       chainId: "signet",
       address: KEY0.address,
@@ -171,9 +171,21 @@ describe("ShuffleScreen", () => {
     });
     await renderScreen();
     expect(screen.getByTestId("shuffle-ip-caveat")).toBeTruthy();
+    // Collapsed by default: the header row is visible, the body is NOT.
+    expect(screen.getByText("Network privacy note")).toBeTruthy();
+    expect(
+      screen.queryByText(/exposes your IP address to the public relays/),
+    ).toBeNull();
+
+    // Tap to expand — the §7 copy appears; tap again to collapse.
+    fireEvent.press(screen.getByTestId("shuffle-note-toggle"));
     expect(
       screen.getByText(/exposes your IP address to the public relays/),
     ).toBeTruthy();
+    fireEvent.press(screen.getByTestId("shuffle-note-toggle"));
+    expect(
+      screen.queryByText(/exposes your IP address to the public relays/),
+    ).toBeNull();
   });
 
   it("lists scanned coins with the provenance badges and the tier preview", async () => {
@@ -393,6 +405,25 @@ describe("ShuffleScreen", () => {
     });
     expect(screen.getByTestId("shuffle-feed")).toBeTruthy();
     expect(screen.getByText(/Round 1 started/)).toBeTruthy();
+
+    // The coin being churned carries the "In round" chip (owner order
+    // 2026-12-05: focus on the individual coins).
+    expect(screen.getByText("In round")).toBeTruthy();
+
+    // THE SCREEN MUST VISIBLY MOVE (owner order 2026-12-05): the state
+    // timer exists and actually counts — the value changes within ~2s.
+    const timerFirst =
+      screen.getByTestId("shuffle-state-timer").props.children;
+    expect(typeof timerFirst).toBe("string");
+    await waitFor(
+      () => {
+        expect(
+          screen.getByTestId("shuffle-state-timer").props.children,
+        ).not.toBe(timerFirst);
+      },
+      { timeout: 5_000 },
+    );
+    expect(screen.getByTestId("shuffle-session-timer")).toBeTruthy();
 
     // OFF — the Settings path tears the machine down (no screen control).
     await React.act(async () => {

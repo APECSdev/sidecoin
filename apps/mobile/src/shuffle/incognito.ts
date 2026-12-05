@@ -58,6 +58,17 @@ export interface IncognitoState {
   /** The driver's status line ("joining", "round 2", "idle", …). */
   status: string;
   statusDetail: string | null;
+  /** Epoch ms of the last status transition — the screen renders a LIVE
+   * elapsed timer from this (owner order 2026-12-05: the panel must
+   * visibly move, not look frozen while it waits for pool members). */
+  statusSince: number;
+  /** Epoch ms of the session start (set on startMachine — ON or the
+   * launch re-engage); null while off. The screen renders the session
+   * timer from this. */
+  sessionStartedAt: number | null;
+  /** The outpoint ("txid:vout") of the coin the active driver is
+   * churning, when known — the coin list marks it "In round". */
+  activeInputOutpoint: string | null;
   feed: IncognitoFeedEntry[];
   /** The most recent driver event, TYPED — views react to coin-mutating
    * kinds (round-complete, churn-…) without parsing feed text. The id is
@@ -74,6 +85,9 @@ let state: IncognitoState = {
   running: false,
   status: "off",
   statusDetail: null,
+  statusSince: 0,
+  sessionStartedAt: null,
+  activeInputOutpoint: null,
   feed: [],
   lastEvent: null,
   error: null,
@@ -96,7 +110,15 @@ const ACTIVE_DRIVER_STATUSES = new Set<string>([
 ]);
 
 function publish(patch: Partial<IncognitoState>): void {
-  state = { ...state, ...patch };
+  const statusChanged =
+    patch.status !== undefined && patch.status !== state.status;
+  state = {
+    ...state,
+    ...patch,
+    // Every status transition re-stamps the elapsed-timer clock (the
+    // screen's live timer renders from this — owner order 2026-12-05).
+    ...(statusChanged ? { statusSince: Date.now() } : {}),
+  };
   for (const listener of listeners) {
     listener(state);
   }
@@ -121,6 +143,7 @@ function guarded(chain: Promise<void>): void {
     cycleBusy = false;
     publish({
       running: false,
+      activeInputOutpoint: null,
       error: error instanceof Error ? error.message : String(error),
       status: "failed",
     });
@@ -185,7 +208,14 @@ let cycleBusy = false;
 function stopMachine(): void {
   activeDriver?.stop();
   activeDriver = null;
-  publish({ running: false, status: "off", statusDetail: null, feed: [] });
+  publish({
+    running: false,
+    status: "off",
+    statusDetail: null,
+    sessionStartedAt: null,
+    activeInputOutpoint: null,
+    feed: [],
+  });
 }
 
 /** One churn cycle: scan, pick the largest shufflable coin, churn it to
@@ -247,6 +277,11 @@ async function churnCycle(): Promise<void> {
     secretKey: key.privateKey,
   };
 
+  // The coin list marks this coin "In round" while the driver drives it.
+  publish({
+    activeInputOutpoint: `${coin.utxo.txid}:${coin.utxo.vout}`,
+  });
+
   const driver = new ShuffleChurnDriver({
     mnemonic: wallet.mnemonic,
     network: wallet.network,
@@ -254,10 +289,14 @@ async function churnCycle(): Promise<void> {
     provenance,
     onEvent: (event) => {
       if (event.kind === "status") {
+        const active = ACTIVE_DRIVER_STATUSES.has(event.status);
         publish({
           status: event.status,
           statusDetail: event.detail ?? null,
-          running: ACTIVE_DRIVER_STATUSES.has(event.status),
+          running: active,
+          // A non-active status means the driver stopped driving — the
+          // "In round" chip on the coin row goes with it.
+          ...(active ? {} : { activeInputOutpoint: null }),
         });
       }
       if (event.kind === "error") {
@@ -289,7 +328,13 @@ async function nextCycle(): Promise<void> {
 async function startMachine(): Promise<void> {
   if (cycleBusy) return;
   cycleBusy = true;
-  publish({ running: true, status: "starting", statusDetail: null, error: null });
+  publish({
+    running: true,
+    status: "starting",
+    statusDetail: null,
+    error: null,
+    sessionStartedAt: Date.now(),
+  });
   await churnCycle();
 }
 

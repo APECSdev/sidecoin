@@ -210,12 +210,18 @@ describe("incognito controller", () => {
     expect(getIncognitoState().running).toBe(true);
 
     // The driver gives up — stalled, too many consecutive failures.
+    const beforeStall = getIncognitoState().statusSince;
     const onEvent = driverInstances[0].opts.onEvent as (event: unknown) => void;
     onEvent({
       kind: "status",
       status: "stalled",
       detail: "too many consecutive failures",
     });
+
+    // Every status transition re-stamps the elapsed-timer clock (the
+    // screen's live timer renders from statusSince).
+    expect(getIncognitoState().statusSince).toBeGreaterThanOrEqual(beforeStall);
+    expect(getIncognitoState().sessionStartedAt).not.toBeNull();
 
     const state = getIncognitoState();
     expect(state.running).toBe(false);
