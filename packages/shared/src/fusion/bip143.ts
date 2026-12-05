@@ -288,9 +288,27 @@ export function fusionSkeletonToTx(skeleton: FusionSkeleton): FusionConsensusTx 
 
 /** Broadcast a signed raw tx to an esplora-style API
  * (POST {url}/api/tx, body = the raw hex). */
+/**
+ * Fetch with a hard deadline (20 s). RN's fetch has NO default timeout —
+ * a silently-dropped mobile connection parks the promise forever, which
+ * wedged the fusion engine at 0% CPU (device capture 2026-12-05).
+ */
+async function fetchWithAbort(
+  url: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20_000);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fusionBroadcast(rawHex: string, baseUrl: string): Promise<string> {
   const url = `${baseUrl.replace(/\/$/, "")}/api/tx`;
-  const response = await fetch(url, {
+  const response = await fetchWithAbort(url, {
     method: "POST",
     headers: { "Content-Type": "text/plain" },
     body: rawHex,
@@ -305,7 +323,7 @@ export async function fusionBroadcast(rawHex: string, baseUrl: string): Promise<
 export async function fusionChainHasTx(baseUrl: string, txidHex: string): Promise<boolean> {
   const url = `${baseUrl.replace(/\/$/, "")}/api/tx/${txidHex}`;
   try {
-    const response = await fetch(url);
+    const response = await fetchWithAbort(url);
     return response.ok;
   } catch {
     return false;

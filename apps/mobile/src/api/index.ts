@@ -421,6 +421,31 @@ export const ESPLORA_BASES: Record<L1Network, string> = {
 };
 
 /** Resolve the Esplora base URL for a network (throws on unknown). */
+/**
+ * Fetch with a hard deadline. RN's fetch has NO default timeout — a
+ * silently-dropped mobile connection parks the promise FOREVER, which
+ * wedged the entire fusion engine at 0% CPU for 25+ minutes (device
+ * capture 2026-12-05: the loop's UTXO scan never returned, no sends,
+ * no errors). AbortController is the RN-supported mechanism (the static
+ * AbortSignal.timeout is not on Hermes); 20 s covers slow mobile
+ * round-trips while guaranteeing the caller gets an answer.
+ */
+const ESPLORA_FETCH_TIMEOUT_MS = 20_000;
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs: number = ESPLORA_FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await globalThis.fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function esploraBase(network: L1Network): string {
   const base = ESPLORA_BASES[network];
   if (!base) {
@@ -472,7 +497,7 @@ async function esploraGetChainBalance(
   address: string,
 ): Promise<ChainBalance> {
   const base = esploraBase(network);
-  const res = await globalThis.fetch(`${base}/address/${address}`, {
+  const res = await fetchWithTimeout(`${base}/address/${address}`, {
     headers: { accept: "application/json" },
   });
   if (!res.ok) {
@@ -492,7 +517,7 @@ async function esploraGetChainBalance(
   let updatedAtHeight: number | null = null;
   if (seen) {
     try {
-      const tipRes = await globalThis.fetch(`${base}/blocks/tip/height`);
+      const tipRes = await fetchWithTimeout(`${base}/blocks/tip/height`);
       if (tipRes.ok) {
         updatedAtHeight = Number((await tipRes.text()).trim());
       }
@@ -530,7 +555,7 @@ async function esploraGetUtxos(
   params: GetUtxosParams = {},
 ): Promise<UtxosResult> {
   const base = esploraBase(network);
-  const res = await globalThis.fetch(`${base}/address/${address}/utxo`, {
+  const res = await fetchWithTimeout(`${base}/address/${address}/utxo`, {
     headers: { accept: "application/json" },
   });
   if (!res.ok) {
@@ -589,7 +614,7 @@ async function esploraBroadcast(
   txHex: string,
 ): Promise<BroadcastReceipt> {
   const base = esploraBase(network);
-  const res = await globalThis.fetch(`${base}/tx`, {
+  const res = await fetchWithTimeout(`${base}/tx`, {
     method: "POST",
     headers: { "content-type": "text/plain" },
     body: txHex,
@@ -645,7 +670,7 @@ export async function getTxStatus(
   network: L1Network = "signet",
 ): Promise<EsploraTxStatus> {
   const base = esploraBase(network);
-  const res = await globalThis.fetch(`${base}/tx/${txid}`);
+  const res = await fetchWithTimeout(`${base}/tx/${txid}`);
   if (!res.ok) {
     throw new Error(
       `Failed to fetch tx status ${txid}: HTTP ${res.status} ${res.statusText}`,
@@ -669,7 +694,7 @@ export async function getL1TxStatus(
   network: L1Network = "signet",
 ): Promise<L1TxStatus> {
   const base = esploraBase(network);
-  const res = await globalThis.fetch(`${base}/tx/${txid}`);
+  const res = await fetchWithTimeout(`${base}/tx/${txid}`);
   if (res.status === 404) {
     return { known: false, confirmed: false, blockHeight: null, blockTime: null };
   }
@@ -694,7 +719,7 @@ export async function getL1TxStatus(
  *  confirmation count). Plain text, e.g. "986045". */
 export async function getL1TipHeight(network: L1Network = "signet"): Promise<number | null> {
   const base = esploraBase(network);
-  const res = await globalThis.fetch(`${base}/blocks/tip/height`);
+  const res = await fetchWithTimeout(`${base}/blocks/tip/height`);
   if (!res.ok) return null;
   const text = (await res.text()).trim();
   const height = Number.parseInt(text, 10);
@@ -706,7 +731,7 @@ export async function getRawTransaction(
   network: L1Network = "signet",
 ): Promise<string> {
   const base = esploraBase(network);
-  const res = await globalThis.fetch(`${base}/tx/${txid}/hex`);
+  const res = await fetchWithTimeout(`${base}/tx/${txid}/hex`);
   if (!res.ok) {
     throw new Error(
       `Failed to fetch raw tx ${txid}: HTTP ${res.status} ${res.statusText}`,
