@@ -19,7 +19,7 @@ import {
 import type { FetchShuffleInput } from "../shuffle/input-adapter";
 import { ShufflePoolSession, type OwnInputClaim } from "../shuffle/pool-session";
 import type { RelayPublishOutcome, RelayState } from "../shuffle/relay-pool";
-import type { ShuffleRelayPool } from "../shuffle/relay-pool";
+import { ShuffleRelayPool } from "../shuffle/relay-pool";
 import { buildRegistrationEvent } from "../shuffle/events";
 
 const TIER = 1_000_000n; // 0.01 ECX
@@ -32,6 +32,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 interface FakeRelayPool {
   connect(): void;
+  whenOpen(): Promise<void>;
   publish(event: NostrEvent): Promise<RelayPublishOutcome[]>;
   subscribe(
     filters: Array<Record<string, unknown>>,
@@ -57,6 +58,9 @@ class FakePool implements FakeRelayPool {
   connect(): void {
     this.connected = true;
   }
+
+  /** Fakes are connected the moment connect() runs — nothing to wait for. */
+  async whenOpen(): Promise<void> {}
 
   async publish(event: NostrEvent): Promise<RelayPublishOutcome[]> {
     this.published.push(event);
@@ -194,6 +198,60 @@ describe("ShufflePoolSession.join", () => {
     pool.deliver(pool.published[0]);
     expect(session.state().queuedCount).toBe(1);
     expect(fetcher.calls).toHaveLength(0);
+    expect(session.state().joined).toBe(true);
+    session.leave();
+  });
+
+  it("waits for the relay handshake before publishing (delayed-open sockets)", async () => {
+    // Regression pin for the 2026-12-05 device stall: the pool refuses a
+    // publish to a still-connecting socket ("not connected"), and before
+    // the whenOpen await the join raced the handshake — every relay
+    // answered "not connected", the >= 2-relay policy aborted the join
+    // as publish-policy, ten instant retries stalled the churn. Here the
+    // REAL pool's sockets open only after 250 ms, exactly like a real
+    // network.
+    const OPEN_DELAY_MS = 250;
+    const socketFactory = () => {
+      const listeners: Record<
+        "open" | "message" | "close" | "error",
+        Array<(ev: { data?: unknown }) => void>
+      > = { open: [], message: [], close: [], error: [] };
+      setTimeout(() => {
+        for (const fn of listeners.open) fn({});
+      }, OPEN_DELAY_MS);
+      return {
+        send: (data: string) => {
+          const frame = JSON.parse(data) as [string, unknown];
+          if (frame[0] === "EVENT") {
+            const event = frame[1] as { id: string };
+            setTimeout(() => {
+              for (const fn of listeners.message) {
+                fn({ data: JSON.stringify(["OK", event.id, true]) });
+              }
+            }, 10);
+          }
+        },
+        close: () => {},
+        addEventListener: (
+          type: "open" | "message" | "close" | "error",
+          listener: (ev: { data?: unknown }) => void,
+        ) => {
+          listeners[type].push(listener);
+        },
+      };
+    };
+    const pool = new ShuffleRelayPool({
+      urls: ["wss://slow-a", "wss://slow-b", "wss://slow-c"],
+      socketFactory,
+    });
+    const fetcher = fetchByTxid({});
+    const session = makeSession(pool as unknown as FakePool, fetcher);
+
+    const result = await session.join(OWN);
+    // Before the fix this resolved instantly with ok:false
+    // (publish-policy — all relays "not connected").
+    expect(result.ok).toBe(true);
+    expect(result.outcomes.filter((o) => o.ok)).toHaveLength(3);
     expect(session.state().joined).toBe(true);
     session.leave();
   });

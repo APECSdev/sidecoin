@@ -205,7 +205,9 @@ export class ShufflePoolSession {
     });
 
     // Subscribe before publishing: the intake must see every registration
-    // that could pool with ours.
+    // that could pool with ours. The subscribe install stays SYNCHRONOUS
+    // — the churn's first tick depends on the subscription being in
+    // place before join() yields at all.
     this.relayPool.connect();
     this.unsubscribe = this.relayPool.subscribe(
       [
@@ -246,6 +248,13 @@ export class ShufflePoolSession {
       return { ok: false, failure: "insufficient-funds", outcomes: [] };
     }
 
+    // The handshake must land BEFORE the registration is published — the
+    // pool refuses a publish to a still-connecting socket ("not
+    // connected"), and without this wait the first join races the
+    // handshake and aborts as publish-policy before any real relay can
+    // answer (the 2026-12-05 device stall: ten instant "not connected"
+    // publish-policy aborts, then stalled).
+    await this.relayPool.whenOpen();
     const outcomes = await this.relayPool.publish(registration);
     const accepted = outcomes.filter((o) => o.ok).length;
     if (accepted < MIN_PUBLISH_RELAYS) {

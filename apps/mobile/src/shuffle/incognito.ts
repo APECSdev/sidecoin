@@ -77,6 +77,19 @@ let state: IncognitoState = {
 const listeners = new Set<Listener>();
 let feedCounter = 0;
 
+/** The driver statuses that mean the churn is actively driving. Every
+ * other status (stalled, failed, stopped, churn-complete, churn-terminal)
+ * must clear the running flag — the screen header says "Churn running"
+ * while it is set, and the 2026-12-05 device review showed "CHURN
+ * RUNNING" over a stalled machine because status events never updated
+ * it. */
+const ACTIVE_DRIVER_STATUSES = new Set<string>([
+  "joining",
+  "queued",
+  "in-round",
+  "broadcasting",
+]);
+
 function publish(patch: Partial<IncognitoState>): void {
   state = { ...state, ...patch };
   for (const listener of listeners) {
@@ -236,7 +249,11 @@ async function churnCycle(): Promise<void> {
     provenance,
     onEvent: (event) => {
       if (event.kind === "status") {
-        publish({ status: event.status, statusDetail: event.detail ?? null });
+        publish({
+          status: event.status,
+          statusDetail: event.detail ?? null,
+          running: ACTIVE_DRIVER_STATUSES.has(event.status),
+        });
       }
       if (event.kind === "error") {
         publish({ error: event.message });

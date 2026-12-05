@@ -189,6 +189,42 @@ describe("incognito controller", () => {
     expect(getIncognitoState().status).toBe("off");
   });
 
+  it("a stalled driver clears the running flag — the header never lies", async () => {
+    // Regression pin (2026-12-05 device review): the review build showed
+    // "CHURN RUNNING" over a stalled machine because status events never
+    // updated the running flag.
+    await seedProvenance("cc".repeat(32), {
+      shuffled: false,
+      toxic: false,
+      source: "tx-shape",
+    });
+    mockGetL1Utxos.mockResolvedValue({
+      chainId: "mainnet",
+      address: KEY0.address,
+      truncated: false,
+      utxos: [utxo("cc".repeat(32), 1_200_000n)],
+    });
+
+    await setIncognitoEnabled(true);
+    await until(() => driverInstances.length === 1);
+    expect(getIncognitoState().running).toBe(true);
+
+    // The driver gives up — stalled, too many consecutive failures.
+    const onEvent = driverInstances[0].opts.onEvent as (event: unknown) => void;
+    onEvent({
+      kind: "status",
+      status: "stalled",
+      detail: "too many consecutive failures",
+    });
+
+    const state = getIncognitoState();
+    expect(state.running).toBe(false);
+    expect(state.status).toBe("stalled");
+    expect(state.statusDetail).toBe("too many consecutive failures");
+
+    await setIncognitoEnabled(false);
+  });
+
   it("contains internal errors — a failing cycle publishes a failed state, never an unhandled rejection", async () => {
     // Make the scan chain throw (the API mock rejects).
     mockGetL1Utxos.mockRejectedValue(new Error("esplora unreachable"));

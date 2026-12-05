@@ -102,6 +102,9 @@ class FakePool {
     };
   }
 
+  /** Fakes never hand-shake — join's whenOpen await resolves at once. */
+  async whenOpen(): Promise<void> {}
+
   /** Hand an event to the driver's subscription (what a relay echo is). */
   deliver(event: NostrEvent): void {
     for (const sub of [...this.subs]) sub(event, "wss://fake.test");

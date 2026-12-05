@@ -74,6 +74,8 @@ interface RelayEntry {
   status: RelayStatus;
   backoffMs: number;
   reconnectTimer: ReturnType<typeof setTimeout> | null;
+  /** True once the FIRST connection attempt settled (open or closed). */
+  firstAttemptSettled: boolean;
 }
 
 interface SubscriptionEntry {
@@ -129,6 +131,7 @@ export class ShuffleRelayPool {
         status: "closed",
         backoffMs: this.reconnectBaseMs,
         reconnectTimer: null,
+        firstAttemptSettled: false,
       });
     }
   }
@@ -140,6 +143,23 @@ export class ShuffleRelayPool {
       if (entry.socket === null && entry.reconnectTimer === null) {
         this.openSocket(entry);
       }
+    }
+  }
+
+  /**
+   * Resolve once every relay's FIRST connection attempt has settled —
+   * open, or closed after a failure — or once timeoutMs elapses. join()
+   * MUST await this before publishing: a publish to a still-connecting
+   * socket is refused ("not connected") by design, and real handshakes
+   * take seconds — the 2026-12-05 device stall was exactly this race
+   * (connect() -> instant publish -> every relay "not connected" ->
+   * publish-policy abort, ten attempts, stalled).
+   */
+  async whenOpen(timeoutMs = 10_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (this.entries.some((entry) => !entry.firstAttemptSettled)) {
+      if (Date.now() >= deadline) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
   }
 
@@ -280,6 +300,7 @@ export class ShuffleRelayPool {
     socket.addEventListener("open", () => {
       if (entry.socket !== socket) return;
       entry.status = "open";
+      entry.firstAttemptSettled = true;
       entry.backoffMs = this.reconnectBaseMs;
       // Re-send every live subscription (a fresh socket knows none).
       for (const sub of this.subscriptions.values()) {
@@ -294,6 +315,7 @@ export class ShuffleRelayPool {
       if (entry.socket !== socket) return;
       entry.socket = null;
       entry.status = "closed";
+      entry.firstAttemptSettled = true;
       if (!this.closedByUser) {
         this.scheduleReconnect(entry);
       }
