@@ -64,6 +64,7 @@ import { CoinNewsPreview } from "../components/bitnames/CoinNewsPreview";
 import { ECASH, GRAY } from "../theme/colors";
 import { ACTIVE_OPACITY } from "../theme/state";
 import { Badge, Button, Card, Eyebrow, Muted, Skeleton, Title } from "../components/ui";
+import { Sparkline, mockSparkSeries } from "../components/Sparkline";
 import type { RootStackParamList } from "../navigation/types";
 
 /**
@@ -164,6 +165,11 @@ export function DashboardScreen(): React.JSX.Element {
       : "Signet";
 
   const [marketPrice, setMarketPrice] = useState<MarketPrice | null>(null);
+  // MOCK history strips (owner order 2026-12-05 — real history lands in
+  // the future integration session; deterministic series so the strips
+  // are stable across renders and pinnable in tests).
+  const balanceSpark = React.useMemo(() => mockSparkSeries(20261205), []);
+  const priceSpark = React.useMemo(() => mockSparkSeries(221205, 18, 22), []);
   const [marketLoading, setMarketLoading] = useState(true);
   const [marketError, setMarketError] = useState<string | null>(null);
 
@@ -387,6 +393,18 @@ export function DashboardScreen(): React.JSX.Element {
               </Text>
             ) : (
               <>
+                {/* Wallet-balance history sparkline (owner order
+                    2026-12-05) — below the network pill, right aligned.
+                    MOCK series for now; the future session wires the real
+                    history (see components/Sparkline.tsx). */}
+                <View style={styles.sparkRow}>
+                  <Sparkline
+                    points={balanceSpark}
+                    testID="balance-spark"
+                    width={120}
+                    height={32}
+                  />
+                </View>
                 <Text style={styles.balanceValue}>
                   {satsToBtc(l1Balance ? l1Balance.totalSats : 0n)}{" "}
                   <Text style={styles.balanceUnit}>ECX</Text>
@@ -533,6 +551,17 @@ export function DashboardScreen(): React.JSX.Element {
               </View>
             ) : marketPrice ? (
               <>
+                {/* ECX market-price history sparkline (owner order
+                    2026-12-05) — below the eCash Farm source pill,
+                    right aligned. MOCK series for now. */}
+                <View style={styles.sparkRow}>
+                  <Sparkline
+                    points={priceSpark}
+                    testID="price-spark"
+                    width={120}
+                    height={32}
+                  />
+                </View>
                 <Text style={styles.balanceValue}>
                   {`$${marketPrice.price_usd} USD`}
                 </Text>
@@ -764,6 +793,10 @@ const styles = StyleSheet.create({
     borderTopColor: GRAY[800],
     paddingTop: 8,
     gap: 4,
+  },
+  // The right-aligned sparkline rows (owner order 2026-12-05).
+  sparkRow: {
+    alignItems: "flex-end",
   },
   splitRow: {
     flexDirection: "row",

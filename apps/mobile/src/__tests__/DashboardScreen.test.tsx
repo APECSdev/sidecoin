@@ -419,6 +419,9 @@ describe("DashboardScreen", () => {
     // Source is now eCash Farm (linked), not SupaQt.
     expect(screen.getByTestId("market-price-source")).toBeTruthy();
     expect(screen.getByText(/eCash Farm/)).toBeTruthy();
+    // Owner order 2026-12-05: the mock price-history sparkline sits under
+    // the eCash Farm pill (real history = future integration session).
+    expect(screen.getByTestId("price-spark")).toBeTruthy();
   });
 
 
@@ -434,7 +437,7 @@ describe("DashboardScreen", () => {
     expect(mockGetL1Balance).not.toHaveBeenCalled();
   });
 
-  it("should display the derived L1 balance when a wallet exists", async () => {
+  it("should display the derived L1 balance (+ the mock history sparkline) when a wallet exists", async () => {
     mockLoadWallet.mockResolvedValue({
       mnemonic: VALID_12,
       network: "mainnet",
@@ -458,6 +461,9 @@ describe("DashboardScreen", () => {
       expect(screen.getAllByText(/1\.337/).length).toBeGreaterThan(0);
     });
     expect(screen.getAllByText("eCash").length).toBeGreaterThan(0);
+    // Owner order 2026-12-05: the mock balance-history sparkline sits
+    // under the network pill (real history = future session).
+    expect(screen.getByTestId("balance-spark")).toBeTruthy();
   });
 
   it("splits the balance card into Incognito / Transparent (owner order 2026-12-04)", async () => {
