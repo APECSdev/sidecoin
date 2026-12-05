@@ -90,9 +90,15 @@ function rowPlatformId(row: ChainRow): string {
 function formatSats(sats: bigint): string {
   const neg = sats < 0n;
   const abs = neg ? -sats : sats;
-  const whole = abs / 100000000n;
-  const frac = (abs % 100000000n).toString().padStart(8, "0");
-  return `${neg ? "-" : ""}${whole}.${frac}`;
+  // OWNER ORDER 2026-12-05 (AGENTS.md #19): ALL values max out at 4
+  // decimals — round half-up at the 10,000-satoshi boundary
+  // (173.54929528 → "173.5493"), then strip trailing zeros with a
+  // 2-decimal floor.
+  const rounded = ((abs + 5_000n) / 10_000n) * 10_000n;
+  const whole = rounded / 100000000n;
+  const frac = (rounded % 100000000n).toString().padStart(8, "0").slice(0, 4).replace(/0+$/, "");
+  const decimals = frac.length < 2 ? frac.padEnd(2, "0") : frac;
+  return `${neg ? "-" : ""}${whole}.${decimals}`;
 }
 
 /** Format an ISO timestamp as a human-readable local time string. */

@@ -287,10 +287,11 @@ describe("DashboardScreen", () => {
   });
 
   it("should sum the live mainnet treasuries and format it", async () => {
-    // 1303852020 + 1000000 + 11283972184 = 12588824204 sats = 125.88824204 ECX
+    // 1303852020 + 1000000 + 11283972184 = 12588824204 sats → the 4-decimal
+    // rule (owner order 2026-12-05): rounds to "125.8882" ECX.
     render(<DashboardScreen />);
     await waitFor(() => {
-      expect(screen.getByText(/125\.88824204/)).toBeTruthy();
+      expect(screen.getByText(/125\.8882/)).toBeTruthy();
     });
   });
 
@@ -395,9 +396,10 @@ describe("DashboardScreen", () => {
     render(<DashboardScreen />);
     await waitFor(() => {
       // The aggregate card and the single-platform card both format the same
-      // satoshi sum, so more than one match is expected.
+      // satoshi sum, so more than one match is expected. 4-decimal rule:
+      // 21000000.00000000 → "21000000.00".
       expect(
-        screen.getAllByText(/21000000\.00000000/).length,
+        screen.getAllByText(/21000000\.00/).length,
       ).toBeGreaterThan(0);
     });
   });

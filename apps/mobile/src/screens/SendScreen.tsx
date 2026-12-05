@@ -215,7 +215,7 @@ export function SendScreen(): React.JSX.Element {
     () =>
       COIN_CONTROL_PREVIEW_ROWS.filter((row) => row.selected)
         .reduce((total, row) => total + Number(row.amount), 0)
-        .toFixed(8),
+        .toFixed(4),
     [],
   );
 
