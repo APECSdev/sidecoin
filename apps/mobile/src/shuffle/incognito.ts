@@ -26,6 +26,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { canShuffleAtAnyTier } from "@sidecoin/shared";
 import { loadWallet } from "../keystore";
 import { ShuffleChurnDriver, type ChurnInput, type ShuffleChurnEvent } from "./round-driver";
+import {
+  FusionRunner,
+  type FusionRunnerEvent,
+} from "../fusion/runner";
 import { ShuffleAddressRegistry } from "./addresses";
 import {
   ShuffleProvenanceStore,
@@ -70,10 +74,11 @@ export interface IncognitoState {
    * churning, when known — the coin list marks it "In round". */
   activeInputOutpoint: string | null;
   feed: IncognitoFeedEntry[];
-  /** The most recent driver event, TYPED — views react to coin-mutating
-   * kinds (round-complete, churn-…) without parsing feed text. The id is
-   * the matching feed entry's id. */
-  lastEvent: { kind: ShuffleChurnEvent["kind"]; id: number } | null;
+  /** The most recent engine event, TYPED — views react to coin-mutating
+   * kinds (round-complete, fusion-complete, …) without parsing feed
+   * text. The id is the matching feed entry's id. Shuffle kinds + the
+   * fusion kinds ("fusion-feed", "fusion-complete"). */
+  lastEvent: { kind: ShuffleChurnEvent["kind"] | "fusion-feed" | "fusion-complete"; id: number } | null;
   /** The last internal error, if any (contained — never fatal). */
   error: string | null;
 }
@@ -215,11 +220,53 @@ async function persistEnabled(next: boolean): Promise<void> {
 }
 
 let activeDriver: ShuffleChurnDriver | null = null;
+
+/** The FUSION runner (owner order 2026-12-05: FUSIONS FIRST — the
+ * shuffle churn machine below stays dormant until the owner activates
+ * the shuffles later; its code + tests are intact). */
+let activeFusionRunner: FusionRunner | null = null;
+
+/** Map the runner's events into the controller state (Title Case
+ * statuses arrive pre-cased from the runner). */
+function onFusionEvent(event: FusionRunnerEvent): void {
+  if (event.kind === "status") {
+    publish({
+      status: event.status,
+      statusDetail: event.detail ?? null,
+      running: event.status !== "Stopped",
+    });
+    return;
+  }
+  feedCounter += 1;
+  if (event.kind === "feed") {
+    publish({
+      feed: [{ id: feedCounter, text: event.text }, ...state.feed].slice(0, FEED_DEPTH),
+      lastEvent: { kind: "fusion-feed", id: feedCounter },
+    });
+    return;
+  }
+  if (event.kind === "complete") {
+    const entry = {
+      id: feedCounter,
+      text:
+        `Fusion Round Complete — Txid ${event.txidHex.slice(0, 16)}… ` +
+        `(${event.feeSats.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")} Sats Fee).`,
+    };
+    publish({
+      feed: [entry, ...state.feed].slice(0, FEED_DEPTH),
+      lastEvent: { kind: "fusion-complete", id: feedCounter },
+    });
+    return;
+  }
+  publish({ error: event.message });
+}
 let cycleBusy = false;
 
 /** Stop the machine (the Settings OFF path). Aborts any round mid-flight —
  * an aborted round spends nothing (the driver's own rule). */
 function stopMachine(): void {
+  activeFusionRunner?.stop();
+  activeFusionRunner = null;
   activeDriver?.stop();
   activeDriver = null;
   publish({
@@ -338,18 +385,38 @@ async function nextCycle(): Promise<void> {
   await churnCycle();
 }
 
-/** The Settings ON path (also App.tsx's launch re-engage). */
+/** The Settings ON path (also App.tsx's launch re-engage).
+ * FUSIONS FIRST (owner order 2026-12-05): the machine drives the fusion
+ * runner against the pinned signet fleet; the shuffle churn below
+ * activates on the owner's later order. */
 async function startMachine(): Promise<void> {
   if (cycleBusy) return;
   cycleBusy = true;
   publish({
     running: true,
-    status: "starting",
+    status: "Starting",
     statusDetail: null,
     error: null,
     sessionStartedAt: Date.now(),
   });
-  await churnCycle();
+  const wallet = await loadWallet({ authenticate: false });
+  if (!wallet) {
+    cycleBusy = false;
+    publish({
+      running: false,
+      status: "Waiting",
+      statusDetail: "no wallet",
+    });
+    return;
+  }
+  const runner = new FusionRunner({
+    mnemonic: wallet.mnemonic,
+    network: "signet",
+    emit: onFusionEvent,
+  });
+  activeFusionRunner = runner;
+  runner.start();
+  cycleBusy = false;
 }
 
 /** Settings calls this. TRUE starts the machine, FALSE stops it. */

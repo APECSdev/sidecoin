@@ -266,10 +266,15 @@ export async function getMarketPrice(asset: string): Promise<MarketPrice> {
 export function satsToBtc(sats: bigint): string {
   const neg = sats < 0n;
   const abs = neg ? -sats : sats;
-  const whole = abs / SATS_PER_COIN;
-  const frac = abs % SATS_PER_COIN;
-  // Always show at least 2 decimal places (e.g. 4 → "4.00", 4.1 → "4.10").
-  const f = frac.toString().padStart(8, "0").replace(/0+$/, "");
+  // OWNER ORDER 2026-12-05: "we NEVER need to show all 8 decimals; ALL
+  // values max-out at 4 decimals (exceptions explicitly stated)." —
+  // round half-up at the 10,000-satoshi boundary (173.54929528 ECX →
+  // "173.5493"), then strip trailing zeros with a 2-decimal floor
+  // (4 → "4.00", 4.1 → "4.10", 0.0001 → "0.0001").
+  const rounded = ((abs + 5_000n) / 10_000n) * 10_000n;
+  const whole = rounded / SATS_PER_COIN;
+  const frac = rounded % SATS_PER_COIN;
+  const f = frac.toString().padStart(8, "0").slice(0, 4).replace(/0+$/, "");
   const decimals = f.length < 2 ? f.padEnd(2, "0") : f;
   const out = `${whole}.${decimals}`;
   return neg ? `-${out}` : out;

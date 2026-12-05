@@ -1582,7 +1582,20 @@ in isolation.
    - `estimateP2wpkhFee/Vsize` take an optional recipient script-size param
      (default 22, exact golden parity when omitted).
 
-19. **INTER-SECTION SPACING LIVES IN THE SHARED `Screen` PRIMITIVE —
+19. **ALL DISPLAYED ECX VALUES MAX OUT AT 4 DECIMALS (owner order
+   2026-12-05: "we NEVER need to show all 8 decimals; be sure ALL
+   values max-out at 4 decimals — any exceptions will be explicitly
+   stated").** `satsToBtc` (mobile `api/index.ts`; the wallet twin
+   pending the second team's in-flight same file) rounds half-up at
+   the 10,000-satoshi boundary (173.54929528 → "173.5493" — the
+   owner's own example, the Platforms treasury card), then strips
+   trailing zeros with the standing 2-decimal floor (4 → "4.00",
+   4.1 → "4.10", 0.0001 → "0.0001"). Values that live below
+   0.0001 ECX show "0.00" — such amounts (fee shares, dust) are
+   displayed in SATOSHIS where they appear at all. Any surface that
+   needs more precision is an owner-declared exception, in writing.
+
+20. **INTER-SECTION SPACING LIVES IN THE SHARED `Screen` PRIMITIVE —
    forever (owner order 2026-12-05, after the owner review caught the
    Incognito screen shipping cards with NO spacing).** The M3 rhythm —
    24dp (`SPACE[300]`) between a screen's top-level children — is

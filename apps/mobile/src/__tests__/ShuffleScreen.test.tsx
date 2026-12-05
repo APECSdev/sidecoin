@@ -23,21 +23,24 @@ import { deriveSigningKey } from "@sidecoin/shared";
 // contract under test.
 // ---------------------------------------------------------------------------
 
-const driverInstances: Array<{
-  opts: Record<string, unknown>;
+// The mocked FUSION runner (owner order 2026-12-05: fusions first —
+// the toggle starts the fusion engine, not the shuffle churn).
+const mockRunnerInstances: Array<{
+  deps: { emit: (event: unknown) => void };
   start: jest.Mock;
   stop: jest.Mock;
 }> = [];
 
-jest.mock("../shuffle/round-driver", () => ({
-  ShuffleChurnDriver: class {
-    opts: Record<string, unknown>;
+jest.mock("../fusion/runner", () => ({
+  FusionRunner: class {
+    deps: { emit: (event: unknown) => void };
     start = jest.fn();
     stop = jest.fn();
-    constructor(opts: Record<string, unknown>) {
-      this.opts = opts;
-      driverInstances.push(this);
+    constructor(deps: { emit: (event: unknown) => void }) {
+      this.deps = deps;
+      mockRunnerInstances.push(this as never);
     }
+    sessionPublicKeyHex = "aa".repeat(32);
   },
 }));
 
@@ -142,7 +145,7 @@ beforeEach(async () => {
   // Force the controller to a known off state between tests (any live
   // cycle from a prior test is torn down here).
   await setIncognitoEnabled(false);
-  driverInstances.length = 0;
+  mockRunnerInstances.length = 0;
   jest.clearAllMocks();
   mockLoadWallet.mockResolvedValue({
     version: 1,
@@ -256,16 +259,16 @@ describe("ShuffleScreen", () => {
     expect(screen.queryByText(/Stop churning/)).toBeNull();
     expect(screen.getByTestId("shuffle-disabled-hint")).toBeTruthy();
     expect(screen.getByText(/Turn it on in Settings/)).toBeTruthy();
-    // Nothing constructed the driver — the toggle (not the screen) owns it.
-    expect(driverInstances).toHaveLength(0);
+    // Nothing constructed the runner — the toggle (not the screen) owns it.
+    expect(mockRunnerInstances).toHaveLength(0);
   });
 
-  it("re-scans in real time when a round completes — the UTXO list moves", async () => {
-    // Real-time pin (owner order 2026-12-05): a round-complete event must
-    // schedule ONE debounced re-scan; the coin list then reflects the new
-    // UTXO set without leaving the screen. The debounce is real time
-    // (2.5 s) + the scan chain runs real crypto — the 15s waitFor budget
-    // is the ConnectScreen house pattern for crypto-heavy flows.
+  it("re-scans in real time when a fusion round completes — the UTXO list moves", async () => {
+    // Real-time pin (owner order 2026-12-05): a fusion-complete event
+    // must schedule ONE debounced re-scan; the coin list then reflects
+    // the new UTXO set without leaving the screen. The debounce is real
+    // time (2.5 s) + the scan chain runs real crypto — the 15s waitFor
+    // budget is the ConnectScreen house pattern for crypto-heavy flows.
     await seedProvenance("cc".repeat(32), {
       shuffled: false,
       toxic: false,
@@ -294,19 +297,19 @@ describe("ShuffleScreen", () => {
     expect(screen.getByTestId("shuffle-coin-" + "c".repeat(8))).toBeTruthy();
     expect(screen.queryByTestId("shuffle-coin-" + "1".repeat(8))).toBeNull();
 
-    // Enable via the Settings path, deliver round-complete, and swap the
-    // UTXO set to what the chain now holds (the shuffled coin at its fresh
-    // address, the spent one gone).
+    // Enable via the Settings path (the fusion runner starts), deliver
+    // the fusion COMPLETE event, and swap the UTXO set to what the chain
+    // now holds (the spent coin gone, a coin at a fresh address back).
     await React.act(async () => {
       await setIncognitoEnabled(true);
     });
     await waitFor(
       () => {
-        expect(driverInstances.length).toBeGreaterThan(0);
+        expect(mockRunnerInstances.length).toBeGreaterThan(0);
       },
       { timeout: 15_000 },
     );
-    const onEvent = driverInstances[0].opts.onEvent as (event: unknown) => void;
+    const emit = mockRunnerInstances[0]!.deps.emit as (event: unknown) => void;
     mockGetL1Utxos.mockResolvedValue({
       chainId: "signet",
       address: KEY0.address,
@@ -314,26 +317,21 @@ describe("ShuffleScreen", () => {
       utxos: [utxo("11".repeat(32), 1_000_000n)],
     });
     await React.act(async () => {
-      onEvent({
-        kind: "round-complete",
-        roundNumber: 1,
-        txid: "ab".repeat(32),
-        shuffledOutpoint: { txid: "11".repeat(32), vout: 0 },
-        shuffledSats: 1_000_000n,
+      emit({
+        kind: "complete",
+        txidHex: "ab".repeat(32),
+        feeSats: 45_225n,
+        explorerUrl: "https://explorer.signet.drivechain.info/tx/ab",
       });
     });
 
-    // The debounced rescan lands; the shuffled coin at its fresh address
-    // is listed and the provenance summary card reports it — the list
-    // moved in real time. (Text labels like "Incognito" appear in the
-    // screen's prose too — assert via the unique testIDs/summary card.)
+    // The debounced rescan lands; the list moved in real time. (Text
+    // labels like "Incognito" appear in the screen's prose too — assert
+    // via the unique testIDs/summary card.)
     await waitFor(
       () => {
         expect(
           screen.getByTestId("shuffle-coin-" + "1".repeat(8)),
-        ).toBeTruthy();
-        expect(
-          screen.getByText(/1 coin with round provenance/),
         ).toBeTruthy();
       },
       { timeout: 15_000 },
@@ -356,7 +354,7 @@ describe("ShuffleScreen", () => {
     });
 
     await renderScreen();
-    expect(driverInstances).toHaveLength(0);
+    expect(mockRunnerInstances).toHaveLength(0);
 
     // ON — the Settings path. act-wrapped because in the app the
     // toggle's onValueChange runs inside a React event — the controller
@@ -368,47 +366,26 @@ describe("ShuffleScreen", () => {
     });
     await waitFor(
       () => {
-        expect(driverInstances).toHaveLength(1);
+        expect(mockRunnerInstances).toHaveLength(1);
       },
       { timeout: 15000 },
     );
-    const driver = driverInstances[0];
-    expect(driver.start).toHaveBeenCalledTimes(1);
+    const runner = mockRunnerInstances[0]!;
+    expect(runner.start).toHaveBeenCalledTimes(1);
 
-    // The driver receives the LARGEST shufflable coin's claim with the
-    // index-0 key's pubkey.
-    const input = driver.opts.input as {
-      claim: { outpoint: { txid: string }; valueSats: bigint; pubkeyHex: string };
-    };
-    expect(input.claim.outpoint.txid).toBe("cc".repeat(32));
-    expect(input.claim.valueSats).toBe(1_200_000n);
-    expect(input.claim.pubkeyHex).toBe(
-      Array.from(KEY0.publicKey)
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join(""),
-    );
-
-    // Live panel + feed: driver events flow through the REAL controller
-    // into the subscribed screen.
-    const onEvent = driver.opts.onEvent as (event: unknown) => void;
+    // Live panel + feed: the runner's events flow through the REAL
+    // controller into the subscribed screen.
+    const emit = runner.deps.emit as (event: unknown) => void;
     await React.act(async () => {
-      onEvent({
-        kind: "round-started",
-        roundNumber: 1,
-        tierSats: 1_000_000n,
-        roundIdHex: "ef".repeat(32),
-        seat: 2,
-      });
+      emit({ kind: "status", status: "Joining", detail: "Tier 100,000,000 Sats" });
+      emit({ kind: "feed", text: "Received 23 Nonce Points." });
     });
     await waitFor(() => {
       expect(screen.getByTestId("shuffle-live-panel")).toBeTruthy();
     });
     expect(screen.getByTestId("shuffle-feed")).toBeTruthy();
-    expect(screen.getByText(/Round 1 Started/)).toBeTruthy();
-
-    // The coin being churned carries the "In round" chip (owner order
-    // 2026-12-05: focus on the individual coins).
-    expect(screen.getByText("In round")).toBeTruthy();
+    expect(screen.getByText(/Received 23 Nonce Points/)).toBeTruthy();
+    expect(screen.getByText(/Joining/)).toBeTruthy();
 
     // THE SCREEN MUST VISIBLY MOVE (owner order 2026-12-05): the state
     // timer exists and actually counts — the value changes within ~2s.
@@ -429,7 +406,7 @@ describe("ShuffleScreen", () => {
     await React.act(async () => {
       await setIncognitoEnabled(false);
     });
-    expect(driver.stop).toHaveBeenCalledTimes(1);
+    expect(runner.stop).toHaveBeenCalledTimes(1);
     await waitFor(() => {
       expect(screen.queryByTestId("shuffle-live-panel")).toBeNull();
     });

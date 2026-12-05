@@ -81,13 +81,17 @@ function badgeFor(provenance: ShuffleCoinProvenance): {
   return { label: "Transparent", tone: "neutral" };
 }
 
-/** Driver events that mutate coins — the screen re-scans (debounced)
- * when one lands so the UTXO list moves in real time. */
+/** Engine events that mutate coins — the screen re-scans (debounced)
+ * when one lands so the UTXO list moves in real time. The fusion
+ * completion spends the input coin on chain (the fresh outputs land
+ * under the fusion receipts — the scan-set evolution is the next
+ * tranche; the spent coin disappears from the list). */
 const COIN_MUTATING_EVENTS = new Set([
   "round-complete",
   "churn-continue",
   "churn-terminal",
   "churn-complete",
+  "fusion-complete",
 ]);
 
 /** Esplora indexes a broadcast within seconds; the debounce also batches

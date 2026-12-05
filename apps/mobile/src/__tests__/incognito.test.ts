@@ -1,55 +1,46 @@
 // apps/mobile/src/__tests__/incognito.test.ts
 //
-// The Incognito mode controller (owner order 2026-12-05): the Settings
-// toggle is the ONLY control. Covered here: persistence (the toggle
-// survives storage; resumeIncognitoIfEnabled reads it), the containment
-// rule (every async chain is guarded — an internal error publishes a
-// failed state and NEVER rejects unhandled, the 2026-12-05 Hermes-fatal
-// lesson), the machine lifecycle (on → the largest shufflable coin is
-// churned; off → the active driver is stopped), and the empty-wallet
-// done state.
+// The Incognito controller — FUSIONS FIRST (owner order 2026-12-05:
+// "please get fusions going, let's run a few rounds, then we'll
+// activate the shuffles"). The Settings toggle starts/stops the fusion
+// runner against the pinned signet fleet; the runner's events drive
+// the published state (Title-Case statuses, the feed, the typed
+// lastEvent for the screen's real-time rescan). The shuffle churn
+// machine's own suites (shuffle-round-driver, shuffle-pool-session)
+// remain green — its activation is the owner's later order.
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { deriveSigningKey } from "@sidecoin/shared";
 
-const driverInstances: Array<{
-  opts: Record<string, unknown>;
-  start: jest.Mock;
-  stop: jest.Mock;
-}> = [];
-
-jest.mock("../shuffle/round-driver", () => ({
-  ShuffleChurnDriver: class {
-    opts: Record<string, unknown>;
-    start = jest.fn();
-    stop = jest.fn();
-    constructor(opts: Record<string, unknown>) {
-      this.opts = opts;
-      driverInstances.push(this);
-    }
-  },
-}));
-
-jest.mock("../api", () => {
-  const actual = jest.requireActual("../api");
-  return { ...actual, getL1Utxos: jest.fn() };
-});
+import { loadWallet } from "../keystore";
+import { getIncognitoState, setIncognitoEnabled, resumeIncognitoIfEnabled } from "../shuffle/incognito";
 
 jest.mock("../keystore", () => ({
   loadWallet: jest.fn(),
 }));
 
-import { loadWallet } from "../keystore";
-import { getL1Utxos } from "../api";
-import {
-  getIncognitoState,
-  resumeIncognitoIfEnabled,
-  setIncognitoEnabled,
-  subscribeIncognito,
-} from "../shuffle/incognito";
+// The mocked fusion runner (the babel-plugin hoist exception: mock-
+// prefixed identifiers).
+const mockRunnerInstances: Array<{
+  deps: { emit: (event: unknown) => void };
+  start: ReturnType<typeof jest.fn>;
+  stop: ReturnType<typeof jest.fn>;
+}> = [];
+jest.mock("../fusion/runner", () => ({
+  FusionRunner: class {
+    deps: { emit: (event: unknown) => void };
+    start: ReturnType<typeof jest.fn>;
+    stop: ReturnType<typeof jest.fn>;
+    constructor(deps: { emit: (event: unknown) => void }) {
+      this.deps = deps;
+      this.start = jest.fn();
+      this.stop = jest.fn();
+      mockRunnerInstances.push(this as never);
+    }
+    sessionPublicKeyHex = "aa".repeat(32);
+  },
+}));
 
-// The cycle runs REAL key derivation — poll instead of fixed sleeps on
-// the slow build box (up to 15s, the ConnectScreen house budget).
 jest.setTimeout(20_000);
 
 async function until(cond: () => boolean): Promise<void> {
@@ -58,80 +49,30 @@ async function until(cond: () => boolean): Promise<void> {
   }
 }
 
-const mockGetL1Utxos = getL1Utxos as jest.MockedFunction<typeof getL1Utxos>;
 const mockLoadWallet = loadWallet as jest.MockedFunction<typeof loadWallet>;
 
 const VALID_12 =
   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-const KEY0 = deriveSigningKey(VALID_12, "mainnet", 0);
-
-function utxo(txid: string, valueSats: bigint) {
-  return {
-    chainId: "mainnet",
-    address: KEY0.address,
-    txid,
-    vout: 0,
-    valueSats,
-    scriptPubKey: "0014" + "ab".repeat(20),
-    confirmations: 6,
-    blockHeight: 700_000,
-    isCoinbase: false,
-  };
-}
-
-/** Seed a provenance record into AsyncStorage (the store loads it) —
- * store-served classification avoids the real esplora tx-shape fetch. */
-async function seedProvenance(
-  txid: string,
-  record: {
-    shuffled: boolean;
-    toxic: boolean;
-    toxicReason?: string;
-    source: string;
-  },
-): Promise<void> {
-  const raw = await AsyncStorage.getItem("sidecoin.shuffle.provenance.v1");
-  const shape = raw
-    ? (JSON.parse(raw) as { version: number; outpoints: Record<string, unknown> })
-    : { version: 1, outpoints: {} };
-  shape.outpoints[`${txid}:0`] = {
-    ...record,
-    tierSats: undefined,
-    classifiedAt: Date.now(),
-  };
-  await AsyncStorage.setItem(
-    "sidecoin.shuffle.provenance.v1",
-    JSON.stringify(shape),
-  );
-}
 
 beforeEach(async () => {
   await AsyncStorage.clear();
   await setIncognitoEnabled(false);
-  driverInstances.length = 0;
+  mockRunnerInstances.length = 0;
   jest.clearAllMocks();
   mockLoadWallet.mockResolvedValue({
     version: 1,
-    network: "mainnet",
+    network: "signet",
     mnemonic: VALID_12,
     createdAt: 1,
     biometricsEnabled: false,
-  });
-  mockGetL1Utxos.mockResolvedValue({
-    chainId: "mainnet",
-    address: KEY0.address,
-    truncated: false,
-    utxos: [],
-  });
+  } as never);
 });
 
-describe("incognito controller", () => {
+describe("incognito controller — fusion first", () => {
   it("persists the toggle — storage is the source of truth across restarts", async () => {
-    // OFF: resume reads nothing.
     await resumeIncognitoIfEnabled();
     expect(getIncognitoState().enabled).toBe(false);
 
-    // ON: the storage records it; resume reads it.
     await setIncognitoEnabled(true);
     expect(await AsyncStorage.getItem("sidecoin.incognito.v1")).toBe("true");
     expect(getIncognitoState().enabled).toBe(true);
@@ -141,155 +82,94 @@ describe("incognito controller", () => {
     expect(getIncognitoState().enabled).toBe(false);
   });
 
-  it("ON churns the largest shufflable coin; OFF stops the active driver", async () => {
-    // Seed the provenance store for BOTH coins (the screen-test pattern):
-    // store-served classification avoids the REAL esplora tx-shape fetch
-    // that unseeded coins trigger (a network call in a unit test).
-    await seedProvenance("aa".repeat(32), {
-      shuffled: false,
-      toxic: false,
-      source: "tx-shape",
-    });
-    await seedProvenance("bb".repeat(32), {
-      shuffled: false,
-      toxic: false,
-      source: "tx-shape",
-    });
-    mockGetL1Utxos.mockResolvedValue({
-      chainId: "mainnet",
-      address: KEY0.address,
-      truncated: false,
-      utxos: [
-        utxo("aa".repeat(32), 1_200_000n),
-        utxo("bb".repeat(32), 800_000n),
-      ],
-    });
-
+  it("ON starts the fusion runner; OFF stops it — the toggle is the only control", async () => {
     await setIncognitoEnabled(true);
-    await until(() => driverInstances.length === 1);
-    expect(driverInstances.length).toBe(1);
+    await until(() => mockRunnerInstances.length === 1);
+    expect(mockRunnerInstances).toHaveLength(1);
+    expect(mockRunnerInstances[0]!.start).toHaveBeenCalledTimes(1);
+    // The wallet reaches the runner through the keystore boundary.
+    expect(mockLoadWallet).toHaveBeenCalled();
+    expect(getIncognitoState().sessionStartedAt).not.toBeNull();
 
-    // The LARGEST coin's claim is the input, with the index-0 pubkey.
-    const input = driverInstances[0].opts.input as {
-      claim: { outpoint: { txid: string }; pubkeyHex: string };
-    };
-    expect(input.claim.outpoint.txid).toBe("aa".repeat(32));
-    expect(input.claim.pubkeyHex).toBe(
-      Array.from(KEY0.publicKey)
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join(""),
-    );
-    expect(driverInstances[0].start).toHaveBeenCalledTimes(1);
-
-    // OFF — the Settings path tears the machine down (an aborted round
-    // spends nothing — the driver's own rule).
     await setIncognitoEnabled(false);
-    expect(driverInstances[0].stop).toHaveBeenCalledTimes(1);
+    expect(mockRunnerInstances[0]!.stop).toHaveBeenCalledTimes(1);
     expect(getIncognitoState().running).toBe(false);
+    // The raw state carries the historical internal "off"; the screen
+    // Title-Cases it at the display layer (displayStatus).
     expect(getIncognitoState().status).toBe("off");
   });
 
-  it("a stalled driver clears the running flag — the header never lies", async () => {
-    // Regression pin (2026-12-05 device review): the review build showed
-    // "CHURN RUNNING" over a stalled machine because status events never
-    // updated the running flag.
-    await seedProvenance("cc".repeat(32), {
-      shuffled: false,
-      toxic: false,
-      source: "tx-shape",
-    });
-    mockGetL1Utxos.mockResolvedValue({
-      chainId: "mainnet",
-      address: KEY0.address,
-      truncated: false,
-      utxos: [utxo("cc".repeat(32), 1_200_000n)],
-    });
-
+  it("runner status events drive the state — running while driving, stopped is off", async () => {
     await setIncognitoEnabled(true);
-    await until(() => driverInstances.length === 1);
-    expect(getIncognitoState().running).toBe(true);
+    await until(() => mockRunnerInstances.length === 1);
+    const emit = mockRunnerInstances[0]!.deps.emit as (event: unknown) => void;
 
-    // The driver gives up — stalled, Too Many Consecutive Failures.
-    const beforeStall = getIncognitoState().statusSince;
-    const onEvent = driverInstances[0].opts.onEvent as (event: unknown) => void;
-    onEvent({
-      kind: "status",
-      status: "stalled",
-      detail: "Too Many Consecutive Failures",
-    });
+    const before = getIncognitoState().statusSince;
+    emit({ kind: "status", status: "Joining", detail: "Tier 100,000,000 Sats" });
+    let state = getIncognitoState();
+    expect(state.status).toBe("Joining");
+    expect(state.statusDetail).toBe("Tier 100,000,000 Sats");
+    expect(state.running).toBe(true);
+    // Every status transition re-stamps the elapsed-timer clock.
+    expect(state.statusSince).toBeGreaterThanOrEqual(before);
 
-    // Every status transition re-stamps the elapsed-timer clock (the
-    // screen's live timer renders from statusSince).
-    expect(getIncognitoState().statusSince).toBeGreaterThanOrEqual(beforeStall);
-    expect(getIncognitoState().sessionStartedAt).not.toBeNull();
+    emit({ kind: "status", status: "Signing" });
+    expect(getIncognitoState().status).toBe("Signing");
 
-    const state = getIncognitoState();
+    emit({ kind: "status", status: "Stopped" });
+    state = getIncognitoState();
     expect(state.running).toBe(false);
-    expect(state.status).toBe("stalled");
-    expect(state.statusDetail).toBe("Too Many Consecutive Failures");
-    // The typed lastEvent rides every driver event — views react to
-    // coin-mutating kinds without parsing feed text.
-    expect(state.lastEvent?.kind).toBe("status");
-    expect(state.lastEvent?.id).toBeGreaterThan(0);
+    expect(state.status).toBe("Stopped");
 
     await setIncognitoEnabled(false);
   });
 
-  it("publishes the typed lastEvent for coin-mutating driver events", async () => {
-    await seedProvenance("dd".repeat(32), {
-      shuffled: false,
-      toxic: false,
-      source: "tx-shape",
-    });
-    mockGetL1Utxos.mockResolvedValue({
-      chainId: "mainnet",
-      address: KEY0.address,
-      truncated: false,
-      utxos: [utxo("dd".repeat(32), 1_200_000n)],
-    });
-
+  it("feed + complete events publish the typed lastEvent (the screen's rescan trigger)", async () => {
     await setIncognitoEnabled(true);
-    await until(() => driverInstances.length === 1);
+    await until(() => mockRunnerInstances.length === 1);
+    const emit = mockRunnerInstances[0]!.deps.emit as (event: unknown) => void;
 
-    const onEvent = driverInstances[0].opts.onEvent as (event: unknown) => void;
-    onEvent({
-      kind: "round-complete",
-      roundNumber: 1,
-      txid: "ab".repeat(32),
-      shuffledOutpoint: { txid: "cd".repeat(32), vout: 0 },
-      shuffledSats: 1_000_000n,
+    emit({ kind: "feed", text: "Received 23 Nonce Points." });
+    expect(getIncognitoState().lastEvent?.kind).toBe("fusion-feed");
+    expect(getIncognitoState().feed[0]?.text).toBe("Received 23 Nonce Points.");
+
+    emit({
+      kind: "complete",
+      txidHex: "ab".repeat(32),
+      feeSats: 45_225n,
+      explorerUrl: "https://explorer.signet.drivechain.info/tx/ab",
     });
-
-    expect(getIncognitoState().lastEvent?.kind).toBe("round-complete");
+    const state = getIncognitoState();
+    expect(state.lastEvent?.kind).toBe("fusion-complete");
+    expect(state.feed[0]?.text).toContain("Fusion Round Complete");
+    expect(state.feed[0]?.text).toContain("45,225");
 
     await setIncognitoEnabled(false);
   });
 
-  it("contains internal errors — a failing cycle publishes a failed state, never an unhandled rejection", async () => {
-    // Make the scan chain throw (the API mock rejects).
-    mockGetL1Utxos.mockRejectedValue(new Error("esplora unreachable"));
-
-    const seen: string[] = [];
-    const unsubscribe = subscribeIncognito((state) => {
-      seen.push(state.status);
-    });
-
-    // The rejection must be swallowed by guarded() into a published state.
+  it("runner errors publish as contained state, never an unhandled rejection", async () => {
     await setIncognitoEnabled(true);
-    await until(() => getIncognitoState().status === "failed");
+    await until(() => mockRunnerInstances.length === 1);
+    const emit = mockRunnerInstances[0]!.deps.emit as (event: unknown) => void;
 
-    expect(getIncognitoState().running).toBe(false);
-    expect(getIncognitoState().error).toContain("esplora unreachable");
-    expect(getIncognitoState().status).toBe("failed");
-    unsubscribe();
+    emit({ kind: "error", message: "relay unreachable" });
+    expect(getIncognitoState().error).toContain("relay unreachable");
+
+    await setIncognitoEnabled(false);
   });
 
-  it("finishes with the done state when nothing is shufflable", async () => {
+  it("resume re-engages the runner when the toggle was left ON", async () => {
     await setIncognitoEnabled(true);
-    await until(() => getIncognitoState().status === "done");
+    await until(() => mockRunnerInstances.length === 1);
+    // A cold start: resume reads the persisted ON and re-engages.
+    await resumeIncognitoIfEnabled();
+    await until(() => mockRunnerInstances.length === 2);
+    expect(mockRunnerInstances[1]!.start).toHaveBeenCalledTimes(1);
+    expect(getIncognitoState().enabled).toBe(true);
 
-    expect(getIncognitoState().running).toBe(false);
-    expect(getIncognitoState().status).toBe("done");
-    expect(driverInstances).toHaveLength(0);
+    await setIncognitoEnabled(false);
   });
 });
+
+// Silence the unused import when the shuffle key helper is not needed.
+void deriveSigningKey;

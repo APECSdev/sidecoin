@@ -66,12 +66,16 @@ export const DEFAULT_FUSION_PARAMS: Omit<FusionRoundParams, "networkId"> = {
 };
 
 /** A P2WPKH input's component fee at the announced feerate (68 vB). */
-export function inputComponentFeeSats(params: FusionRoundParams): bigint {
+export function inputComponentFeeSats(
+  params: Pick<FusionRoundParams, "feerateSatPerVb">,
+): bigint {
   return BigInt(params.feerateSatPerVb) * 68n;
 }
 
 /** A P2WPKH output's component fee at the announced feerate (31 vB). */
-export function outputComponentFeeSats(params: FusionRoundParams): bigint {
+export function outputComponentFeeSats(
+  params: Pick<FusionRoundParams, "feerateSatPerVb">,
+): bigint {
   return BigInt(params.feerateSatPerVb) * 31n;
 }
 

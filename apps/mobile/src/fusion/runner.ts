@@ -1,0 +1,711 @@
+// apps/mobile/src/fusion/runner.ts
+//
+// eCashFusion — THE LIVE PLAYER (the mobile port of
+// hush daemons/fusion-coord/src/live_player.rs, driving the shared
+// player library). One runner plays ONE wallet: it scans the wallet's
+// UTXOs, waits for a fresh announcement from the pinned coordinators,
+// joins, registers, submits its 23 covert components, verifies the
+// published skeleton, signs its inputs (BIP-143, per-UTXO keys),
+// submits the signatures until acked, and completes on the broadcast
+// receipt OR the chain itself. Rounds roll continuously — after a
+// completion (or an abort/rollover) the runner re-arms on the next
+// fresh announcement with fresh material and the SAME session key.
+//
+// The owner's review path: every state change is EMITTED (status +
+// human feed lines + the receipts), and the Incognito controller
+// publishes them to the screen — Title Case per the 2026-12-05 order.
+//
+// Robustness (each rule is the Rust reference's, hard-won):
+//   • every (re)send is a FRESH gift wrap (a new event id always
+//     delivers) on a 15 s retry cadence — serve's intake is
+//     idempotent per sender;
+//   • the fused outputs return under FRESH KEYS, persisted to
+//     AsyncStorage BEFORE anything is submitted (the funds are the
+//     wallet's receipts — never in-flight-only);
+//   • the txid is computed from the published skeleton alone and the
+//     broadcast must match it;
+//   • rollover grace: a new announcement can beat our round event on
+//     merged relays — keep receiving briefly before restarting clean.
+
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { bytesToHex, hexToBytes, randomBytes } from "@noble/hashes/utils";
+
+import {
+  shufflePublicKeyHex,
+  buildFusionPlayer,
+  allocateFusionOutputs,
+  freshFusionOutput,
+  fusionChainHasTx,
+  fusionSkeletonToTx,
+  inputComponentFeeSats,
+  outputComponentFeeSats,
+  parseAnnouncementContent,
+  parseReceiptContent,
+  parseReplyContent,
+  parseRoundContent,
+  verifyAnnouncement,
+  verifyCoordinatorEvent,
+  componentToJson,
+  registrationToJson,
+  sigsContent,
+  FUSION_ANNOUNCE_KIND,
+  FUSION_COMPONENT_KIND,
+  FUSION_JOIN_KIND,
+  FUSION_GIFT_WRAP_KIND,
+  FUSION_REGISTER_KIND,
+  FUSION_ROUND_KIND,
+  FUSION_SIGS_KIND,
+  FUSION_TX_KIND,
+  type FusionAnnouncementParams,
+  type FusionPlayerInput,
+  type FusionPlayerMaterial,
+  type NostrEvent,
+} from "@sidecoin/shared";
+
+import { ShuffleRelayPool } from "../shuffle/relay-pool";
+import {
+  fetchScanUtxos,
+  signingKeyForCoin,
+  walletScanKeys,
+} from "../shuffle/scan";
+import { unwrapFusionReply, wrapFusionRumor } from "./events";
+
+/** The five public relays (the handoff §0.5 — at least three live at
+ * all times; any one suffices to play). */
+export const FUSION_RELAYS = [
+  "wss://nos.lol",
+  "wss://relay.snort.social",
+  "wss://nostr.mom",
+  "wss://relay.primal.net",
+  "wss://offchain.pub",
+];
+
+/** The three pinned coordinators (the handoff §1 — our trust list). */
+export const FUSION_COORDINATOR_PINS = [
+  "aa08ef4b54676587535d26f3bab31799326e4fae682fd29fca7609bde8859290",
+  "80586bc9433c865eac41a04c94f65b4a10125c18f958572344ab57b4668cdc5d",
+  "328fee4806a1ca58c1ea98aad0ac210df5f7b0f75d319d06d7570873acd1bc7a",
+];
+
+/** The signet explorer's esplora-style API (the handoff §1). */
+export const FUSION_SIGNET_CHAIN_URL = "https://explorer.signet.drivechain.info";
+
+/** Skip announcements older than this (the attempt needs the round's
+ * remaining window — the Rust MAX_ANNOUNCE_AGE). */
+const MAX_ANNOUNCE_AGE_SEC = 420;
+/** The retry cadence for every wire send. */
+const RETRY_MS = 15_000;
+/** The registration deadline margin over the 600 s window. */
+const ROUND_EVENT_MARGIN_SEC = 90;
+/** Component publish pacing. */
+const PACE_MS = 120;
+/** The signature-phase timeout (the Rust ladder: 600 s from the ROUND event). */
+const SIGNATURE_TIMEOUT_MS = 600_000;
+/** The chain poll cadence in the signature phase. */
+const CHAIN_POLL_MS = 10_000;
+
+export type FusionRunnerEvent =
+  | { kind: "status"; status: string; detail?: string }
+  | { kind: "feed"; text: string }
+  | {
+      kind: "complete";
+      txidHex: string;
+      feeSats: bigint;
+      explorerUrl: string;
+    }
+  | { kind: "error"; message: string };
+
+export interface FusionRunnerDeps {
+  /** The unlocked wallet's mnemonic (keystore boundary — the UI passes it). */
+  readonly mnemonic: string;
+  /** The L1 network ("signet" for the live fleet). */
+  readonly network: string;
+  /** Which pinned pool to join (default 1 = pool 2, the bots-standing-by pool). */
+  readonly poolIndex?: number;
+  readonly relays?: readonly string[];
+  readonly chainUrl?: string;
+  readonly emit: (event: FusionRunnerEvent) => void;
+  readonly nowMs?: () => number;
+}
+
+interface PersistedFusionOutput {
+  txidHex: string;
+  vout: number;
+  scriptPubKey: string;
+  amountSats: string;
+  keyHex: string;
+  createdAt: number;
+}
+
+const RECEIPTS_KEY = "sidecoin.fusion.receipts.v1";
+
+/** The per-attempt player state (live_player.rs's LivePlayer). */
+interface AttemptState {
+  material: FusionPlayerMaterial;
+  input: FusionPlayerInput;
+  noncePoints: string[] | null;
+  registeredSent: boolean;
+  lastJoin: number;
+  lastRegister: number;
+  tokensReady: boolean;
+  componentsSent: boolean;
+  componentsResent: boolean;
+  componentsAt: number;
+  roundEvent: NostrEvent | null;
+  sigs: { index: number; sigHex: string; pubkeyHex: string }[] | null;
+  sigsAcked: boolean;
+  lastSigsSubmit: number;
+}
+
+export class FusionRunner {
+  private readonly pool: ShuffleRelayPool;
+  private readonly sessionSecret: Uint8Array;
+  private readonly sessionPub: string;
+  private readonly pin: string;
+  private readonly chainUrl: string;
+  private readonly nowMs: () => number;
+  private stopped = false;
+  private unsubscribe: (() => void) | null = null;
+  private readonly seen = new Set<string>();
+  private inbox: NostrEvent[] = [];
+
+  constructor(private readonly deps: FusionRunnerDeps) {
+    const relays = deps.relays ?? FUSION_RELAYS;
+    this.pool = new ShuffleRelayPool({ urls: [...relays] });
+    this.sessionSecret = randomBytes(32);
+    // x-only session pubkey (the gift wraps' #p tag + the subscription).
+    this.sessionPub = shufflePublicKeyHex(this.sessionSecret);
+    this.pin = FUSION_COORDINATOR_PINS[deps.poolIndex ?? 1]!;
+    this.chainUrl = deps.chainUrl ?? FUSION_SIGNET_CHAIN_URL;
+    this.nowMs = deps.nowMs ?? Date.now;
+  }
+
+  get sessionPublicKeyHex(): string {
+    return this.sessionPub;
+  }
+
+  start(): void {
+    this.stopped = false;
+    this.pool.connect();
+    this.unsubscribe = this.pool.subscribe(
+      [
+        {
+          kinds: [FUSION_ANNOUNCE_KIND],
+          authors: FUSION_COORDINATOR_PINS,
+          limit: 0,
+        },
+        {
+          kinds: [FUSION_ROUND_KIND, FUSION_TX_KIND],
+          authors: FUSION_COORDINATOR_PINS,
+          limit: 0,
+        },
+        { kinds: [FUSION_GIFT_WRAP_KIND], "#p": [this.sessionPub], limit: 0 },
+      ],
+      (event) => void this.onEvent(event),
+    );
+    this.deps.emit({
+      kind: "status",
+      status: "Waiting for a Pool",
+      detail: `pool ${this.pin.slice(0, 8)}… on ${this.deps.network}`,
+    });
+    void this.loop();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    this.pool.close();
+    this.deps.emit({ kind: "status", status: "Stopped" });
+  }
+
+  // ---- the main loop: one attempt per fresh announcement ------------
+
+  private async loop(): Promise<void> {
+    while (!this.stopped) {
+      try {
+        const announcement = await this.awaitAnnouncement();
+        if (announcement === null) continue; // stopped
+        const round = await this.attemptRound(announcement);
+        if (round === null) continue; // stopped or rolled over
+        await this.signaturePhase(announcement, round);
+      } catch (error) {
+        if (this.stopped) return;
+        this.deps.emit({
+          kind: "error",
+          message: error instanceof Error ? error.message : String(error),
+        });
+        await this.sleep(2_000);
+      }
+    }
+  }
+
+  private async awaitAnnouncement(): Promise<NostrEvent | null> {
+    for (;;) {
+      if (this.stopped) return null;
+      await this.sleep(500);
+      const events = this.drainSeen();
+      for (const event of events) {
+        if (event.kind !== FUSION_ANNOUNCE_KIND) continue;
+        if (!verifyAnnouncement(event, this.pin)) continue;
+        const params = parseAnnouncementContent(event.content);
+        if (params === null) continue;
+        if (this.deps.network === "signet") {
+          const networkTag = event.tags.find((t) => t[0] === "network")?.[1];
+          if (networkTag !== this.deps.network) continue;
+        }
+        const age = Math.floor(this.nowMs() / 1000) - event.created_at;
+        if (age > MAX_ANNOUNCE_AGE_SEC) continue;
+        return event;
+      }
+    }
+  }
+
+  private async attemptRound(announcement: NostrEvent): Promise<NostrEvent | null> {
+    const params = parseAnnouncementContent(announcement.content)!;
+    const roundKeyHex = params.roundKeyHex;
+    const deadlineMs =
+      (announcement.created_at + 600 + ROUND_EVENT_MARGIN_SEC) * 1000;
+
+    this.deps.emit({
+      kind: "status",
+      status: "Scanning",
+      detail: "Finding Your Fusion Coin",
+    });
+    const { input } = await this.buildInput(params);
+    const outputs = await this.buildOutputs(params, input);
+
+    let attempt: AttemptState = {
+      material: buildFusionPlayer(
+        { ...params, networkId: this.deps.network },
+        [input],
+        outputs.outputs,
+        outputs.excess,
+      ),
+      input,
+      noncePoints: null,
+      registeredSent: false,
+      lastJoin: 0,
+      lastRegister: 0,
+      tokensReady: false,
+      componentsSent: false,
+      componentsResent: false,
+      componentsAt: 0,
+      roundEvent: null,
+      sigs: null,
+      sigsAcked: false,
+      lastSigsSubmit: 0,
+    };
+
+    this.deps.emit({
+      kind: "status",
+      status: "Joining",
+      detail: `Tier ${withCommas(params.tierSats)} Sats`,
+    });
+    this.sendGift(FUSION_JOIN_KIND, "");
+    attempt.lastJoin = this.nowMs();
+
+    let rolloverAt: number | null = null;
+    for (;;) {
+      if (this.stopped) return null;
+      if (this.nowMs() > deadlineMs) {
+        this.deps.emit({
+          kind: "feed",
+          text: "Round Rolled Over — Waiting for the Next One.",
+        });
+        return null;
+      }
+
+      // Drive the phases.
+      if (attempt.noncePoints === null) {
+        if (this.nowMs() - attempt.lastJoin >= RETRY_MS) {
+          this.sendGift(FUSION_JOIN_KIND, "");
+          attempt.lastJoin = this.nowMs();
+        }
+      } else if (!attempt.registeredSent) {
+        const content = JSON.stringify(
+          registrationToJson(attempt.material.registration),
+        );
+        this.sendGift(FUSION_REGISTER_KIND, content);
+        attempt.registeredSent = true;
+        attempt.lastRegister = this.nowMs();
+        this.deps.emit({ kind: "status", status: "Registering" });
+      } else if (
+        !attempt.tokensReady &&
+        this.nowMs() - attempt.lastRegister >= RETRY_MS
+      ) {
+        // Idempotent retry — serve re-sends the stored responses.
+        const content = JSON.stringify(
+          registrationToJson(attempt.material.registration),
+        );
+        this.sendGift(FUSION_REGISTER_KIND, content);
+        attempt.lastRegister = this.nowMs();
+      } else if (attempt.tokensReady && !attempt.componentsSent) {
+        for (const component of attempt.material.components) {
+          this.sendGift(FUSION_COMPONENT_KIND, JSON.stringify(componentToJson(component)));
+          await this.sleep(PACE_MS);
+          if (this.stopped) return null;
+        }
+        attempt.componentsSent = true;
+        attempt.componentsAt = this.nowMs();
+        this.deps.emit({
+          kind: "status",
+          status: "Waiting for the Round",
+          detail: "23 Components Submitted",
+        });
+      } else if (
+        attempt.componentsSent &&
+        !attempt.componentsResent &&
+        this.nowMs() - attempt.componentsAt >= 25_000
+      ) {
+        // One loss-retry pass — the engine dedups by salt hash.
+        for (const component of attempt.material.components) {
+          this.sendGift(FUSION_COMPONENT_KIND, JSON.stringify(componentToJson(component)));
+          await this.sleep(PACE_MS);
+          if (this.stopped) return null;
+        }
+        attempt.componentsResent = true;
+      }
+
+      // Receive and route.
+      const events = this.drainSeen();
+      for (const event of events) {
+        if (event.kind === FUSION_ANNOUNCE_KIND) {
+          const other = parseAnnouncementContent(event.content);
+          if (other !== null && other.roundKeyHex !== roundKeyHex) {
+            if (rolloverAt === null) {
+              this.deps.emit({
+                kind: "feed",
+                text: "Rollover Seen — Awaiting Our Round Event (Grace)…",
+              });
+              rolloverAt = this.nowMs();
+            } else if (this.nowMs() - rolloverAt >= 15_000) {
+              return null;
+            }
+          }
+        } else if (event.kind === FUSION_ROUND_KIND) {
+          const payload = parseRoundContent(event.content);
+          if (payload !== null && payload.roundKeyHex === roundKeyHex) {
+            attempt.roundEvent = event;
+            return event;
+          }
+        } else if (event.kind === FUSION_GIFT_WRAP_KIND) {
+          this.handleGift(event, attempt, roundKeyHex);
+        }
+      }
+      await this.sleep(300);
+    }
+  }
+
+  // ---- the REAL signature phase ---------------------------------------
+
+  private async signaturePhase(
+    announcement: NostrEvent,
+    roundEvent: NostrEvent,
+  ): Promise<void> {
+    const params = parseAnnouncementContent(announcement.content)!;
+    const roundKeyHex = params.roundKeyHex;
+    const payload = parseRoundContent(roundEvent.content)!;
+    const tx = fusionSkeletonToTx(payload.skeleton);
+    const expectedTxid = tx.txidHex();
+    const fee = tx.feeSats();
+
+    this.deps.emit({
+      kind: "status",
+      status: "Signing",
+      detail: `Expected Txid ${expectedTxid.slice(0, 12)}…`,
+    });
+    this.deps.emit({
+      kind: "feed",
+      text: `Round Assembled — ${payload.skeleton.inputs.length} Inputs / ${payload.skeleton.outputs.length} Outputs, Fee ${fee} Sats.`,
+    });
+
+    // Find + sign every skeleton input that is ours.
+    const entries: { index: number; sigHex: string; pubkeyHex: string }[] = [];
+    for (let index = 0; index < payload.skeleton.inputs.length; index++) {
+      const input = payload.skeleton.inputs[index]!;
+      if (
+        input.txidHex !== this.currentInput.txidHex ||
+        input.vout !== this.currentInput.vout
+      ) {
+        continue;
+      }
+      if (input.amountSats !== this.currentInput.amountSats) {
+        throw new Error("Skeleton Input Amount ≠ Our Wallet Amount");
+      }
+      if (input.pubkeyHex !== this.currentInput.pubkeyHex) {
+        throw new Error("Skeleton Input Pubkey ≠ Our Declared Pubkey");
+      }
+      const der = tx.signInput(index, this.currentInput.secretKey);
+      if (!tx.verifySigAt(index, der)) {
+        throw new Error("Local Signature Verification Failed");
+      }
+      entries.push({
+        index,
+        sigHex: bytesToHex(der),
+        pubkeyHex: this.currentInput.pubkeyHex,
+      });
+    }
+    if (entries.length === 0) {
+      throw new Error("Our UTXO Is Not in the Published Skeleton");
+    }
+
+    const content = JSON.stringify(
+      sigsContent(payload.sessionHashHex, entries),
+    );
+    this.sendGift(FUSION_SIGS_KIND, content);
+    let lastSubmit = this.nowMs();
+
+    const deadline = this.nowMs() + SIGNATURE_TIMEOUT_MS;
+    let lastChainPoll = 0;
+    for (;;) {
+      if (this.stopped) return;
+      if (this.nowMs() - lastSubmit >= RETRY_MS) {
+        this.sendGift(FUSION_SIGS_KIND, content);
+        lastSubmit = this.nowMs();
+      }
+      const events = this.drainSeen();
+      for (const event of events) {
+        if (event.kind === FUSION_TX_KIND) {
+          if (!verifyCoordinatorEvent(event, this.pin)) continue;
+          const receipt = parseReceiptContent(event.content);
+          if (
+            receipt !== null &&
+            receipt.roundKeyHex === roundKeyHex &&
+            receipt.txidHex === expectedTxid
+          ) {
+            this.complete(expectedTxid, fee);
+            return;
+          }
+        } else if (event.kind === FUSION_GIFT_WRAP_KIND) {
+          const reply = unwrapFusionReply(event, this.sessionSecret);
+          if (reply === null) continue;
+          const parsed = parseReplyContent(reply.content);
+          if (parsed.kind === "sig-ack") {
+            this.deps.emit({
+              kind: "feed",
+              text: `Signature Ack — ${parsed.covered}/${parsed.total} Skeleton Inputs Covered.`,
+            });
+            this.deps.emit({
+              kind: "status",
+              status: "Broadcasting",
+              detail: `${parsed.covered}/${parsed.total} Inputs Signed`,
+            });
+          } else if (parsed.kind === "error") {
+            this.deps.emit({
+              kind: "feed",
+              text: `Coordinator Rejected Signatures: ${parsed.reason}`,
+            });
+          }
+        }
+      }
+      if (this.nowMs() - lastChainPoll >= CHAIN_POLL_MS) {
+        lastChainPoll = this.nowMs();
+        if (await fusionChainHasTx(this.chainUrl, expectedTxid)) {
+          this.complete(expectedTxid, fee);
+          return;
+        }
+      }
+      if (this.nowMs() > deadline) {
+        if (await fusionChainHasTx(this.chainUrl, expectedTxid)) {
+          this.complete(expectedTxid, fee);
+          return;
+        }
+        this.deps.emit({
+          kind: "feed",
+          text: "Signature Phase Timed Out — Waiting for the Next Round.",
+        });
+        return;
+      }
+      await this.sleep(300);
+    }
+  }
+
+  private complete(txidHex: string, feeSats: bigint): void {
+    this.deps.emit({
+      kind: "complete",
+      txidHex,
+      feeSats,
+      explorerUrl: `https://explorer.signet.drivechain.info/tx/${txidHex}`,
+    });
+    // Resolve the pending output receipts against the broadcast txid —
+    // the fresh keys are already persisted; now they carry their txid.
+    void this.resolveReceipts(txidHex);
+  }
+
+  private async resolveReceipts(txidHex: string): Promise<void> {
+    try {
+      const raw = await AsyncStorage.getItem(RECEIPTS_KEY);
+      if (raw === null) return;
+      const list = JSON.parse(raw) as PersistedFusionOutput[];
+      let changed = false;
+      for (const entry of list) {
+        if (entry.txidHex === "(pending)") {
+          entry.txidHex = txidHex;
+          changed = true;
+        }
+      }
+      if (changed) {
+        await AsyncStorage.setItem(RECEIPTS_KEY, JSON.stringify(list));
+      }
+    } catch {
+      // The keys stay persisted regardless — the txid annotation is
+      // bookkeeping, never funds-critical.
+    }
+  }
+
+  // ---- helpers ---------------------------------------------------------
+
+  private currentInput!: FusionPlayerInput;
+
+  private async buildInput(
+    params: FusionAnnouncementParams,
+  ): Promise<{ input: FusionPlayerInput }> {
+    const network = this.deps.network as "signet";
+    const keys = await walletScanKeys(this.deps.mnemonic, network);
+    const scanned = await fetchScanUtxos(keys, network);
+    const feeIn = inputComponentFeeSats(params);
+    const feeOut = outputComponentFeeSats(params);
+    const need =
+      params.tierSats + feeIn + 4n * feeOut + BigInt(params.maxExcessSats);
+    // The LARGEST coin that can fund a round (4 outputs worst case).
+    const candidates = scanned.utxos
+      .filter((u) => u.valueSats >= need && u.confirmations > 0)
+      .sort((a, b) => (a.valueSats < b.valueSats ? 1 : -1));
+    const utxo = candidates[0];
+    if (utxo === undefined) {
+      throw new Error(
+        "No Coin Funds a Fusion Round (Need ≥ Tier + Fees + Excess)",
+      );
+    }
+    const key = signingKeyForCoin(utxo, keys);
+    if (!key) {
+      throw new Error("No Signing Key Found for the Fusion Coin");
+    }
+    const input: FusionPlayerInput = {
+      txidHex: utxo.txid,
+      vout: utxo.vout,
+      amountSats: utxo.valueSats,
+      pubkeyHex: Array.from(key.publicKey)
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join(""),
+      secretKey: key.privateKey,
+    };
+    this.currentInput = input;
+    return { input };
+  }
+
+  private async buildOutputs(
+    params: FusionAnnouncementParams,
+    input: FusionPlayerInput,
+  ): Promise<{
+    outputs: { scriptHex: string; amountSats: bigint }[];
+    excess: number;
+  }> {
+    const feeIn = inputComponentFeeSats(params);
+    const feeOut = outputComponentFeeSats(params);
+    const nOut = 2;
+    const excess = Math.max(params.minExcessSats, 1_337);
+    const spendable =
+      input.amountSats - BigInt(excess) - feeIn - feeOut * BigInt(nOut);
+    const amounts = allocateFusionOutputs(spendable, nOut, 0);
+    const outputs: { scriptHex: string; amountSats: bigint }[] = [];
+    const pending: PersistedFusionOutput[] = [];
+    for (const amountSats of amounts) {
+      const fresh = freshFusionOutput();
+      outputs.push({ scriptHex: fresh.scriptHex, amountSats });
+      pending.push({
+        txidHex: "(pending)",
+        vout: -1,
+        scriptPubKey: fresh.scriptHex,
+        amountSats: amountSats.toString(),
+        keyHex: bytesToHex(fresh.secretKey),
+        createdAt: this.nowMs(),
+      });
+    }
+    // Persist the fresh output keys BEFORE anything is submitted — the
+    // fused funds must never exist only in flight.
+    await this.persistPendingOutputs(pending);
+    return { outputs, excess };
+  }
+
+  private async persistPendingOutputs(
+    pending: readonly PersistedFusionOutput[],
+  ): Promise<void> {
+    const raw = await AsyncStorage.getItem(RECEIPTS_KEY);
+    const list = raw === null ? [] : (JSON.parse(raw) as PersistedFusionOutput[]);
+    list.push(...pending);
+    await AsyncStorage.setItem(RECEIPTS_KEY, JSON.stringify(list));
+  }
+
+  private sendGift(kind: number, content: string): void {
+    const wrap = wrapFusionRumor({
+      senderSecretKey: this.sessionSecret,
+      kind,
+      content,
+      recipientPubkeyHex: this.pin,
+    });
+    void this.pool.publish(wrap);
+  }
+
+  private handleGift(
+    event: NostrEvent,
+    attempt: AttemptState,
+    roundKeyHex: string,
+  ): void {
+    const reply = unwrapFusionReply(event, this.sessionSecret);
+    if (reply === null) return;
+    const parsed = parseReplyContent(reply.content);
+    if (parsed.kind === "nonce-points") {
+      if (attempt.noncePoints === null && parsed.points.length > 0) {
+        const roundPub = bytesToHex(hexToBytes(roundKeyHex).slice(1));
+        attempt.material.makeRequests(parsed.points, roundPub);
+        attempt.noncePoints = parsed.points;
+        this.deps.emit({
+          kind: "feed",
+          text: `Received ${parsed.points.length} Nonce Points.`,
+        });
+      }
+    } else if (parsed.kind === "token-responses") {
+      if (
+        attempt.noncePoints !== null &&
+        !attempt.tokensReady &&
+        parsed.responses.length === attempt.material.components.length
+      ) {
+        attempt.material.unblindTokens(parsed.responses);
+        attempt.tokensReady = true;
+        this.deps.emit({
+          kind: "feed",
+          text: `Received ${parsed.responses.length} Token Responses — Submitting Components.`,
+        });
+      }
+    } else if (parsed.kind === "error") {
+      this.deps.emit({
+        kind: "feed",
+        text: `Coordinator Rejected: ${parsed.reason}`,
+      });
+    }
+  }
+
+  private onEvent(event: NostrEvent): void {
+    // Dedup by id — all relays deliver everything five times.
+    if (this.seen.has(event.id)) return;
+    this.seen.add(event.id);
+    if (this.seen.size > 5_000) this.seen.clear();
+    this.inbox.push(event);
+  }
+
+  private drainSeen(): NostrEvent[] {
+    const events = this.inbox;
+    this.inbox = [];
+    return events;
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+}
+
+function withCommas(value: bigint): string {
+  return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
