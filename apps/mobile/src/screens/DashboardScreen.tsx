@@ -170,6 +170,7 @@ export function DashboardScreen(): React.JSX.Element {
   // are stable across renders and pinnable in tests).
   const balanceSpark = React.useMemo(() => mockSparkSeries(20261205), []);
   const priceSpark = React.useMemo(() => mockSparkSeries(221205, 18, 22), []);
+  const platformsSpark = React.useMemo(() => mockSparkSeries(921205), []);
   const [marketLoading, setMarketLoading] = useState(true);
   const [marketError, setMarketError] = useState<string | null>(null);
 
@@ -445,10 +446,9 @@ export function DashboardScreen(): React.JSX.Element {
                         one line, no wrap. */}
                     <Text style={styles.addressEnd}>{l1Address.slice(0, 8)}</Text>
                     <Text style={styles.addressDot}>·</Text>
-                    {/* RN ignores margins on nested Text spans — the
-                        ellipsis spacing must be literal characters
-                        (owner order 2026-12-05). */}
-                    <Text style={styles.addressMid}>{`  ${l1Address.slice(8, 16)}  …  ${l1Address.slice(-14, -6)}  `}</Text>
+                    <Text style={styles.addressMid}>{l1Address.slice(8, 16)}</Text>
+                    <Text style={styles.addressMid}> … </Text>
+                    <Text style={styles.addressMid}>{l1Address.slice(-14, -6)}</Text>
                     <Text style={styles.addressDot}>·</Text>
                     <Text style={styles.addressEnd}>{l1Address.slice(-6)}</Text>
                   </Text>
@@ -621,10 +621,28 @@ export function DashboardScreen(): React.JSX.Element {
             >
               <Card style={styles.balanceCard}>
                 <Text style={styles.smallLabel}>Platforms</Text>
-                <Text style={styles.balanceValue}>
-                  {formatSats(totalSats)}{" "}
-                  <Text style={styles.balanceUnit}>ECX</Text>
-                </Text>
+                <View style={styles.balanceValueWrap}>
+                  <Text style={styles.balanceValue}>
+                    {formatSats(totalSats)}{" "}
+                    <Text style={styles.balanceUnit}>ECX</Text>
+                  </Text>
+                  {/* The Platforms history sparkline — same floating
+                      treatment as the other two cards: absolute overlay,
+                      zero layout footprint (owner order 2026-12-05).
+                      pointerEvents none so the card's tap-to-open
+                      Platforms gesture passes straight through. */}
+                  <View
+                    pointerEvents="none"
+                    style={styles.sparkFloat}
+                  >
+                    <Sparkline
+                      points={platformsSpark}
+                      testID="platforms-spark"
+                      width={96}
+                      height={32}
+                    />
+                  </View>
+                </View>
                 {/* The platforms value in the active display currency —
                     same treatment as the wallet balance (owner order
                     2026-12-05). */}
