@@ -66,7 +66,7 @@ import {
 } from "../shuffle/incognito";
 import { Alert, Badge, Body, Button, Card, Eyebrow, Loading, Screen, Title } from "../components/ui";
 import Svg, { Circle, Path } from "react-native-svg";
-import { ECASH, ROLES } from "../theme/colors";
+import { ECASH, GRAY, ROLES } from "../theme/colors";
 import { SPACE } from "../theme/spacing";
 import { SHAPE } from "../theme/shape";
 import { TYPE, TYPE_EMPHASIZED } from "../theme/typography";
@@ -132,6 +132,18 @@ function ShuffleMotif(): React.JSX.Element {
 }
 
 /** m:ss under an hour, h:mm:ss above — the live elapsed format. */
+/** timeAgo stamp for the timeline bullets (owner order 2026-12-05). */
+function timeAgo(at: number, nowMs: number): string {
+  const secs = Math.max(0, Math.floor((nowMs - at) / 1_000));
+  if (secs < 10) return "just now";
+  if (secs < 60) return `${secs}s ago`;
+  const mins = Math.floor(secs / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
 function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(total / 3600);
@@ -324,11 +336,22 @@ export function ShuffleScreen(): React.JSX.Element {
             ) : null}
           </View>
           {incognito.feed.length > 0 ? (
+            /* Owner order 2026-12-05: the feed is a vertical TIMELINE —
+               a bullet per step with a timeAgo stamp. */
             <View style={styles.feed} testID="shuffle-feed">
-              {incognito.feed.map((entry) => (
-                <Text key={entry.id} style={styles.feedLine}>
-                  {entry.text}
-                </Text>
+              {incognito.feed.map((entry, i) => (
+                <View key={entry.id} style={styles.timelineRow}>
+                  <View style={styles.timelineBulletColumn}>
+                    <View style={styles.timelineDot} />
+                    {i < incognito.feed.length - 1 ? (
+                      <View style={styles.timelineLine} />
+                    ) : null}
+                  </View>
+                  <Text style={styles.timelineText}>{entry.text}</Text>
+                  <Text style={styles.timelineTime}>
+                    {timeAgo(entry.at, now)}
+                  </Text>
+                </View>
               ))}
             </View>
           ) : null}
@@ -358,7 +381,7 @@ export function ShuffleScreen(): React.JSX.Element {
           </View>
         ) : coins.length === 0 ? (
           <Body>
-            No coins yet — fund your wallet to start shuffling.
+            No coins yet — fund your wallet to start fusing.
           </Body>
         ) : (
           <View style={styles.coinList}>
@@ -419,7 +442,7 @@ export function ShuffleScreen(): React.JSX.Element {
         >
           <View style={styles.noteHeaderRow}>
             <Text style={styles.costHeaderText}>
-              Rounds Are Costless
+              Rounds Are Risk-free
             </Text>
             <Text style={styles.noteChevron}>{costOpen ? "Hide" : "Show"}</Text>
           </View>
@@ -552,10 +575,41 @@ const styles = StyleSheet.create({
   // OWNER ORDER 2026-12-05: "ENOUGH WITH THE DAMN GREY — use a higher
   // contrast or simply white." Informational text on this screen is WHITE;
   // the grey ramp is banned here (feed, notes, labels, confirmations).
-  feedLine: {
+  // The vertical timeline (owner order 2026-12-05): bullets down a
+  // connector column, one step per row, timeAgo on the right.
+  timelineRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: SPACE[100],
+  },
+  timelineBulletColumn: {
+    alignItems: "center",
+    width: 12,
+    alignSelf: "stretch",
+  },
+  timelineDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginTop: 6,
+    backgroundColor: ECASH[400],
+  },
+  timelineLine: {
+    flex: 1,
+    width: 2,
+    backgroundColor: GRAY[800],
+  },
+  timelineText: {
+    flex: 1,
     color: "#ffffff",
     fontSize: TYPE.bodySmall.size,
     lineHeight: TYPE.bodySmall.lineHeight,
+  },
+  timelineTime: {
+    color: GRAY[300],
+    fontSize: TYPE.labelMedium.size,
+    lineHeight: TYPE.labelMedium.lineHeight,
+    marginTop: 2,
   },
   costNote: {
     color: "#ffffff",

@@ -52,6 +52,9 @@ const FEED_DEPTH = 14;
 export interface IncognitoFeedEntry {
   id: number;
   text: string;
+  /** When the entry landed (epoch ms) — the timeline's timeAgo stamp
+   *  (owner order 2026-12-05). */
+  at: number;
 }
 
 export interface IncognitoState {
@@ -240,7 +243,7 @@ function onFusionEvent(event: FusionRunnerEvent): void {
   feedCounter += 1;
   if (event.kind === "feed") {
     publish({
-      feed: [{ id: feedCounter, text: event.text }, ...state.feed].slice(0, FEED_DEPTH),
+      feed: [{ id: feedCounter, text: event.text, at: Date.now() }, ...state.feed].slice(0, FEED_DEPTH),
       lastEvent: { kind: "fusion-feed", id: feedCounter },
     });
     return;
@@ -248,6 +251,7 @@ function onFusionEvent(event: FusionRunnerEvent): void {
   if (event.kind === "complete") {
     const entry = {
       id: feedCounter,
+      at: Date.now(),
       text:
         `Fusion Round Complete — Txid ${event.txidHex.slice(0, 16)}… ` +
         `(${event.feeSats.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")} Sats Fee).`,
@@ -364,7 +368,7 @@ async function churnCycle(): Promise<void> {
         publish({ error: event.message });
       }
       feedCounter += 1;
-      const entry = { id: feedCounter, text: describeEvent(event) };
+      const entry = { id: feedCounter, at: Date.now(), text: describeEvent(event) };
       publish({
         feed: [entry, ...state.feed].slice(0, FEED_DEPTH),
         lastEvent: { kind: event.kind, id: feedCounter },

@@ -152,6 +152,16 @@ export function DashboardScreen(): React.JSX.Element {
   // bucket), over the whole scan set — index-0 plus every shuffle-issued
   // address — so shuffled coins are counted.
   const [shuffleSummary, setShuffleSummary] = useState<ShuffleProvenanceSummary | null>(null);
+  // The wallet's TRUE coin total per the provenance scan (account-0 +
+  // every registry address — includes the fused shuffle-account coins
+  // a single-address L1 query cannot see). Falls back to the L1 fetch
+  // when no scan has run (the fusion custody fix, 2026-12-05).
+  const scanTotalSats =
+    shuffleSummary === null
+      ? null
+      : shuffleSummary.shuffledSats +
+        shuffleSummary.unshuffledSats +
+        shuffleSummary.toxicSats;
   const [l1Loading, setL1Loading] = useState(true);
   const [l1Error, setL1Error] = useState<string | null>(null);
 
@@ -402,7 +412,13 @@ export function DashboardScreen(): React.JSX.Element {
                     real history (see components/Sparkline.tsx). */}
                 <View style={styles.balanceValueWrap}>
                   <Text style={styles.balanceValue}>
-                    {satsToBtc(l1Balance ? l1Balance.totalSats : 0n)}{" "}
+                    {satsToBtc(
+                      scanTotalSats !== null && scanTotalSats > 0n
+                        ? scanTotalSats
+                        : l1Balance
+                          ? l1Balance.totalSats
+                          : 0n,
+                    )}{" "}
                     <Text style={styles.balanceUnit}>ECX</Text>
                   </Text>
                   {/* FLOATS: absolute overlay, zero layout footprint —
@@ -423,9 +439,19 @@ export function DashboardScreen(): React.JSX.Element {
                 {/* The wallet's value in the active display currency (owner
                     order 2026-12-05) — USD today; the currency selector
                     drives it once the FX feed lands. */}
-                {marketPrice && l1Balance && l1Balance.totalSats > 0n ? (
+                {marketPrice &&
+                l1Balance &&
+                ((scanTotalSats !== null && scanTotalSats > 0n) ||
+                  l1Balance.totalSats > 0n) ? (
                   <Text style={styles.fiatValue}>
-                    ≈ ${fiatValueOf(l1Balance.totalSats, marketPrice.price_usd)} USD
+                    ≈ $
+                    {fiatValueOf(
+                      scanTotalSats !== null && scanTotalSats > 0n
+                        ? scanTotalSats
+                        : l1Balance.totalSats,
+                      marketPrice.price_usd,
+                    )}{" "}
+                    USD
                   </Text>
                 ) : null}
                 {l1Balance && !l1Balance.seen ? (

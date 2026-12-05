@@ -36,7 +36,6 @@ import {
   shufflePublicKeyHex,
   buildFusionPlayer,
   allocateFusionOutputs,
-  freshFusionOutput,
   fusionChainHasTx,
   fusionSkeletonToTx,
   inputComponentFeeSats,
@@ -91,6 +90,8 @@ import {
   walletScanKeys,
 } from "../shuffle/scan";
 import { unwrapFusionReply, wrapFusionRumor } from "./events";
+import { ShuffleAddressRegistry } from "../shuffle/addresses";
+import { deriveShuffleKey, type NetworkId } from "@sidecoin/shared";
 
 /** The five public relays (the handoff §0.5 — at least three live at
  * all times; any one suffices to play). */
@@ -652,15 +653,29 @@ export class FusionRunner {
     const amounts = allocateFusionOutputs(spendable, nOut, 0);
     const outputs: { scriptHex: string; amountSats: bigint }[] = [];
     const pending: PersistedFusionOutput[] = [];
+    // THE CUSTODY FIX (2026-12-05): fused outputs derive from the wallet
+    // seed at the SHUFFLE account (BIP-84 account 101) via the SAME
+    // address registry the provenance scan reads. The first round's
+    // random-key outputs stranded the fused coins outside every scan —
+    // "No Coin Funds a Fusion Round", an empty "Your Coins", and a 0.00
+    // balance card. Seed-derived + registry-recorded outputs are visible
+    // to the scan (badged Incognito), fund the next round, and stay in
+    // the wallet's custody by construction.
+    const registry = new ShuffleAddressRegistry();
+    await registry.load();
+    const network = this.deps.network as NetworkId;
     for (const amountSats of amounts) {
-      const fresh = freshFusionOutput();
-      outputs.push({ scriptHex: fresh.scriptHex, amountSats });
+      const index = registry.nextIndex();
+      const key = deriveShuffleKey(this.deps.mnemonic, network, index);
+      registry.record(key.address, index);
+      const scriptHex = bytesToHex(key.scriptPubKey);
+      outputs.push({ scriptHex, amountSats });
       pending.push({
         txidHex: "(pending)",
         vout: -1,
-        scriptPubKey: fresh.scriptHex,
+        scriptPubKey: scriptHex,
         amountSats: amountSats.toString(),
-        keyHex: bytesToHex(fresh.secretKey),
+        keyHex: bytesToHex(key.privateKey),
         createdAt: this.nowMs(),
       });
     }

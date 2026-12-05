@@ -161,7 +161,7 @@ describe("ShuffleScreen", () => {
     mockLoadWallet.mockResolvedValue(null);
     render(<ShuffleScreen />);
     await waitFor(() => {
-      expect(screen.queryByText(/fund your wallet to start shuffling/)).not.toBeNull();
+      expect(screen.queryByText(/fund your wallet to start fusing/)).not.toBeNull();
     });
   });
 
