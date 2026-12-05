@@ -59,6 +59,10 @@ export interface IncognitoState {
   status: string;
   statusDetail: string | null;
   feed: IncognitoFeedEntry[];
+  /** The most recent driver event, TYPED — views react to coin-mutating
+   * kinds (round-complete, churn-…) without parsing feed text. The id is
+   * the matching feed entry's id. */
+  lastEvent: { kind: ShuffleChurnEvent["kind"]; id: number } | null;
   /** The last internal error, if any (contained — never fatal). */
   error: string | null;
 }
@@ -71,6 +75,7 @@ let state: IncognitoState = {
   status: "off",
   statusDetail: null,
   feed: [],
+  lastEvent: null,
   error: null,
 };
 
@@ -260,7 +265,10 @@ async function churnCycle(): Promise<void> {
       }
       feedCounter += 1;
       const entry = { id: feedCounter, text: describeEvent(event) };
-      publish({ feed: [entry, ...state.feed].slice(0, FEED_DEPTH) });
+      publish({
+        feed: [entry, ...state.feed].slice(0, FEED_DEPTH),
+        lastEvent: { kind: event.kind, id: feedCounter },
+      });
       if (event.kind === "churn-terminal" || event.kind === "churn-complete") {
         // The driver stopped itself; move to the next coin (or done).
         guarded(nextCycle());

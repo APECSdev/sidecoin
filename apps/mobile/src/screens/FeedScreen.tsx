@@ -145,12 +145,11 @@ export function FeedScreen(): React.JSX.Element {
 
 const styles = StyleSheet.create({
   warningText: {
-    marginTop: 12,
+    // Inter-section spacing comes from the Screen shell's gap (24).
     fontSize: 14,
     color: GRAY[400],
   },
   list: {
-    marginTop: 16,
     gap: 12,
   },
   row: {

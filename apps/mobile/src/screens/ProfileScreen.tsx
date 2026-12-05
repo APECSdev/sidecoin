@@ -196,7 +196,7 @@ export function ProfileScreen(): React.JSX.Element {
 
 const styles = StyleSheet.create({
   cards: {
-    marginTop: 16,
+    // Inter-section spacing comes from the Screen shell's gap (24).
     gap: 16,
   },
   cardNote: {

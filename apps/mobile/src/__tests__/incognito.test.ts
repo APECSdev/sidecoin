@@ -221,6 +221,40 @@ describe("incognito controller", () => {
     expect(state.running).toBe(false);
     expect(state.status).toBe("stalled");
     expect(state.statusDetail).toBe("too many consecutive failures");
+    // The typed lastEvent rides every driver event — views react to
+    // coin-mutating kinds without parsing feed text.
+    expect(state.lastEvent?.kind).toBe("status");
+    expect(state.lastEvent?.id).toBeGreaterThan(0);
+
+    await setIncognitoEnabled(false);
+  });
+
+  it("publishes the typed lastEvent for coin-mutating driver events", async () => {
+    await seedProvenance("dd".repeat(32), {
+      shuffled: false,
+      toxic: false,
+      source: "tx-shape",
+    });
+    mockGetL1Utxos.mockResolvedValue({
+      chainId: "mainnet",
+      address: KEY0.address,
+      truncated: false,
+      utxos: [utxo("dd".repeat(32), 1_200_000n)],
+    });
+
+    await setIncognitoEnabled(true);
+    await until(() => driverInstances.length === 1);
+
+    const onEvent = driverInstances[0].opts.onEvent as (event: unknown) => void;
+    onEvent({
+      kind: "round-complete",
+      roundNumber: 1,
+      txid: "ab".repeat(32),
+      shuffledOutpoint: { txid: "cd".repeat(32), vout: 0 },
+      shuffledSats: 1_000_000n,
+    });
+
+    expect(getIncognitoState().lastEvent?.kind).toBe("round-complete");
 
     await setIncognitoEnabled(false);
   });

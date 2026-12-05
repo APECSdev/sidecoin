@@ -1566,6 +1566,32 @@ in isolation.
    - `estimateP2wpkhFee/Vsize` take an optional recipient script-size param
      (default 22, exact golden parity when omitted).
 
+19. **INTER-SECTION SPACING LIVES IN THE SHARED `Screen` PRIMITIVE —
+   forever (owner order 2026-12-05, after the owner review caught the
+   Incognito screen shipping cards with NO spacing).** The M3 rhythm —
+   24dp (`SPACE[300]`) between a screen's top-level children — is
+   applied by `components/ui.tsx`'s `screenContent` `gap`, so EVERY
+   `<Screen>`-built page (current and future) enforces it automatically:
+   "ANY NEW PAGES MUST ENFORCE THIS STYLING" is satisfied by building on
+   the primitive, not by hand-rolling margins. Consequences:
+   - Pages NEVER add `marginTop` to direct children of `<Screen>` (the
+     gap already spaces them; the 2026-12-05 sweep removed the doubled
+     ones from PlatformDetail/Connect/Profile/Feed/Shuffle).
+   - INTERNAL gaps inside a card/group stay the page's job (M3:
+     "padding & gaps before margins"; between cards max 8dp,
+     `CARD_GAP_MAX`).
+   - Pinned by `src/__tests__/ui-primitives.test.tsx` — the Screen's
+     content container must carry `gap: SPACE[300]` or the suite fails.
+   - Self-rooted screens (Dashboard/Settings — gotcha 8) keep their own
+     rhythm at the same 24dp.
+   - With the M3 token discipline from the 2026-12-02 makeover: all
+     spacing via `theme/spacing.ts` `SPACE`, radii via `theme/shape.ts`
+     `SHAPE`, type via `theme/typography.ts` `TYPE`/`TYPE_EMPHASIZED`
+     (18px raw values are OFF-SCALE — the ShuffleScreen status line was
+     the catch), colors via the ROLES aliases or established house hexes
+     (the `#fcd34d` warning-fg pair, `#ffffff` on accent cards) — no new
+     raw hex.
+
 ## Crypto verification discipline (standing rule, born 2026-12-05)
 
 A full working day was lost to a wrong conclusion ("our chains use

@@ -2341,7 +2341,8 @@ const styles = StyleSheet.create({
     color: ECASH[400],
   },
   heroCard: {
-    marginTop: 24,
+    // Inter-section spacing comes from the Screen shell's gap (24) —
+    // no per-child margins (owner order 2026-12-05).
     borderRadius: 16,
     borderWidth: 1,
     borderColor: GRAY[800],
@@ -2417,13 +2418,11 @@ const styles = StyleSheet.create({
     color: GRAY[300],
   },
   heroDescription: {
-    marginTop: 24,
     fontSize: 14,
     lineHeight: 20,
     color: GRAY[300],
   },
   metricGrid: {
-    marginTop: 24,
     gap: 16,
   },
   metricCard: {

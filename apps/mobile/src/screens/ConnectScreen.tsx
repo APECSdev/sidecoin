@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   detailCard: {
-    marginTop: 14,
+    // Inter-section spacing comes from the Screen shell's gap (24).
     gap: 8,
   },
   working: {

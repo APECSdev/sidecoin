@@ -616,6 +616,15 @@ const styles = StyleSheet.create({
   screenContent: {
     paddingHorizontal: SPACE[200],
     paddingTop: SPACE[200],
+    // INTER-SECTION SPACING LIVES HERE, NOT IN PAGES (owner order
+    // 2026-12-05: the card-spacing rule MUST be enforced throughout the
+    // app and forever — any new page must enforce this styling). Every
+    // <Screen>-built page gets the 24dp M3 rhythm between its top-level
+    // children AUTOMATICALLY; pages must NOT hand-roll inter-card
+    // margins. The 2026-12-05 owner review caught ShuffleScreen shipping
+    // flush cards exactly because spacing was left to the page.
+    // Matches the self-rooted screens' rhythm (DashboardScreen gap: 24).
+    gap: SPACE[300],
   },
   screenContentCentered: {
     alignSelf: "center",

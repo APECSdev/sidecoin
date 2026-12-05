@@ -248,6 +248,88 @@ describe("ShuffleScreen", () => {
     expect(driverInstances).toHaveLength(0);
   });
 
+  it("re-scans in real time when a round completes — the UTXO list moves", async () => {
+    // Real-time pin (owner order 2026-12-05): a round-complete event must
+    // schedule ONE debounced re-scan; the coin list then reflects the new
+    // UTXO set without leaving the screen. The debounce is real time
+    // (2.5 s) + the scan chain runs real crypto — the 15s waitFor budget
+    // is the ConnectScreen house pattern for crypto-heavy flows.
+    await seedProvenance("cc".repeat(32), {
+      shuffled: false,
+      toxic: false,
+      source: "tx-shape",
+    });
+    await seedProvenance("11".repeat(32), {
+      shuffled: true,
+      toxic: false,
+      source: "own-round",
+    });
+    mockGetL1Utxos.mockResolvedValue({
+      chainId: "signet",
+      address: KEY0.address,
+      truncated: false,
+      utxos: [utxo("cc".repeat(32), 1_200_000n)],
+    });
+
+    await renderScreen();
+    await waitFor(
+      () => {
+        expect(screen.queryByText(/Loading coins…/)).toBeNull();
+      },
+      { timeout: 15_000 },
+    );
+    // Before: exactly the one transparent coin (testIDs are txid.slice(0,8)).
+    expect(screen.getByTestId("shuffle-coin-" + "c".repeat(8))).toBeTruthy();
+    expect(screen.queryByTestId("shuffle-coin-" + "1".repeat(8))).toBeNull();
+
+    // Enable via the Settings path, deliver round-complete, and swap the
+    // UTXO set to what the chain now holds (the shuffled coin at its fresh
+    // address, the spent one gone).
+    await React.act(async () => {
+      await setIncognitoEnabled(true);
+    });
+    await waitFor(
+      () => {
+        expect(driverInstances.length).toBeGreaterThan(0);
+      },
+      { timeout: 15_000 },
+    );
+    const onEvent = driverInstances[0].opts.onEvent as (event: unknown) => void;
+    mockGetL1Utxos.mockResolvedValue({
+      chainId: "signet",
+      address: KEY0.address,
+      truncated: false,
+      utxos: [utxo("11".repeat(32), 1_000_000n)],
+    });
+    await React.act(async () => {
+      onEvent({
+        kind: "round-complete",
+        roundNumber: 1,
+        txid: "ab".repeat(32),
+        shuffledOutpoint: { txid: "11".repeat(32), vout: 0 },
+        shuffledSats: 1_000_000n,
+      });
+    });
+
+    // The debounced rescan lands; the shuffled coin at its fresh address
+    // is listed and the provenance summary card reports it — the list
+    // moved in real time. (Text labels like "Incognito" appear in the
+    // screen's prose too — assert via the unique testIDs/summary card.)
+    await waitFor(
+      () => {
+        expect(
+          screen.getByTestId("shuffle-coin-" + "1".repeat(8)),
+        ).toBeTruthy();
+        expect(
+          screen.getByText(/1 coin with round provenance/),
+        ).toBeTruthy();
+      },
+      { timeout: 15_000 },
+    );
+
+    await setIncognitoEnabled(false);
+  });
+
   it("the Settings toggle drives the machine — live panel + feed from the controller state", async () => {
     await seedProvenance("cc".repeat(32), {
       shuffled: false,

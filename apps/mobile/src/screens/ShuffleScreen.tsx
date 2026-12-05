@@ -27,7 +27,7 @@
 //   • NO function styles (house gotcha 17 — css-interop drops them in
 //     release builds).
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 
@@ -52,7 +52,10 @@ import {
   type IncognitoState,
 } from "../shuffle/incognito";
 import { Alert, Badge, Body, Button, Card, Eyebrow, Loading, Screen, Title } from "../components/ui";
-import { GRAY } from "../theme/colors";
+import { GRAY, ROLES } from "../theme/colors";
+import { SPACE } from "../theme/spacing";
+import { SHAPE } from "../theme/shape";
+import { TYPE, TYPE_EMPHASIZED } from "../theme/typography";
 
 /** The badge tone + label per classification (owner order 2026-12-04). */
 function badgeFor(provenance: ShuffleCoinProvenance): {
@@ -69,14 +72,79 @@ function badgeFor(provenance: ShuffleCoinProvenance): {
   return { label: "Transparent", tone: "neutral" };
 }
 
+/** Driver events that mutate coins — the screen re-scans (debounced)
+ * when one lands so the UTXO list moves in real time. */
+const COIN_MUTATING_EVENTS = new Set([
+  "round-complete",
+  "churn-continue",
+  "churn-terminal",
+  "churn-complete",
+]);
+
+/** Esplora indexes a broadcast within seconds; the debounce also batches
+ * churn bursts (round-complete + churn-continue arrive back-to-back). */
+const RESCAN_DEBOUNCE_MS = 2_500;
+
 export function ShuffleScreen(): React.JSX.Element {
   const [loading, setLoading] = useState(true);
   const [scanError, setScanError] = useState<string | null>(null);
   const [coins, setCoins] = useState<ScannedCoin[]>([]);
   const [incognito, setIncognito] = useState<IncognitoState>(getIncognitoState());
+  const rescanTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const rescan = useCallback(async () => {
+    setLoading(true);
+    setScanError(null);
+    try {
+      const wallet = await loadWallet({ authenticate: false });
+      if (!wallet) {
+        setCoins([]);
+        return;
+      }
+      const provenance = new ShuffleProvenanceStore();
+      await provenance.load();
+      const keys = await walletScanKeys(wallet.mnemonic, wallet.network);
+      const scanned = await fetchScanUtxos(keys, wallet.network);
+      const classified = await classifyScanCoins(scanned.utxos, {
+        store: provenance,
+        fetchTx: makeEsploraShuffleTxFetcher(wallet.network),
+      });
+      setCoins(classified);
+    } catch (e) {
+      console.error("[ShuffleScreen] scan failed:", e);
+      setScanError("We couldn't load your coins. Please try again shortly.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const scheduleRescan = useCallback(() => {
+    if (rescanTimer.current !== null) return;
+    rescanTimer.current = setTimeout(() => {
+      rescanTimer.current = null;
+      void rescan();
+    }, RESCAN_DEBOUNCE_MS);
+  }, [rescan]);
+
+  useEffect(() => {
+    // Real-time (owner order 2026-12-05): every controller publish lands
+    // here; a coin-mutating driver event schedules ONE debounced re-scan so
+    // the coin list + the Incognito/Transparent split move as rounds land.
+    const unsubscribe = subscribeIncognito((next) => {
+      setIncognito({ ...next });
+      if (next.lastEvent && COIN_MUTATING_EVENTS.has(next.lastEvent.kind)) {
+        scheduleRescan();
+      }
+    });
+    return unsubscribe;
+  }, [scheduleRescan]);
 
   useEffect(
-    () => subscribeIncognito((next) => setIncognito({ ...next })),
+    () => () => {
+      if (rescanTimer.current !== null) {
+        clearTimeout(rescanTimer.current);
+      }
+    },
     [],
   );
 
@@ -106,31 +174,7 @@ export function ShuffleScreen(): React.JSX.Element {
     return `Pools at the ${satsToBtc(best)} ECX tier.`;
   })();
 
-  const rescan = useCallback(async () => {
-    setLoading(true);
-    setScanError(null);
-    try {
-      const wallet = await loadWallet({ authenticate: false });
-      if (!wallet) {
-        setCoins([]);
-        return;
-      }
-      const provenance = new ShuffleProvenanceStore();
-      await provenance.load();
-      const keys = await walletScanKeys(wallet.mnemonic, wallet.network);
-      const scanned = await fetchScanUtxos(keys, wallet.network);
-      const classified = await classifyScanCoins(scanned.utxos, {
-        store: provenance,
-        fetchTx: makeEsploraShuffleTxFetcher(wallet.network),
-      });
-      setCoins(classified);
-    } catch (e) {
-      console.error("[ShuffleScreen] scan failed:", e);
-      setScanError("We couldn't load your coins. Please try again shortly.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // (rescan lives above the subscription so it can be referenced there)
 
   useFocusEffect(
     useCallback(() => {
@@ -151,7 +195,7 @@ export function ShuffleScreen(): React.JSX.Element {
       </View>
 
       {/* §7 IP caveat (owner order: displayed in the shuffle UI). */}
-      <Card tone="pro" style={styles.caveatCard} testID="shuffle-ip-caveat">
+      <Card tone="pro" testID="shuffle-ip-caveat">
         <Text style={styles.caveatText}>
           Network privacy note. Shuffling from a phone exposes your IP address
           to the public relays — they see every publisher's connection. For
@@ -198,9 +242,7 @@ export function ShuffleScreen(): React.JSX.Element {
       ) : null}
 
       {incognito.error !== null ? (
-        <Alert tone="error" style={styles.actionError}>
-          {incognito.error}
-        </Alert>
+        <Alert tone="error">{incognito.error}</Alert>
       ) : null}
 
       <Card style={styles.coinsCard}>
@@ -269,89 +311,86 @@ export function ShuffleScreen(): React.JSX.Element {
 
 const styles = StyleSheet.create({
   heading: {
-    gap: 8,
+    gap: SPACE[100],
   },
-  caveatCard: {
-    marginTop: 4,
-  },
+  // Inter-card spacing comes from the Screen shell's gap (24) — cards
+  // never carry their own margins (owner order 2026-12-05).
   caveatText: {
-    color: "#fcd34d",
-    fontSize: 14, // 14px floor (Key conventions #17)
-    lineHeight: 20,
+    color: "#fcd34d", // the house warning-fg pair (ui.tsx warning tone)
+    fontSize: TYPE.bodySmall.size,
+    lineHeight: TYPE.bodySmall.lineHeight,
   },
   enableHintCard: {
-    gap: 8,
+    gap: SPACE[100],
   },
   livePanel: {
-    gap: 12,
+    gap: SPACE[150],
   },
   liveHeaderText: {
     flex: 1,
-    gap: 4,
+    gap: SPACE[50],
   },
   liveStatus: {
-    color: "#ffffff",
-    fontSize: 18,
-    fontWeight: "700",
+    color: "#ffffff", // accent-card text — the MarketsScreen/Toolbox pattern
+    fontSize: TYPE_EMPHASIZED.titleMedium.size,
+    lineHeight: TYPE_EMPHASIZED.titleMedium.lineHeight,
+    fontWeight: TYPE_EMPHASIZED.titleMedium.weight,
   },
   feed: {
-    gap: 4,
+    gap: SPACE[50],
   },
   feedLine: {
     color: GRAY[300],
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: TYPE.bodySmall.size,
+    lineHeight: TYPE.bodySmall.lineHeight,
   },
   costNote: {
-    color: GRAY[400],
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  actionError: {
-    marginTop: 0,
+    color: ROLES.onSurfaceVariant,
+    fontSize: TYPE.bodySmall.size,
+    lineHeight: TYPE.bodySmall.lineHeight,
   },
   coinsCard: {
-    gap: 12,
+    gap: SPACE[150],
   },
   coinList: {
-    gap: 8,
+    gap: SPACE[100],
   },
   coinRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    borderRadius: 12,
+    gap: SPACE[125],
+    borderRadius: SHAPE.medium,
     borderWidth: 1,
-    borderColor: GRAY[800],
-    backgroundColor: GRAY[900],
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    borderColor: ROLES.outlineVariant,
+    backgroundColor: ROLES.surfaceContainerLow,
+    paddingHorizontal: SPACE[150],
+    paddingVertical: SPACE[150],
   },
   coinValue: {
-    color: "#ffffff",
-    fontSize: 14,
+    color: ROLES.onSurface,
+    fontSize: TYPE.bodySmall.size,
     fontWeight: "700",
     fontFamily: "monospace",
   },
   coinConfirmations: {
-    color: GRAY[400],
-    fontSize: 14,
+    color: ROLES.onSurfaceVariant,
+    fontSize: TYPE.bodySmall.size,
     marginLeft: "auto",
   },
   errorBlock: {
-    gap: 8,
+    gap: SPACE[100],
   },
   errorText: {
-    color: "#fca5a5",
-    fontSize: 14,
-    lineHeight: 20,
+    color: ROLES.onErrorContainer,
+    fontSize: TYPE.bodySmall.size,
+    lineHeight: TYPE.bodySmall.lineHeight,
   },
   tierPreview: {
     color: GRAY[300],
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: TYPE.bodySmall.size,
+    lineHeight: TYPE.bodySmall.lineHeight,
   },
   shuffledCard: {
-    gap: 8,
+    gap: SPACE[100],
   },
 });
