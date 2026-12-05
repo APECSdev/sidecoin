@@ -466,7 +466,7 @@ async function startMachine(): Promise<void> {
     targetRounds: depth.fusions,
   });
   activeFusionRunner = runner;
-  runner.start();
+  void runner.start();
   cycleBusy = false;
 }
 

@@ -184,6 +184,47 @@ export interface PersistedFusionOutput {
 }
 
 const RECEIPTS_KEY = "sidecoin.fusion.receipts.v1";
+const SESSION_KEY = "sidecoin.fusion.session.v1";
+
+/** The resumable session (owner order 2026-12-05: an app update kills
+ *  the process — the RESUME adopts the SAME sender identity + the live
+ *  announcement so the re-climb skips the wait-for-a-pool and keeps the
+ *  coordinator's idempotent seat). Fresh for 20 minutes. */
+interface PersistedFusionSession {
+  sessionSecretHex: string;
+  announcement: NostrEvent;
+  savedAt: number;
+}
+
+const SESSION_FRESH_MS = 20 * 60 * 1_000;
+
+async function loadFreshSession(): Promise<PersistedFusionSession | null> {
+  try {
+    const raw = await AsyncStorage.getItem(SESSION_KEY);
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw) as PersistedFusionSession;
+    if (
+      typeof parsed.sessionSecretHex !== "string" ||
+      typeof parsed.savedAt !== "number" ||
+      typeof parsed.announcement?.content !== "string" ||
+      Date.now() - parsed.savedAt > SESSION_FRESH_MS
+    ) {
+      await AsyncStorage.removeItem(SESSION_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function clearSession(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Best-effort.
+  }
+}
 
 /** The per-attempt player state (live_player.rs's LivePlayer). */
 interface AttemptState {
@@ -205,8 +246,9 @@ interface AttemptState {
 
 export class FusionRunner {
   private readonly pool: ShuffleRelayPool;
-  private readonly sessionSecret: Uint8Array;
-  private readonly sessionPub: string;
+  private sessionSecret: Uint8Array;
+  // Writable for the session RESUME (adoptPersistedSession).
+  private sessionPub: string;
   private readonly pin: string;
   private readonly chainUrl: string;
   private readonly nowMs: () => number;
@@ -240,7 +282,13 @@ export class FusionRunner {
     return this.sessionPub;
   }
 
-  start(): void {
+  async start(): Promise<void> {
+    // THE RESUME must land BEFORE the subscribe: the #p filter carries
+    // sessionPub, and the adoption replaces it (the race would leave a
+    // resumed session listening on its OLD identity).
+    await this.adoptPersistedSession().catch((error) => {
+      warn(`[fusion] session resume failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
     this.stopped = false;
     this.pool.connect();
     this.unsubscribe = this.pool.subscribe(
@@ -287,6 +335,22 @@ export class FusionRunner {
       warn(`[fusion] toxic sweep failed: ${error instanceof Error ? error.message : String(error)}`);
     });
     void this.loop();
+  }
+
+  /** Adopt a fresh persisted session (same identity + announcement). */
+  private async adoptPersistedSession(): Promise<void> {
+    const persisted = await loadFreshSession();
+    if (persisted === null) return;
+    this.sessionSecret = hexToBytes(persisted.sessionSecretHex);
+    this.sessionPub = shufflePublicKeyHex(this.sessionSecret).slice(2);
+    // The saved announcement seeds the inbox — the loop picks it up
+    // immediately (no wait-for-a-pool) and its signature still verifies.
+    this.inbox.push(persisted.announcement);
+    this.deps.emit({
+      kind: "feed",
+      text: "Session Resumed — Same Pool Identity, Re-Joining.",
+    });
+    warn("[fusion] session resumed (same identity + announcement)");
   }
 
   /**
@@ -551,6 +615,17 @@ export class FusionRunner {
     });
     this.sendGift(FUSION_JOIN_KIND, "");
     attempt.lastJoin = this.nowMs();
+    // Persist the resumable session at the join (owner order 2026-12-05).
+    void AsyncStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({
+        sessionSecretHex: bytesToHex(this.sessionSecret),
+        announcement,
+        savedAt: Date.now(),
+      } satisfies PersistedFusionSession),
+    ).catch(() => {
+      // Best-effort persistence.
+    });
 
     let rolloverAt: number | null = null;
     for (;;) {
@@ -769,6 +844,7 @@ export class FusionRunner {
   }
 
   private complete(txidHex: string, feeSats: bigint): void {
+    void clearSession();
     this.roundsCompleted += 1;
     const target = this.deps.targetRounds;
     if (target !== undefined && this.roundsCompleted >= target) {
