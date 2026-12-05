@@ -707,8 +707,15 @@ export class FusionRunner {
     warn(`[fusion] reply parsed kind=${parsed.kind}`);
     if (parsed.kind === "nonce-points") {
       if (attempt.noncePoints === null && parsed.points.length > 0) {
-        const roundPub = bytesToHex(hexToBytes(roundKeyHex).slice(1));
-        attempt.material.makeRequests(parsed.points, roundPub);
+        // The ROUND KEY travels COMPRESSED (33 bytes) — the wire codec
+        // pins it, the Rust reference passes it to blind_message
+        // compressed, and BOTH the noble point math AND the challenge
+        // digest (`round=${roundPublicKeyHex}`) consume the compressed
+        // STRING. The old x-only slice(1) made noble throw
+        // "bad point: got length 32, expected compressed=33 or
+        // uncompressed=65" AND would have hashed the wrong round string
+        // (2026-12-05).
+        attempt.material.makeRequests(parsed.points, roundKeyHex);
         attempt.noncePoints = parsed.points;
         this.deps.emit({
           kind: "feed",
