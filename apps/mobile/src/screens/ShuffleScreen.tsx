@@ -117,6 +117,11 @@ const COIN_MUTATING_EVENTS = new Set([
  * churn bursts (round-complete + churn-continue arrive back-to-back). */
 const RESCAN_DEBOUNCE_MS = 2_500;
 
+/** Owner order 2026-12-06: "Your Coins" paginates — eight rows per page,
+ *  "Load More (N More)" appends. The split ladders + the fusion rounds
+ *  mint dozens of coins; the full list blew up the UI. */
+const COINS_PER_PAGE = 8;
+
 /** The CoinShuffle motif (owner order 2026-12-05: "add any graphics so
  * it's got some character"): three inputs converge through the mix into
  * one indistinguishable output. Gold rings + the ECASH accent — the
@@ -257,6 +262,11 @@ export function ShuffleScreen(): React.JSX.Element {
   // the remaining rounds).
   const [receipts, setReceipts] = useState<PersistedFusionOutput[]>([]);
   const rescanTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Owner order 2026-12-06: "Your Coins" summarizes and paginates — the
+  // full UTXO list was blowing up the UI once the split ladders and the
+  // fusion rounds started minting dozens of coins. Eight rows per page,
+  // "Load More (N More)" appends; the summary line carries the counts.
+  const [coinLimit, setCoinLimit] = useState(COINS_PER_PAGE);
 
   // THE SCREEN MUST VISIBLY MOVE (owner order 2026-12-05: "right now
   // NOTHING IS MOVING! IT APPEARS TO BE FROZEN!"). The 1s tick drives
@@ -371,11 +381,35 @@ export function ShuffleScreen(): React.JSX.Element {
     }, [rescan]),
   );
 
-  const stateElapsed = incognito.statusSince > 0 ? formatElapsed(now - incognito.statusSince) : null;
+  // Owner order 2026-12-06: the timers RESET with each round — at
+  // "Done" the machine is FINISHED, so both freeze at the values they
+  // carried into the done state and stop ticking ("Current State"
+  // lands back at its reset value; "Total Session" holds the completed
+  // run's duration). The next machine start re-stamps statusSince +
+  // sessionStartedAt, and they run again from zero.
+  const doneTimersRef = useRef<{ state: number; session: number } | null>(null);
+  if (incognito.status === "Done" && doneTimersRef.current === null) {
+    doneTimersRef.current = {
+      state: incognito.statusSince > 0 ? now - incognito.statusSince : 0,
+      session:
+        incognito.sessionStartedAt !== null
+          ? now - incognito.sessionStartedAt
+          : 0,
+    };
+  }
+  if (incognito.status !== "Done") doneTimersRef.current = null;
+  const stateElapsed =
+    incognito.status === "Done" && doneTimersRef.current !== null
+      ? formatElapsed(doneTimersRef.current.state)
+      : incognito.statusSince > 0
+        ? formatElapsed(now - incognito.statusSince)
+        : null;
   const sessionElapsed =
-    incognito.sessionStartedAt !== null && incognito.running
-      ? formatElapsed(now - incognito.sessionStartedAt)
-      : null;
+    incognito.status === "Done" && doneTimersRef.current !== null
+      ? formatElapsed(doneTimersRef.current.session)
+      : incognito.sessionStartedAt !== null && incognito.running
+        ? formatElapsed(now - incognito.sessionStartedAt)
+        : null;
   const blinkOn = now % 2_000 < 1_000;
 
   return (
@@ -546,7 +580,19 @@ export function ShuffleScreen(): React.JSX.Element {
           </Body>
         ) : (
           <View style={styles.coinList}>
-            {sortedCoins.map((coin) => {
+            {/* Owner order 2026-12-06: the one-line summary up front —
+                count, total, and how many are ready for the pools. */}
+            <Text style={styles.coinSummary} testID="shuffle-coins-summary">
+              {coins.length} Coin{coins.length === 1 ? "" : "s"} ·{" "}
+              {satsToBtc(
+                coins.reduce((sum, c) => sum + c.utxo.valueSats, 0n),
+              )}{" "}
+              ECX Total
+              {shufflableCoins.length > 0
+                ? ` · ${shufflableCoins.length} Ready`
+                : ""}
+            </Text>
+            {sortedCoins.slice(0, coinLimit).map((coin) => {
               const badge = badgeFor(coin.provenance);
               const depthInfo = coinDepth(coin.utxo.txid, receipts, depthId);
               const privacyIcon = coinPrivacyIcon(
@@ -599,6 +645,16 @@ export function ShuffleScreen(): React.JSX.Element {
                 </View>
               );
             })}
+            {sortedCoins.length > coinLimit ? (
+              <Button
+                label={`Load More (${sortedCoins.length - coinLimit} More)`}
+                variant="secondary"
+                size="sm"
+                onPress={() =>
+                  setCoinLimit((n) => n + COINS_PER_PAGE)
+                }
+              />
+            ) : null}
           </View>
         )}
         {!loading && coins.length > 0 ? (
@@ -916,6 +972,13 @@ const styles = StyleSheet.create({
     lineHeight: TYPE.bodySmall.lineHeight,
   },
   tierPreview: {
+    color: "#ffffff",
+    opacity: 0.85,
+    fontSize: TYPE.bodySmall.size,
+    lineHeight: TYPE.bodySmall.lineHeight,
+  },
+  coinSummary: {
+    // The "Your Coins" one-liner (owner order 2026-12-06).
     color: "#ffffff",
     opacity: 0.85,
     fontSize: TYPE.bodySmall.size,

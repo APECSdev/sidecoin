@@ -280,7 +280,11 @@ function onFusionEvent(event: FusionRunnerEvent): void {
     publish({
       status: event.status,
       statusDetail: event.detail ?? null,
-      running: event.status !== "Stopped",
+      // Owner order 2026-12-06: "Done" is terminal — the machine is not
+      // running anymore. The foreground service already releases at Done;
+      // the running flag + the screen timers follow it (the frozen
+      // "Status: Done" panel must not look like a live machine).
+      running: event.status !== "Stopped" && event.status !== "Done",
     });
     // The depth target completing stops the engine from inside — the
     // foreground service must release with it (the notification is the

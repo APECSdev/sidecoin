@@ -304,6 +304,10 @@ describe("ShuffleScreen", () => {
     // Before: exactly the one transparent coin (testIDs are txid.slice(0,8)).
     expect(screen.getByTestId("shuffle-coin-" + "c".repeat(8))).toBeTruthy();
     expect(screen.queryByTestId("shuffle-coin-" + "1".repeat(8))).toBeNull();
+    // Owner order 2026-12-06: the summary line + no pagination under a
+    // page's worth of coins.
+    expect(screen.getByTestId("shuffle-coins-summary").props.children.join("")).toContain("1 Coin");
+    expect(screen.queryByText(/Load More/)).toBeNull();
 
     // Enable via the Settings path (the fusion runner starts), deliver
     // the fusion COMPLETE event, and swap the UTXO set to what the chain
