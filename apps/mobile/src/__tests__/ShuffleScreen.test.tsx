@@ -183,7 +183,7 @@ describe("ShuffleScreen", () => {
     await renderScreen();
     expect(screen.getByTestId("shuffle-ip-caveat")).toBeTruthy();
     // Collapsed by default: the header row is visible, the body is NOT.
-    expect(screen.getByText("Network privacy note")).toBeTruthy();
+    expect(screen.getByText("Network Privacy Note")).toBeTruthy();
     expect(
       screen.queryByText(/exposes your IP address to the public relays/),
     ).toBeNull();

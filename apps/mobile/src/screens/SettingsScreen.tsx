@@ -635,7 +635,7 @@ export function SettingsScreen(): React.JSX.Element {
               player signs the same transaction.
             </Muted>
             <Muted style={styles.hint}>
-              Network privacy note: the relays see every publisher's
+              Network Privacy Note: the relays see every publisher's
               connection — use a VPN for stronger network privacy.
             </Muted>
             {incognitoBusy ? (

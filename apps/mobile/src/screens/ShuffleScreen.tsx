@@ -631,9 +631,12 @@ export function ShuffleScreen(): React.JSX.Element {
           testID="shuffle-cost-toggle"
         >
           <View style={styles.noteHeaderRow}>
-            <Text style={styles.costHeaderText}>
-              Rounds Are Risk-free
-            </Text>
+            <View style={styles.noteHeaderTitle}>
+              <MaterialIcons name="verified-user" size={18} color="#E6EDF3" />
+              <Text style={styles.costHeaderText}>
+                Coordinator Rounds Are Risk-free
+              </Text>
+            </View>
             <Text style={styles.noteChevron}>{costOpen ? "Hide" : "Show"}</Text>
           </View>
         </Pressable>
@@ -656,9 +659,12 @@ export function ShuffleScreen(): React.JSX.Element {
           testID="shuffle-note-toggle"
         >
           <View style={styles.noteHeaderRow}>
-            <Text style={styles.noteHeaderText}>
-              Network privacy note
-            </Text>
+            <View style={styles.noteHeaderTitle}>
+              <MaterialIcons name="public" size={18} color="#fcd34d" />
+              <Text style={styles.noteHeaderText}>
+                Network Privacy Note
+              </Text>
+            </View>
             <Text style={styles.noteChevron}>{noteOpen ? "Hide" : "Show"}</Text>
           </View>
         </Pressable>
@@ -689,6 +695,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: SPACE[100],
+  },
+  // The icon + title pair inside a section header (owner order
+  // 2026-12-06: an appropriate icon per section).
+  noteHeaderTitle: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: SPACE[100],
   },
   noteHeaderText: {
