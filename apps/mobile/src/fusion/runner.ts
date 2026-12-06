@@ -96,7 +96,11 @@ import {
   signingKeyForCoin,
   walletScanKeys,
 } from "../shuffle/scan";
-import { unwrapFusionReply, wrapFusionRumor } from "./events";
+import {
+  unwrapFusionReply,
+  wrapFusionRumor,
+  wrapFusionRumorStaged,
+} from "./events";
 import { ShuffleAddressRegistry } from "../shuffle/addresses";
 import {
   deriveShuffleKey,
@@ -636,7 +640,7 @@ export class FusionRunner {
       // sea-creature ladder, not raw sats.
       detail: `${fusionTierName(params.tierSats)} Pool ${fusionTierAmount(params.tierSats)} ECX`,
     });
-    this.sendGift(FUSION_JOIN_KIND, "");
+    await this.sendGift(FUSION_JOIN_KIND, "");
     attempt.lastJoin = this.nowMs();
     // Persist the resumable session at the join (owner order 2026-12-05).
     void AsyncStorage.setItem(
@@ -665,14 +669,14 @@ export class FusionRunner {
       // Drive the phases.
       if (attempt.noncePoints === null) {
         if (this.nowMs() - attempt.lastJoin >= RETRY_MS) {
-          this.sendGift(FUSION_JOIN_KIND, "");
+          await this.sendGift(FUSION_JOIN_KIND, "");
           attempt.lastJoin = this.nowMs();
         }
       } else if (!attempt.registeredSent) {
         const content = JSON.stringify(
           registrationToJson(attempt.material.registration),
         );
-        this.sendGift(FUSION_REGISTER_KIND, content);
+        await this.sendGift(FUSION_REGISTER_KIND, content);
         attempt.registeredSent = true;
         attempt.lastRegister = this.nowMs();
         this.deps.emit({ kind: "status", status: "Registering" });
@@ -684,11 +688,11 @@ export class FusionRunner {
         const content = JSON.stringify(
           registrationToJson(attempt.material.registration),
         );
-        this.sendGift(FUSION_REGISTER_KIND, content);
+        await this.sendGift(FUSION_REGISTER_KIND, content);
         attempt.lastRegister = this.nowMs();
       } else if (attempt.tokensReady && !attempt.componentsSent) {
         for (const component of attempt.material.components) {
-          this.sendGift(FUSION_COMPONENT_KIND, JSON.stringify(componentToJson(component)));
+          await this.sendGift(FUSION_COMPONENT_KIND, JSON.stringify(componentToJson(component)));
           await this.sleep(PACE_MS);
           if (this.stopped) return null;
         }
@@ -706,7 +710,7 @@ export class FusionRunner {
       ) {
         // One loss-retry pass — the engine dedups by salt hash.
         for (const component of attempt.material.components) {
-          this.sendGift(FUSION_COMPONENT_KIND, JSON.stringify(componentToJson(component)));
+          await this.sendGift(FUSION_COMPONENT_KIND, JSON.stringify(componentToJson(component)));
           await this.sleep(PACE_MS);
           if (this.stopped) return null;
         }
@@ -797,10 +801,15 @@ export class FusionRunner {
       if (input.pubkeyHex !== this.currentInput.pubkeyHex) {
         throw new Error("Skeleton Input Pubkey ≠ Our Declared Pubkey");
       }
+      // YIELD around each heavy op — a secp256k1 sign is ~660 ms of
+      // continuous JS-thread lock on-device (the owner's 100% freeze).
+      await FusionRunner.yieldToUI();
       const der = tx.signInput(index, this.currentInput.secretKey);
+      await FusionRunner.yieldToUI();
       if (!tx.verifySigAt(index, der)) {
         throw new Error("Local Signature Verification Failed");
       }
+      await FusionRunner.yieldToUI();
       entries.push({
         index,
         sigHex: bytesToHex(der),
@@ -815,7 +824,7 @@ export class FusionRunner {
     const content = JSON.stringify(
       sigsContent(payload.sessionHashHex, entries),
     );
-    this.sendGift(FUSION_SIGS_KIND, content);
+    await this.sendGift(FUSION_SIGS_KIND, content);
     let lastSubmit = this.nowMs();
 
     const deadline = this.nowMs() + SIGNATURE_TIMEOUT_MS;
@@ -823,7 +832,7 @@ export class FusionRunner {
     for (;;) {
       if (this.stopped) return;
       if (this.nowMs() - lastSubmit >= RETRY_MS) {
-        this.sendGift(FUSION_SIGS_KIND, content);
+        await this.sendGift(FUSION_SIGS_KIND, content);
         lastSubmit = this.nowMs();
       }
       const events = this.drainSeen();
@@ -1042,13 +1051,23 @@ export class FusionRunner {
     await AsyncStorage.setItem(RECEIPTS_KEY, JSON.stringify(list));
   }
 
-  private sendGift(kind: number, content: string): void {
-    const wrap = wrapFusionRumor({
-      senderSecretKey: this.sessionSecret,
-      kind,
-      content,
-      recipientPubkeyHex: this.pin,
-    });
+  /**
+   * The UI-THAWING send (owner order 2026-12-05: "the UI will still go
+   * 100% UNRESPONSIVE — IT MUST BE RESOLVED"): the wrap's TWO schnorr
+   * signs (~250 ms each on-device) ran back-to-back synchronously — the
+   * 23-component burst froze the UI for ~13 straight seconds. The staged
+   * wrap yields a frame between every crypto block; each caller awaits.
+   */
+  private async sendGift(kind: number, content: string): Promise<void> {
+    const wrap = await wrapFusionRumorStaged(
+      {
+        senderSecretKey: this.sessionSecret,
+        kind,
+        content,
+        recipientPubkeyHex: this.pin,
+      },
+      FusionRunner.yieldToUI,
+    );
     warn(`[fusion] send kind=${kind} id=${wrap.id.slice(0, 8)} contentLen=${content.length}`);
     void this.pool
       .publish(wrap)

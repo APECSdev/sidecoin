@@ -62,6 +62,65 @@ export interface WrapFusionRumorOptions {
  * build the seal + wrap ourselves with NOW timestamps — same layers
  * (NIP-44 v2, seal kind 13, wrap kind 1059 #p recipient), fresh clocks.
  */
+/**
+ * The STAGED wrap (owner order 2026-12-05: the UI may NEVER freeze).
+ * wrapFusionRumor signs TWICE back-to-back (the NIP-59 seal + the gift
+ * wrap) — ~250 ms of continuous JS-thread lock per sign, and the
+ * 23-component burst froze the UI for ~13 straight seconds. This
+ * variant yields a frame BETWEEN the crypto blocks (after the rumor
+ * id, between the two signs, before the return) so touch events land
+ * within ~350 ms worst-case while a burst runs. The output is
+ * byte-identical to the sync original.
+ */
+export async function wrapFusionRumorStaged(
+  opts: WrapFusionRumorOptions,
+  yieldBetween: () => Promise<void>,
+): Promise<NostrEvent> {
+  const nowValue = opts.nowSecValue ?? nowSec();
+  const rumor = {
+    pubkey: sessionPublicKeyOf(opts.senderSecretKey),
+    created_at: nowValue,
+    kind: opts.kind,
+    tags: [] as [],
+    content: opts.content,
+  };
+  const rumorWithId = { ...rumor, id: getEventHash(rumor as never) };
+  await yieldBetween();
+
+  const seal = finalizeEvent(
+    {
+      kind: 13,
+      content: nip44v2.encrypt(
+        JSON.stringify(rumorWithId),
+        nip44v2.utils.getConversationKey(
+          opts.senderSecretKey,
+          opts.recipientPubkeyHex,
+        ),
+      ),
+      created_at: nowValue,
+      tags: [],
+    },
+    opts.senderSecretKey,
+  );
+  await yieldBetween();
+
+  const throwaway = generateSecretKey();
+  const wrap = finalizeEvent(
+    {
+      kind: 1059,
+      content: nip44v2.encrypt(
+        JSON.stringify(seal),
+        nip44v2.utils.getConversationKey(throwaway, opts.recipientPubkeyHex),
+      ),
+      created_at: nowValue,
+      tags: [["p", opts.recipientPubkeyHex]],
+    },
+    throwaway,
+  );
+  await yieldBetween();
+  return wrap;
+}
+
 export function wrapFusionRumor(opts: WrapFusionRumorOptions): NostrEvent {
   const nowValue = opts.nowSecValue ?? nowSec();
   // The unsigned rumor — the packet's plaintext (nostr-tools' shape,
