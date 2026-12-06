@@ -880,7 +880,22 @@ export class FusionRunner {
       for (const event of events) {
         if (event.kind === FUSION_ANNOUNCE_KIND) {
           const other = parseAnnouncementContent(event.content);
-          if (other !== null && other.roundKeyHex !== roundKeyHex) {
+          // PIN-GATED ROLLOVER (live capture 15:10:46 → 15:13:27): with
+          // all THREE pools now re-announcing every 30 s, a FOREIGN
+          // pool's announcement arrives constantly mid-attempt — and the
+          // old check (any 21010 with a different roundKey) read it as
+          // OUR pool rolling over, aborting the attempt ~15 s later.
+          // Our 15:10 attempt died at 15:10:46, 2.5 minutes BEFORE our
+          // own round's skeleton arrived at 15:13:27 — we were registered
+          // and assembled into the serve's round (26 in / 38 out) and
+          // never sent our signatures. A rollover is only OUR pool's
+          // re-announce: same PIN, fresh roundKey. Foreign-pool noise is
+          // ignored here (it is not our coordinator speaking).
+          if (
+            other !== null &&
+            other.roundKeyHex !== roundKeyHex &&
+            verifyAnnouncement(event, this.pin)
+          ) {
             if (rolloverAt === null) {
               this.deps.emit({
                 kind: "feed",
