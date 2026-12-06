@@ -37,6 +37,7 @@ import {
   buildFusionPlayer,
   allocateFusionOutputsV2,
   randomOutputsForTier,
+  RandomOutputsResult,
   fuzzExcessSats,
   FUSION_MIN_OUTPUT_SATS,
   FUSION_MIN_TX_COMPONENTS,
@@ -998,6 +999,8 @@ export class FusionRunner {
   private currentInput!: FusionPlayerInput;
   /** The REAL selection's coin set (multi-input rounds). */
   private currentInputs: FusionPlayerInput[] | null = null;
+  /** Suppresses re-splits while the last split tx settles (mempool lag). */
+  private splitPendingUntilMs = 0;
 
   /**
    * THE REAL COIN SELECTION (FUSION-COIN-SELECTION-HANDOFF-2026-12-06.md
@@ -1096,30 +1099,23 @@ export class FusionRunner {
     }
     if (selected.length === 0) return null;
 
-    // The tier fit: the selected set must produce a fitting output
-    // draw (the count emerges ≈ total/tier; > 23-budget = skip).
-    const distinctKeys = new Set(selected.map((u) => u.address)).size;
-    const minOutputs = Math.max(FUSION_MIN_TX_COMPONENTS - distinctKeys, 1);
-    const maxCount = params.componentsPerPlayer - selected.length;
-    if (maxCount < minOutputs) return null;
-    const total = selected.reduce((sum, u) => sum + u.valueSats, 0n);
-    const fuzzedExcess = fuzzExcessSats(
-      params.tierSats,
-      params.minExcessSats,
-      params.maxExcessSats,
-    );
-    const available =
-      total -
-      BigInt(fuzzedExcess) -
-      feeIn * BigInt(selected.length) -
-      feeOut * BigInt(maxCount);
-    if (available <= 0n) return null;
-    const draw = randomOutputsForTier(available, params.tierSats, maxCount, feeOut);
-    if (draw === null || draw.outputs.length < minOutputs) return null;
+    // THE TIER FIT + THE ENGINE TRIM (documented deviation): the real
+    // client skips the round when the Bernoulli fraction over-selects
+    // for the tier; the automatic churn engine must instead fuse a
+    // fitting SUBSET — drop random coins until the exponential draw
+    // fits the 23-component budget (equivalent to a smaller fraction
+    // this round).
+    let pool = [...selected];
+    let draw = this.fitDraw(pool, params, feeIn, feeOut);
+    while (draw === null && pool.length > 1) {
+      pool.splice(Math.floor(Math.random() * pool.length), 1);
+      draw = this.fitDraw(pool, params, feeIn, feeOut);
+    }
+    if (draw === null) return null;
 
     // Materialize the player inputs.
     const inputs: FusionPlayerInput[] = [];
-    for (const utxo of selected) {
+    for (const utxo of pool) {
       const key = signingKeyForCoin(utxo, keys);
       if (!key) {
         throw new Error("No Signing Key Found for the Fusion Coin");
@@ -1135,6 +1131,39 @@ export class FusionRunner {
       });
     }
     return { inputs };
+  }
+
+  /**
+   * The shared tier-fit draw: the fuzzed excess + the exponential
+   * output draw for a candidate coin set. Null = the set does not fit
+   * the announced tier this round.
+   */
+  private fitDraw(
+    coins: UtxosResult["utxos"][number][],
+    params: FusionAnnouncementParams,
+    feeIn: bigint,
+    feeOut: bigint,
+  ): RandomOutputsResult | null {
+    if (coins.length === 0) return null;
+    const distinctKeys = new Set(coins.map((u) => u.address)).size;
+    const minOutputs = Math.max(FUSION_MIN_TX_COMPONENTS - distinctKeys, 1);
+    const maxCount = params.componentsPerPlayer - coins.length;
+    if (maxCount < minOutputs || maxCount < 1) return null;
+    const total = coins.reduce((sum, u) => sum + u.valueSats, 0n);
+    const fuzzedExcess = fuzzExcessSats(
+      params.tierSats,
+      params.minExcessSats,
+      params.maxExcessSats,
+    );
+    const available =
+      total -
+      BigInt(fuzzedExcess) -
+      feeIn * BigInt(coins.length) -
+      feeOut * BigInt(maxCount);
+    if (available <= 0n) return null;
+    const draw = randomOutputsForTier(available, params.tierSats, maxCount, feeOut);
+    if (draw === null || draw.outputs.length < minOutputs) return null;
+    return draw;
   }
 
   /**
@@ -1154,21 +1183,41 @@ export class FusionRunner {
     const outputsFit = params.componentsPerPlayer - 1;
     const perCoinBound =
       BigInt(outputsFit) * (params.tierSats + FUSION_MIN_OUTPUT_SATS + feeOut);
+    if (this.nowMs() < this.splitPendingUntilMs) return; // settling
     const oversize = scanned.utxos
       .filter((u) => u.confirmations > 0 && u.valueSats > perCoinBound)
       .sort((a, b) => (a.valueSats < b.valueSats ? 1 : -1));
     const coin = oversize[0];
     if (coin === undefined) return;
 
-    const chunkTarget = params.tierSats * 5n / 2n; // ~2.5 × tier
+    const chunkTarget = (params.tierSats * 5n) / 2n; // ~2.5 × tier
+    // THE LADDER (max 15 fragments per cycle): a big wallet becomes
+    // tier-scale over successive cycles — the remainder rides as a
+    // change coin that re-splits next time. 56 fragments in one tx
+    // would leave the fraction-0.5 selection with more coins than the
+    // 23-component budget can ever fit.
     const nChunks = Number(coin.valueSats / chunkTarget);
     if (nChunks < 2) return;
-    const cappedChunks = Math.min(nChunks, 60); // one sane tx
+    let chunks = Math.min(nChunks, 15);
+    // THE EXACT CHANGE/FEE LOOP (live capture 2026-12-06: a coin of
+    // exactly 56 × chunkTarget left a NEGATIVE change, the change
+    // output was silently dropped, the outputs summed to the input
+    // value, and the node rejected the zero-fee tx — "min relay fee
+    // not met, 0 < 176"). Trim a chunk whenever the change cannot
+    // carry the fee + dust.
+    let feeSats = BigInt((68 + 31 * (chunks + 1)) * 2);
+    let change = coin.valueSats - chunkTarget * BigInt(chunks) - feeSats;
+    while (change < FUSION_DUST_LIMIT_SATS && chunks > 2) {
+      chunks -= 1;
+      feeSats = BigInt((68 + 31 * (chunks + 1)) * 2);
+      change = coin.valueSats - chunkTarget * BigInt(chunks) - feeSats;
+    }
+    if (change < FUSION_DUST_LIMIT_SATS) return; // pathological — skip
     const registry = new ShuffleAddressRegistry();
     await registry.load();
     const networkId = this.deps.network as NetworkId;
     const outputs: { scriptHex: string; amountSats: bigint }[] = [];
-    for (let i = 0; i < cappedChunks; i += 1) {
+    for (let i = 0; i < chunks; i += 1) {
       const index = registry.nextIndex();
       const key = deriveShuffleKey(this.deps.mnemonic, networkId, index);
       registry.record(key.address, index);
@@ -1177,17 +1226,14 @@ export class FusionRunner {
         amountSats: chunkTarget,
       });
     }
-    const key = signingKeyForCoin(coin, keys);
-    if (!key) throw new Error("No Signing Key Found for the Split Coin");
-    const vsize = 68 + 31 * outputs.length + outputs.length * 8;
-    const feeSats = BigInt(vsize * 2);
-    const change = coin.valueSats - chunkTarget * BigInt(cappedChunks) - feeSats;
-    if (change >= FUSION_DUST_LIMIT_SATS) {
+    {
       const index = registry.nextIndex();
       const ckey = deriveShuffleKey(this.deps.mnemonic, networkId, index);
       registry.record(ckey.address, index);
       outputs.push({ scriptHex: bytesToHex(ckey.scriptPubKey), amountSats: change });
     }
+    const key = signingKeyForCoin(coin, keys);
+    if (!key) throw new Error("No Signing Key Found for the Split Coin");
     const tx = new FusionConsensusTx(
       FUSION_TX_VERSION,
       [
@@ -1195,9 +1241,7 @@ export class FusionRunner {
           txidHex: coin.txid,
           vout: coin.vout,
           amountSats: coin.valueSats,
-          pubkeyHex: Array.from(key.publicKey)
-            .map((b) => b.toString(16).padStart(2, "0"))
-            .join(""),
+          pubkeyHex: bytesToHex(key.publicKey),
           sequence: FUSION_SEQUENCE_RBF,
           sig: null,
         },
@@ -1208,11 +1252,15 @@ export class FusionRunner {
     await FusionRunner.yieldToUI();
     tx.signInput(0, key.privateKey);
     const txid = await fusionBroadcast(tx.toHex(), this.chainUrl);
+    // THE MEMPOOL-RACE GUARD: the esplora cache may still show the
+    // split coin as unspent for minutes — suppress further splits
+    // (3 min) or the next cycle double-spends it into a conflict.
+    this.splitPendingUntilMs = this.nowMs() + 3 * 60_000;
     this.deps.emit({
       kind: "feed",
-      text: `Oversize Coin Split — ${cappedChunks} Tier-Scale Fragments (Txid ${txid.slice(0, 16)}…)`,
+      text: `Oversize Coin Split — ${chunks} Tier-Scale Fragments (Txid ${txid.slice(0, 16)}…)`,
     });
-    warn(`[fusion] split broadcast ${txid} (${cappedChunks} x ~${chunkTarget} sats)`);
+    warn(`[fusion] split broadcast ${txid} (${chunks} x ${chunkTarget} sats, change ${change})`);
   }
 
   private async buildOutputs(
