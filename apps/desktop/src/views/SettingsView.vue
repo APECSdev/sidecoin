@@ -14,11 +14,16 @@
 -->
 
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, onMounted, onBeforeUnmount } from "vue";
 import { useRouter } from "vue-router";
 import { getApiBaseUrl, setApiBaseUrl } from "../api";
 import { DEFAULT_BASE_URL } from "@sidecoin/api-client";
 import { loadWallet, lockWallet, setWalletNetwork, type WalletNetwork } from "../keystore";
+import {
+  isIncognitoEnabled,
+  setIncognitoEnabled,
+  subscribeIncognito,
+} from "../shuffle/incognito";
 
 const nodeUrl = ref("");
 const electrumUrl = ref("tcp://127.0.0.1:50001");
@@ -95,6 +100,39 @@ function handleLock() {
   lockWallet();
   lockRouter.push({ name: "unlock" });
 }
+
+// ─── Incognito (owner order 2026-12-05: this toggle is the ONLY start
+// control — there is no start button anywhere else in the app). ON
+// runs the fusion machine hands-free (FUSIONS FIRST; the shuffle axis
+// is dormant until the owner activates it); OFF stops it. The mode
+// persists and re-engages on app start + unlock (App.vue wires both).
+const incognitoEnabled = ref(false);
+const incognitoBusy = ref(false);
+const incognitoRunning = ref(false);
+const unsubscribeIncognito = subscribeIncognito((next) => {
+  incognitoEnabled.value = next.enabled;
+  incognitoRunning.value = next.running;
+});
+
+function handleIncognitoToggle() {
+  if (incognitoBusy.value) return;
+  incognitoBusy.value = true;
+  const next = !incognitoEnabled.value;
+  setIncognitoEnabled(next);
+  // The machine's arm is contained (guarded) — the busy state clears on
+  // the next controller publish; the toggle never blocks the UI thread.
+  setTimeout(() => {
+    incognitoBusy.value = false;
+  }, 250);
+}
+
+onMounted(() => {
+  isIncognitoEnabled();
+});
+
+onBeforeUnmount(() => {
+  unsubscribeIncognito();
+});
 </script>
 
 <template>
@@ -185,6 +223,49 @@ function handleLock() {
         >
           Lock wallet
         </button>
+      </div>
+    </section>
+
+    <!-- Incognito — the ONLY start control (owner order 2026-12-05): ON
+         runs the fusion machine hands-free against the pinned signet
+         fleet; OFF stops it. The depth ladder is configured on the
+         Incognito screen — this toggle is start/stop only. -->
+    <section
+      class="mb-6 max-w-3xl rounded-medium border border-outline-variant bg-surface-container p-4"
+      data-test="incognito-card"
+    >
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p class="text-title-medium font-medium text-on-surface">Incognito</p>
+          <p class="mt-1 text-body-small text-on-surface-variant">
+            Run eCashFusion rounds hands-free: your coins fuse with the
+            pool's, again and again, until each lineage reaches the depth
+            ladder. Rounds run on the live signet fleet through public
+            Nostr relays.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="m3-state rounded-full border px-4 py-2 text-label-large font-medium transition-colors duration-short-4 ease-m3-emphasized"
+          :class="incognitoEnabled ? 'border-primary bg-primary-container text-on-primary-container' : 'border-outline text-on-surface-variant'"
+          :aria-pressed="incognitoEnabled"
+          data-test="incognito-toggle"
+          @click="handleIncognitoToggle"
+        >
+          {{ incognitoEnabled ? "On" : "Off" }}
+        </button>
+      </div>
+      <div class="mt-3 flex flex-wrap items-center gap-3">
+        <span
+          v-if="incognitoEnabled"
+          class="rounded-full bg-primary-container px-2.5 py-1 text-label-large font-medium text-on-primary-container"
+          data-test="incognito-enabled-badge"
+        >
+          Machine {{ incognitoRunning ? "running" : "armed" }}
+        </span>
+        <span class="text-body-small text-on-surface-variant">
+          The toggle is the only control — the machine starts and stops here.
+        </span>
       </div>
     </section>
 

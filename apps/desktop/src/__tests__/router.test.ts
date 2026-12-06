@@ -27,9 +27,9 @@ describe("Router Configuration", () => {
     await router.push("/settings");
   });
 
-  it("should have exactly 7 routes", () => {
+  it("should have exactly 8 routes", () => {
     const routes = router.getRoutes();
-    expect(routes).toHaveLength(7);
+    expect(routes).toHaveLength(8);
   });
 
   it.each([
@@ -38,6 +38,7 @@ describe("Router Configuration", () => {
     ["/", "dashboard"],
     ["/send", "send"],
     ["/receive", "receive"],
+    ["/shuffle", "shuffle"],
     ["/sidechains", "sidechains"],
     ["/settings", "settings"],
   ])("should have route %s named %s", (path, name) => {

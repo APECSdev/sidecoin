@@ -20,6 +20,7 @@ import type { ChainBalance, MarketPrice, MainnetSidechain } from "../api";
 import { deriveReceiveAddress } from "@sidecoin/shared";
 import { loadWallet, WALLET_NETWORK_EVENT } from "../keystore";
 import type { WalletNetwork } from "../keystore";
+import { markDashboardReady } from "../lib/ui-ready";
 
 /**
  * One live mainnet drivechain slot. The treasury is the pooled mainchain
@@ -167,6 +168,11 @@ onMounted(() => {
   load();
   loadL1Balance();
   loadMarketPrice();
+  // The dashboard-ready gate's signal (the fusion machine's arm path
+  // waits for it — owner order 2026-12-06): a settle delay after the
+  // mounts fire lets the first frames paint untaxed, then the gate is
+  // one-way open for the process lifetime.
+  setTimeout(markDashboardReady, 2_000);
 });
 
 onBeforeUnmount(() => {

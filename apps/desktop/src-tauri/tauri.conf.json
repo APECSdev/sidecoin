@@ -29,7 +29,7 @@
       "tooltip": "Sidecoin"
     },
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' https://*.ecash.com https://esplora.ecash.ninja https://esplora.signet.drivechain.info https://sidecoin.app https://ecashfarm.com; img-src 'self' asset: https://data: ; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; connect-src 'self' https://*.ecash.com https://esplora.ecash.ninja https://esplora.signet.drivechain.info https://explorer.signet.drivechain.info https://sidecoin.app https://ecashfarm.com wss://nos.lol wss://relay.snort.social wss://nostr.mom wss://relay.primal.net wss://offchain.pub; img-src 'self' asset: https://data: ; style-src 'self' 'unsafe-inline'"
     }
   },
   "bundle": {
