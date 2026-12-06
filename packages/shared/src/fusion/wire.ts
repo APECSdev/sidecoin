@@ -33,11 +33,10 @@
 // the player material exactly.
 
 import { sha256 } from "@noble/hashes/sha256.js";
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
+import { hexToBytes } from "@noble/hashes/utils";
 
 import { nostrEventId, verifyNostrEvent } from "../shuffle/relay";
 import type { NostrEvent } from "../shuffle/relay";
-import { FUSION_DUST_LIMIT_SATS } from "./bip143";
 import type { FusionSkeleton } from "./bip143";
 
 /** The draft Nostr kinds (v0.1 — revisable at the v0.2 kind review). */

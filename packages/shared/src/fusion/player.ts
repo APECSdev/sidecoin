@@ -27,7 +27,7 @@ import { secp256k1 } from "@noble/curves/secp256k1.js";
  * pattern: Point.Fn.ORDER, NOT CURVE.n, whose typing wobbles). */
 const N = secp256k1.Point.Fn.ORDER;
 import { sha256 } from "@noble/hashes/sha256.js";
-import { bytesToHex, hexToBytes, randomBytes } from "@noble/hashes/utils";
+import { bytesToHex, randomBytes } from "@noble/hashes/utils";
 
 import {
   blindMessage,
@@ -122,7 +122,9 @@ export class FusionPlayerMaterial {
     registration: FusionRegistration,
     openings: FusionOpening[],
     components: FusionComponent[],
-    private readonly commSecrets: readonly bigint[],
+    // Public (not private): the field is part of the material's shape —
+    // the strict type-check gates flag never-read private members.
+    readonly commSecrets: readonly bigint[],
   ) {
     this.x = x;
     this.registration = registration;
@@ -437,7 +439,6 @@ export function randomOutputsForTier(
   feePerOutput: bigint,
   rngExponential: (lambda: number) => number = (lambda) =>
     -Math.log(1 - Math.random()) / lambda,
-  rngUniform: () => number = Math.random,
 ): RandomOutputsResult | null {
   if (maxCount < 1) return null;
   // Draw until the money runs out (max_count+1 draws = doesn't fit).

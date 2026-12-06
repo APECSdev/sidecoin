@@ -609,20 +609,48 @@ describe("randomOutputsForTier — the verbatim client port (FUSION-COIN-SELECTI
   const maxCount = 22;
 
   it("1-2: exact sums and every output >= MIN_OUTPUT after the fee", () => {
+    // The exponential shape check is AGGREGATE (the mean clusters
+    // around the tier scale): a single expovariate draw is UNBOUNDED —
+    // the old per-output <6×scale bound flaked ~30-40% of runs
+    // (e^-6 ≈ 0.25% per draw × ~250 draws per run — measured 3/10
+    // failures at HEAD before this fix), so the statistically honest
+    // pin is the mean, which the CLT makes rock-solid over ~250
+    // samples.
+    let shapeSum = 0n;
+    let shapeCount = 0n;
+    let nonNull = 0;
     for (let trial = 0; trial < 25; trial += 1) {
-      // 20M at scale 2M ≈ 10 draws — comfortably inside max_count.
+      // 20M at scale 2M ≈ 10 draws — comfortably inside max_count on
+      // the average draw. A NULL here is the LEGITIMATE
+      // scale-too-small tail (test 4's own class): an exponential set
+      // occasionally needs > max_count draws to exhaust 20M —
+      // P ≈ 0.35% per trial ≈ 8% per run at HEAD (measured 1/10).
+      // Tolerate the documented class with a hard floor; pin every
+      // deterministic property exactly on the rest.
       const available = 20_000_000n;
       const res = randomOutputsForTier(available, scale, maxCount, feeOut);
-      expect(res).not.toBeNull();
-      const outs = res!.outputs;
+      if (res === null) continue;
+      nonNull += 1;
+      const outs = res.outputs;
       expect(outs.length).toBeGreaterThanOrEqual(1);
       expect(outs.length).toBeLessThanOrEqual(maxCount);
       expect(outs.reduce((a, b) => a + b, 0n)).toBe(available - BigInt(outs.length) * feeOut);
-      for (const o of outs) expect(o >= FUSION_MIN_OUTPUT_SATS).toBe(true);
-      // The exponential shape at scale=2M: outputs cluster around the
-      // tier scale (none may be a full tier-multiple above ~5x).
-      for (const o of outs) expect(o < scale * 6n).toBe(true);
+      for (const o of outs) {
+        expect(o >= FUSION_MIN_OUTPUT_SATS).toBe(true);
+        shapeSum += o;
+        shapeCount += 1n;
+      }
     }
+    // The null class stays the rare tail: at least 20 of 25 trials
+    // must draw a fitting set (expected nulls ≈ 0.09 per run).
+    expect(nonNull).toBeGreaterThanOrEqual(20);
+    expect(shapeCount).toBeGreaterThan(0n);
+    // The exponential shape at scale=2M: the AVERAGE output clusters
+    // around the tier scale (E[expovariate] = scale; the renormalization
+    // ratio ≈ 0.96 and the MIN_OUTPUT offset shift it slightly above).
+    const mean = Number(shapeSum) / Number(shapeCount);
+    expect(mean).toBeGreaterThan(Number(scale) * 0.5);
+    expect(mean).toBeLessThan(Number(scale) * 4);
   });
 
   it("3: the count emerges ≈ avail/scale, Poisson-ish — and borderline ratios legitimately return null", () => {

@@ -10,8 +10,9 @@ import {
   getWalletTheme,
   walletThemeClass,
 } from "./theme";
-import { loadWallet, WALLET_NETWORK_EVENT, type WalletNetwork } from "./keystore";
+import { loadWallet, WALLET_NETWORK_EVENT, WALLET_UNLOCK_EVENT, type WalletNetwork } from "./keystore";
 import { refreshEntitlements } from "./entitlements";
+import { resumeIncognitoIfEnabled } from "./shuffle/incognito";
 
 const links = [
   { to: "/", label: "Home" },
@@ -55,13 +56,22 @@ onMounted(() => {
   // adapter — mirrors the mobile launch refresh. Fire-and-forget: a
   // failure falls back to the cached/Basic state inside the refresh.
   void refreshEntitlements();
+  // Incognito launch re-engage (owner order 2026-12-05, the mobile
+  // pattern): if the Settings toggle was left ON, the fusion machine
+  // re-arms on page load (the dashboard-ready gate holds it until the
+  // first screen settles; a LOCKED wallet waits for the unlock event).
+  resumeIncognitoIfEnabled();
   window.addEventListener(THEME_EVENT, handleThemeChanged);
   window.addEventListener(WALLET_NETWORK_EVENT, refreshWalletNetwork);
+  // The unlock re-arm (the web's answer to the mobile's keyguard retry):
+  // the fusion machine arms the moment the password opens the wallet.
+  window.addEventListener(WALLET_UNLOCK_EVENT, resumeIncognitoIfEnabled);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener(THEME_EVENT, handleThemeChanged);
   window.removeEventListener(WALLET_NETWORK_EVENT, refreshWalletNetwork);
+  window.removeEventListener(WALLET_UNLOCK_EVENT, resumeIncognitoIfEnabled);
 });
 </script>
 

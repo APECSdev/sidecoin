@@ -359,6 +359,15 @@ export async function unlockWallet(password: string): Promise<StoredWallet> {
   const network = WALLET_NETWORKS.includes(record.network)
     ? record.network
     : DEFAULT_WALLET_NETWORK;
+  // The unlock event (the Incognito re-arm hook): a locked wallet's
+  // fusion machine waits for the password — App.vue re-arms the machine
+  // here instead of polling (the mobile's 30 s keyguard retry is the
+  // device law; the web wallet unlocks by explicit password entry).
+  try {
+    window.dispatchEvent(new CustomEvent(WALLET_UNLOCK_EVENT));
+  } catch {
+    // window may be unavailable in some test contexts — non-fatal.
+  }
   return {
     version: 2,
     network,
@@ -407,6 +416,10 @@ export function lockWallet(): void {
  * stored wallet or localStorage is unavailable.
  */
 export const WALLET_NETWORK_EVENT = "sidecoin:wallet-network-changed";
+
+/** Emitted after a successful unlock — the Incognito launch re-arm
+ *  hook (a locked wallet cannot run the fusion machine). */
+export const WALLET_UNLOCK_EVENT = "sidecoin:wallet-unlocked";
 
 export function setWalletNetwork(network: WalletNetwork): StoredWallet {
   const s = storage();

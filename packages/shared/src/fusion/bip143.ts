@@ -354,44 +354,6 @@ export async function fusionChainHasTx(baseUrl: string, txidHex: string): Promis
   }
 }
 
-/** Parse a DER ECDSA signature (SEQ { INT r, INT s }) into (r, s)
- * bigints — noble v2's verify takes a Signature, not DER bytes. */
-function parseDerSignature(
-  der: Uint8Array,
-): { r: bigint; s: bigint } | null {
-  let pos = 0;
-  const readByte = (): number | null => {
-    if (pos >= der.length) return null;
-    return der[pos++]!;
-  };
-  const readLen = (): number | null => {
-    const first = readByte();
-    if (first === null) return null;
-    if (first < 0x80) return first;
-    const nBytes = first & 0x7f;
-    if (nBytes === 0 || nBytes > 4 || pos + nBytes > der.length) return null;
-    let length = 0;
-    for (let i = 0; i < nBytes; i++) {
-      length = (length << 8) | der[pos++]!;
-    }
-    return length;
-  };
-  if (readByte() !== 0x30) return null;
-  if (readLen() === null) return null;
-  const readInt = (): bigint | null => {
-    if (readByte() !== 0x02) return null;
-    const length = readLen();
-    if (length === null || pos + length > der.length) return null;
-    const bytes = der.slice(pos, pos + length);
-    pos += length;
-    return BigInt(`0x${bytesToHex(bytes)}`);
-  };
-  const r = readInt();
-  const s = r === null ? null : readInt();
-  if (r === null || s === null) return null;
-  return { r, s };
-}
-
 // ---- serialization helpers ---------------------------------------------
 
 function pushU32LE(out: number[], value: number): void {

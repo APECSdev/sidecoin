@@ -11,6 +11,7 @@ import { ShuffleProvenanceStore, makeEsploraShuffleTxFetcher, type ShuffleProven
 import { classifyScanCoins, fetchScanUtxos, walletScanKeys } from "../shuffle/scan";
 import { canAccessPlatform, isProPlatform } from "../entitlements";
 import { claimAlphaGrant } from "../alpha";
+import { markDashboardReady } from "../lib/ui-ready";
 import { getPlatformById } from "../data/platforms";
 import AlphaMeter from "../components/AlphaMeter.vue";
 import CoinNewsPreview from "../components/bitnames/CoinNewsPreview.vue";
@@ -233,6 +234,11 @@ onMounted(() => {
   loadL1Balance();
   loadShuffleSummary();
   loadMarketPrice();
+  // The dashboard-ready gate's signal (the fusion machine's arm path
+  // waits for it — owner order 2026-12-06): a settle delay after the
+  // mounts fire lets the first frames paint untaxed, then the gate is
+  // one-way open for the process lifetime.
+  setTimeout(markDashboardReady, 2_000);
 });
 
 onBeforeUnmount(() => {

@@ -95,6 +95,18 @@ export class ShuffleAddressRegistry {
     this.persist();
   }
 
+  /** Record a batch (the fusion completion persist — one storage
+   *  write instead of one per minted output; mobile parity). */
+  recordMany(entries: ReadonlyArray<{ address: string; index: number }>): void {
+    for (const e of entries) {
+      this.addresses[e.address] = e.index;
+      if (e.index >= this.nextIndexValue) {
+        this.nextIndexValue = e.index + 1;
+      }
+    }
+    this.persist();
+  }
+
   /** Every issued address (the scan-set addition, deterministic order). */
   addressesList(): Array<{ address: string; index: number }> {
     return Object.entries(this.addresses)

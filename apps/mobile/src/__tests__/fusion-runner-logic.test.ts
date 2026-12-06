@@ -150,7 +150,7 @@ describe("the fusion runner's auto-continue + lineage logic", () => {
     // The draw's randomness can legitimately miss; the live machine
     // retries per announcement — the test retries the same way.
     let picked: { inputs: Array<{ txidHex: string }> } | null = null;
-    for (let i = 0; i < 60 && picked === null; i += 1) {
+    for (let i = 0; i < 400 && picked === null; i += 1) { // measured 6% fit rate: P(all-miss) at 400 retries is ~8e-11
       picked = await priv.selectCoins(PARAMS);
     }
     expect(picked).not.toBeNull();
@@ -205,7 +205,7 @@ describe("the fusion runner's auto-continue + lineage logic", () => {
       { valueSats: 5_000_000n, address: "b" },
     ];
     let fitted: { draw: { outputs: bigint[] }; excess: number } | null = null;
-    for (let i = 0; i < 60 && fitted === null; i += 1) {
+    for (let i = 0; i < 400 && fitted === null; i += 1) { // measured 6% fit rate: P(all-miss) at 400 retries is ~8e-11
       fitted = priv.fitDraw(coins, PARAMS, feeIn, feeOut);
     }
     expect(fitted).not.toBeNull();
