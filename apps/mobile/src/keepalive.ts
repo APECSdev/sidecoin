@@ -15,6 +15,7 @@ interface KeepAliveNative {
   start(statusText: string): void;
   stop(): void;
   requestBatteryExemption(): void;
+  isBatteryExempt(): Promise<boolean>;
 }
 
 const KeepAlive = (NativeModules as { KeepAlive?: KeepAliveNative }).KeepAlive;
@@ -39,10 +40,6 @@ async function requestNotificationPermission(): Promise<void> {
 export function startKeepAlive(statusText: string): void {
   try {
     void requestNotificationPermission();
-    // One-time Doze exemption ask (owner order 2026-12-06 — the
-    // machine's sockets + timers get throttled on every screen-off
-    // without it). Native-gated to fire once, from the foreground.
-    KeepAlive?.requestBatteryExemption?.();
     KeepAlive?.start(statusText);
   } catch {
     // Never block the engine on the service bridge.
@@ -54,5 +51,32 @@ export function stopKeepAlive(): void {
     KeepAlive?.stop();
   } catch {
     // Best-effort.
+  }
+}
+
+/**
+ * FIRE THE SYSTEM'S Doze-exemption DIALOG — but ONLY ever from the
+ * BatterySheet's "Allow" tap (owner order 2026-12-06: PROMPT FIRST, a
+ * bottom sheet; never a cold dialog from the arm path). The native side
+ * short-circuits when already exempt and OEM-guards the intent.
+ */
+export function requestBatteryExemption(): void {
+  try {
+    KeepAlive?.requestBatteryExemption?.();
+  } catch {
+    // Best-effort — denial/OEM failure never blocks the engine.
+  }
+}
+
+/**
+ * The sheet's skip check — TRUE when the app already holds the Doze
+ * exemption (no point prompting). Resolves FALSE whenever the native
+ * module is absent (Jest, iOS) — the sheet simply never shows there.
+ */
+export async function isBatteryExempt(): Promise<boolean> {
+  try {
+    return (await KeepAlive?.isBatteryExempt?.()) ?? false;
+  } catch {
+    return false;
   }
 }

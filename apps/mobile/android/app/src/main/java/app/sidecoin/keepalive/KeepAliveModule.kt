@@ -9,11 +9,14 @@
 // FGS launch restrictions. On API 24-25 startForegroundService does not
 // exist; startService is the correct call there.
 //
-// requestBatteryExemption(): ONE-TIME (a native pref gate) system dialog
-// asking the owner to exempt the app from Doze battery optimization — the
-// fusion machine's sockets + timers otherwise get throttled every
-// screen-off. Fired from the Incognito arm path (app foregrounded), and
-// only when not already exempt (isIgnoringBatteryOptimizations).
+// requestBatteryExemption(): fires the system dialog asking the owner to
+// exempt the app from Doze battery optimization — the fusion machine's
+// sockets + timers otherwise get throttled every screen-off. OWNER ORDER
+// 2026-12-06: this is ONLY ever called from the user's "Allow" tap on the
+// BatterySheet bottom sheet (Settings → Incognito toggle-ON) — never
+// headlessly from the arm path. Short-circuits when already exempt;
+// OEM-guarded (some builds disallow the intent — never crash the tap).
+// isBatteryExempt(): the sheet's skip check — never prompt when granted.
 
 package app.sidecoin.keepalive
 
@@ -56,9 +59,6 @@ class KeepAliveModule(reactContext: ReactApplicationContext) :
         val context = reactApplicationContext
         val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? PowerManager
         if (pm != null && pm.isIgnoringBatteryOptimizations(context.packageName)) return
-        val prefs = context.getSharedPreferences("keepalive", android.content.Context.MODE_PRIVATE)
-        if (prefs.getBoolean("batteryExemptionAsked", false)) return
-        prefs.edit().putBoolean("batteryExemptionAsked", true).apply()
         // API 23+ only; the app's minSdk is 24 so the guard is belt-and-braces.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         val activity = context.currentActivity ?: return
@@ -70,7 +70,15 @@ class KeepAliveModule(reactContext: ReactApplicationContext) :
                 ),
             )
         } catch (e: Exception) {
-            // Some OEM builds disallow the intent — never crash the arm.
+            // Some OEM builds disallow the intent — never crash the tap.
         }
+    }
+
+    @ReactMethod
+    fun isBatteryExempt(promise: com.facebook.react.bridge.Promise) {
+        val context = reactApplicationContext
+        val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? PowerManager
+        val exempt = pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+        promise.resolve(exempt)
     }
 }

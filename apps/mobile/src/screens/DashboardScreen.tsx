@@ -47,6 +47,7 @@ import {
   type MarketPrice,
 } from "../api";
 import { deriveReceiveAddress } from "@sidecoin/shared";
+import { markDashboardReady } from "../lib/ui-ready";
 import { loadWallet } from "../keystore";
 import {
   ShuffleProvenanceStore,
@@ -163,6 +164,15 @@ export function DashboardScreen(): React.JSX.Element {
         shuffleSummary.unshuffledSats +
         shuffleSummary.toxicSats;
   const [l1Loading, setL1Loading] = useState(true);
+
+  // THE DASHBOARD-READY GATE (owner order 2026-12-06, ultimatum
+  // edition): the fusion machine waits for the first screen to load
+  // 100% — every initial fetch settled, real content rendered, plus a
+  // settle beat for the paint — before it runs a single line of work.
+  const [l1Done, setL1Done] = useState(false);
+  const [summaryDone, setSummaryDone] = useState(false);
+  const [marketDone, setMarketDone] = useState(false);
+  const [platformsDone, setPlatformsDone] = useState(false);
   const [l1Error, setL1Error] = useState<string | null>(null);
 
   // The wallet's persisted L1 network (signet or mainnet). Reactive so a
@@ -221,6 +231,7 @@ export function DashboardScreen(): React.JSX.Element {
       );
     } finally {
       setLoading(false);
+      setPlatformsDone(true);
     }
   }, []);
 
@@ -260,6 +271,7 @@ export function DashboardScreen(): React.JSX.Element {
       setL1Error("We couldn't load your L1 balance. Please try again.");
     } finally {
       setL1Loading(false);
+      setL1Done(true);
     }
   }, []);
 
@@ -306,6 +318,8 @@ export function DashboardScreen(): React.JSX.Element {
       // Never mask the balance: the split simply stays hidden.
       console.error("[DashboardScreen] Shuffle summary failed:", e);
       setShuffleSummary(null);
+    } finally {
+      setSummaryDone(true);
     }
   }, []);
 
@@ -323,6 +337,7 @@ export function DashboardScreen(): React.JSX.Element {
       );
     } finally {
       setMarketLoading(false);
+      setMarketDone(true);
     }
   }, []);
 
@@ -334,6 +349,14 @@ export function DashboardScreen(): React.JSX.Element {
     void load();
     void loadMarketPrice();
   }, [load, loadMarketPrice]);
+
+  // ALL FOUR initial loads settled (+2s paint settle) → release the
+  // machine. One-way per process.
+  React.useEffect(() => {
+    if (!l1Done || !summaryDone || !marketDone || !platformsDone) return;
+    const t = setTimeout(markDashboardReady, 2_000);
+    return () => clearTimeout(t);
+  }, [l1Done, summaryDone, marketDone, platformsDone]);
 
   // React to a persisted network change from Settings, and to first landing:
   // re-derive the L1 address + re-fetch the balance for the current network.

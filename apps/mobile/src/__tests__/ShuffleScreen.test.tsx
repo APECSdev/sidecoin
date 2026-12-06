@@ -1,3 +1,4 @@
+import { markDashboardReady } from "../lib/ui-ready";
 // apps/mobile/src/__tests__/ShuffleScreen.test.tsx
 //
 // ShuffleScreen — the Incognito STATUS view (owner order 2026-12-05: there
@@ -33,6 +34,7 @@ const mockRunnerInstances: Array<{
 
 jest.mock("../fusion/runner", () => ({
   setFusionLiveness: jest.fn(),
+  fusionWarn: jest.fn(),
   FusionRunner: class {
     deps: { emit: (event: unknown) => void };
     start = jest.fn();
@@ -143,6 +145,8 @@ async function renderScreen(): Promise<ReturnType<typeof render>> {
   );
   return wrapper;
 }
+
+beforeAll(markDashboardReady);
 
 beforeEach(async () => {
   await AsyncStorage.clear();

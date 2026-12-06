@@ -207,6 +207,15 @@ export class FusionConsensusTx {
     return sha256(sha256(this.sighashV0Preimage(index)));
   }
 
+  /** Attach a witness signature (DER + hashtype) to input `index`. */
+  private applyWitnessSig(index: number, der: Uint8Array): Uint8Array {
+    const withType = new Uint8Array(der.length + 1);
+    withType.set(der);
+    withType.set([SIGHASH_ALL], der.length);
+    this.inputs[index]!.sig = withType;
+    return withType;
+  }
+
   /**
    * Sign input `index` with a 32-byte scalar: RFC-6979 deterministic
    * ECDSA over the double-SHA sighash (noble treats it as a digest —
@@ -214,16 +223,31 @@ export class FusionConsensusTx {
    * witness signature.
    */
   signInput(index: number, secret32: Uint8Array): Uint8Array {
-    const sighash = this.sighashV0(index);
     // The house ECDSA call (the 2026-12-05 prehash discipline): the
     // sighash IS the digest — prehash: false — RFC-6979 + low-S, DER
     // straight out of the signer.
-    const der = secp256k1.sign(sighash, secret32, { prehash: false, format: "der" });
-    const withType = new Uint8Array(der.length + 1);
-    withType.set(der);
-    withType.set([SIGHASH_ALL], der.length);
-    this.inputs[index]!.sig = withType;
-    return withType;
+    const der = secp256k1.sign(this.sighashV0(index), secret32, { prehash: false, format: "der" });
+    return this.applyWitnessSig(index, der);
+  }
+
+  /**
+   * THE ASYNC TWIN (mobile, owner order 2026-12-06 — the UI freeze):
+   * identical bytes to signInput, but the RFC-6979 ECDSA runs through
+   * the injected `signer` (the mobile app passes its native-module
+   * signer so the ~660 ms-per-sign JS-thread lock moves to the
+   * NativeModules thread; the default signer is noble — the exact
+   * sync path, for tests + the web wallet).
+   */
+  async signInputAsync(
+    index: number,
+    secret32: Uint8Array,
+    signer: (sighash: Uint8Array, secret32: Uint8Array) => Promise<Uint8Array> = async (h, s) =>
+      new Uint8Array(
+        secp256k1.sign(h, s, { prehash: false, format: "der" }) as unknown as Uint8Array,
+      ),
+  ): Promise<Uint8Array> {
+    const der = await signer(this.sighashV0(index), secret32);
+    return this.applyWitnessSig(index, der);
   }
 
   /** Verify a signature (DER + hashtype) against input `index` of

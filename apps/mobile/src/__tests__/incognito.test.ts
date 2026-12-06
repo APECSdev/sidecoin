@@ -1,3 +1,4 @@
+import { markDashboardReady } from "../lib/ui-ready";
 // apps/mobile/src/__tests__/incognito.test.ts
 //
 // The Incognito controller — FUSIONS FIRST (owner order 2026-12-05:
@@ -28,6 +29,7 @@ const mockRunnerInstances: Array<{
 }> = [];
 jest.mock("../fusion/runner", () => ({
   setFusionLiveness: jest.fn(),
+  fusionWarn: jest.fn(),
   FusionRunner: class {
     deps: { emit: (event: unknown) => void };
     start: ReturnType<typeof jest.fn>;
@@ -54,6 +56,8 @@ const mockLoadWallet = loadWallet as jest.MockedFunction<typeof loadWallet>;
 
 const VALID_12 =
   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+beforeAll(markDashboardReady);
 
 beforeEach(async () => {
   await AsyncStorage.clear();

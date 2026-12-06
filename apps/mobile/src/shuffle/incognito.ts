@@ -26,7 +26,9 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { canShuffleAtAnyTier } from "@sidecoin/shared";
 import { loadWallet } from "../keystore";
 import { startKeepAlive, stopKeepAlive } from "../keepalive";
-import { setFusionLiveness } from "../fusion/runner";
+import { setFusionLiveness, fusionWarn } from "../fusion/runner";
+import { nativeCryptoOk } from "../lib/native-crypto";
+import { waitForDashboardReady } from "../lib/ui-ready";
 import { ShuffleChurnDriver, type ChurnInput, type ShuffleChurnEvent } from "./round-driver";
 import {
   FusionRunner,
@@ -454,6 +456,13 @@ async function startMachine(): Promise<ArmOutcome> {
     error: null,
     sessionStartedAt: Date.now(),
   });
+  // THE DASHBOARD-READY GATE (owner order 2026-12-06, ultimatum
+  // edition: "COMPLETELY DELAY THE PROCESS UNTIL THE DASHBOARD IS 100%
+  // LOADED"). The machine holds here — no scan, no parity battery, no
+  // arm — until the first screen has fully loaded + settled. Every
+  // entry path (the Settings toggle + the launch resume) funnels
+  // through startMachine, so one gate covers both.
+  await waitForDashboardReady();
   const wallet = await loadWallet({ authenticate: false });
   if (!wallet) {
     cycleBusy = false;
@@ -490,6 +499,16 @@ async function startMachine(): Promise<ArmOutcome> {
   });
   activeFusionRunner = runner;
   setFusionLiveness(true);
+  // THE NATIVE-CRYPTO PARITY GATE runs now, ahead of the first scan:
+  // native + noble are double-computed once per process and compared
+  // byte-for-byte (any mismatch → permanent noble fallback — a wrong
+  // byte can never ship). The result lands in the diag ring: the
+  // on-device receipt that the off-JS-thread crypto path is live.
+  void nativeCryptoOk(wallet.mnemonic).then((ok) => {
+    fusionWarn(
+      `[fusion] native crypto: ${ok ? "on (off-JS-thread)" : "noble fallback (JS)"}`,
+    );
+  });
   // THE FOREGROUND SERVICE (owner order 2026-12-05): the engine must
   // survive screen-off Doze + backgrounding — the user cannot be
   // expected to keep the app in the foreground during a round.

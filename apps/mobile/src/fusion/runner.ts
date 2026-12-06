@@ -37,8 +37,8 @@ import {
   shufflePublicKeyHex,
   buildFusionPlayer,
   fusionComponentAmounts,
-  pregenerateFusionComponentCrypto,
   allocateFusionOutputsV2,
+  randomPedersenNonce,
   randomOutputsForTier,
   RandomOutputsResult,
   fuzzExcessSats,
@@ -73,10 +73,17 @@ import {
   FUSION_SIGS_KIND,
   FUSION_TX_KIND,
   type FusionAnnouncementParams,
+  type FusionComponentPrecomputed,
   type FusionPlayerInput,
   type FusionPlayerMaterial,
   type NostrEvent,
 } from "@sidecoin/shared";
+import {
+  deriveShuffleKeyCached,
+  pedersenCommitNative,
+  getPublicKeyNative,
+  signDerNative,
+} from "../lib/native-crypto";
 
 import { getL1Utxos, type UtxosResult } from "../api";
 import { ShuffleRelayPool } from "../shuffle/relay-pool";
@@ -99,6 +106,12 @@ function warn(message: string): void {
       void AsyncStorage.setItem(DIAG_KEY, JSON.stringify(diagLines)).catch(() => {});
     }, 2_000);
   }
+}
+
+/** The diag-ring writer, exported for the machine controller (the
+ *  arm-time native-crypto parity receipt). */
+export function fusionWarn(message: string): void {
+  warn(message);
 }
 import {
   fetchScanUtxos,
@@ -405,6 +418,13 @@ export class FusionRunner {
    *  yields. */
   private lastLivenessTouch = 0;
 
+  /** The injected ECDSA signer — native off-thread when the parity
+   *  gate passed, noble otherwise (byte-identical either way). */
+  private nativeSigner = async (
+    sighash: Uint8Array,
+    secret32: Uint8Array,
+  ): Promise<Uint8Array> => signDerNative(sighash, secret32, this.deps.mnemonic);
+
   private async touchLiveness(): Promise<void> {
     const now = this.nowMs();
     if (now - this.lastLivenessTouch < 15_000) return;
@@ -503,8 +523,9 @@ export class FusionRunner {
       const utxo = crumbs[i]!;
       const key = signingKeyForCoin(utxo, keys);
       if (!key) throw new Error("No Signing Key Found for a Toxic Crumb");
-      tx.signInput(i, key.privateKey);
-      // YIELD between signs (each is a ~660 ms JS-thread block).
+      await tx.signInputAsync(i, key.privateKey, this.nativeSigner);
+      // YIELD between signs (belt-and-braces — the native sign is
+      // ~1-5 ms, but the noble fallback path still needs the yield).
       await FusionRunner.yieldToUI();
     }
     const txid = await fusionBroadcast(tx.toHex(), this.chainUrl);
@@ -555,7 +576,7 @@ export class FusionRunner {
     const registry = new ShuffleAddressRegistry();
     await registry.load();
     const index = registry.nextIndex();
-    const key = deriveShuffleKey(this.deps.mnemonic, network, index);
+    const key = await deriveShuffleKeyCached(this.deps.mnemonic, network, index);
     registry.record(key.address, index);
 
     const totalSats = live.reduce((sum, l) => sum + l.utxo.valueSats, 0n);
@@ -578,8 +599,9 @@ export class FusionRunner {
       0,
     );
     for (let i = 0; i < live.length; i += 1) {
-      tx.signInput(i, live[i]!.secretKey);
-      // YIELD between signs (each is a ~660 ms JS-thread block).
+      await tx.signInputAsync(i, live[i]!.secretKey, this.nativeSigner);
+      // YIELD between signs (each is a ~660 ms JS-thread block on the
+      // noble fallback path).
       await FusionRunner.yieldToUI();
     }
     const txid = await fusionBroadcast(tx.toHex(), this.chainUrl);
@@ -720,13 +742,31 @@ export class FusionRunner {
       outputs.outputs,
       Math.max(nBlanks, 0),
     );
-    const precomputed = await pregenerateFusionComponentCrypto(
-      componentAmounts,
-      async () => {
-        await FusionRunner.yieldToUI();
-        await this.touchLiveness();
-      },
-    );
+    // THE NATIVE PRE-PASS: the per-component Pedersen commitment +
+    // communication pubkey run through the native module (off the JS
+    // thread — each was a ~200-600 ms lock in pure JS), with the
+    // touch-priority yield + liveness touch between items. The random
+    // scalars stay JS-side (cheap); only the slow point-math goes
+    // native. Byte-identical results either way (the wrapper's parity
+    // gate), same FusionComponentPrecomputed shape the shared pure
+    // generator produces — pinned by its own test.
+    const precomputed: FusionComponentPrecomputed[] = [];
+    for (const amount of componentAmounts) {
+      const nonce = randomPedersenNonce();
+      const commitmentHex = await pedersenCommitNative(
+        nonce,
+        amount,
+        this.deps.mnemonic,
+      );
+      const commSecret = randomPedersenNonce();
+      const commPubHex = await getPublicKeyNative(
+        hexToBytes(commSecret.toString(16).padStart(64, "0")),
+        this.deps.mnemonic,
+      );
+      precomputed.push({ nonce, commitmentHex, commSecret, commPubHex });
+      await FusionRunner.yieldToUI();
+      await this.touchLiveness();
+    }
 
     let attempt: AttemptState = {
       material: buildFusionPlayer(
@@ -925,9 +965,10 @@ export class FusionRunner {
         throw new Error("Skeleton Input Pubkey ≠ Our Declared Pubkey");
       }
       // YIELD around each heavy op — a secp256k1 sign is ~660 ms of
-      // continuous JS-thread lock on-device (the owner's 100% freeze).
+      // continuous JS-thread lock on-device on the noble fallback
+      // path (the owner's 100% freeze).
       await FusionRunner.yieldToUI();
-      const der = tx.signInput(index, mine.secretKey);
+      const der = await tx.signInputAsync(index, mine.secretKey, this.nativeSigner);
       await FusionRunner.yieldToUI();
       if (!tx.verifySigAt(index, der)) {
         throw new Error("Local Signature Verification Failed");
@@ -1071,12 +1112,15 @@ export class FusionRunner {
       const registry = new ShuffleAddressRegistry();
       await registry.load();
       const network = this.deps.network as NetworkId;
-      registry.recordMany(
-        minted.map((m) => ({
-          address: deriveShuffleKey(this.deps.mnemonic, network, m.index).address,
-          index: m.index,
-        })),
-      );
+      const recorded: { address: string; index: number }[] = [];
+      for (const m of minted) {
+        // The cache makes the completion persist a pure lookup — no
+        // re-derivation storm at round end (15-20 keys were ~10 s of
+        // JS lock on the noble path).
+        const key = await deriveShuffleKeyCached(this.deps.mnemonic, network, m.index);
+        recorded.push({ address: key.address, index: m.index });
+      }
+      registry.recordMany(recorded);
       const raw = await AsyncStorage.getItem(RECEIPTS_KEY);
       const list = raw === null ? [] : (JSON.parse(raw) as PersistedFusionOutput[]);
       const depth = this.roundsCompleted;
@@ -1390,7 +1434,7 @@ export class FusionRunner {
     const minted: { address: string; index: number }[] = [];
     for (let i = 0; i < chunks; i += 1) {
       const index = base + i;
-      const key = deriveShuffleKey(this.deps.mnemonic, networkId, index);
+      const key = await deriveShuffleKeyCached(this.deps.mnemonic, networkId, index);
       minted.push({ address: key.address, index });
       outputs.push({
         scriptHex: bytesToHex(key.scriptPubKey),
@@ -1402,7 +1446,7 @@ export class FusionRunner {
       await this.touchLiveness();
     }
     {
-      const key = deriveShuffleKey(this.deps.mnemonic, networkId, base + chunks);
+      const key = await deriveShuffleKeyCached(this.deps.mnemonic, networkId, base + chunks);
       minted.push({ address: key.address, index: base + chunks });
       outputs.push({ scriptHex: bytesToHex(key.scriptPubKey), amountSats: change });
     }
@@ -1424,7 +1468,7 @@ export class FusionRunner {
       0,
     );
     await FusionRunner.yieldToUI();
-    tx.signInput(0, key.privateKey);
+    await tx.signInputAsync(0, key.privateKey, this.nativeSigner);
     const txid = await fusionBroadcast(tx.toHex(), this.chainUrl);
     // Broadcast SUCCEEDED — now the fragments are real: record the
     // minted keys so the scan sees the coins.
@@ -1502,7 +1546,7 @@ export class FusionRunner {
     for (let i = 0; i < amounts.length; i += 1) {
       const amountSats = amounts[i]!;
       const index = base + i;
-      const key = deriveShuffleKey(this.deps.mnemonic, network, index);
+      const key = await deriveShuffleKeyCached(this.deps.mnemonic, network, index);
       const scriptHex = bytesToHex(key.scriptPubKey);
       outputs.push({ scriptHex, amountSats });
       this.mintedOutputs.push({

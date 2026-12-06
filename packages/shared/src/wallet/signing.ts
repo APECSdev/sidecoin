@@ -26,6 +26,7 @@ import { HDKey } from "@scure/bip32";
 import { mnemonicToSeedSync } from "@scure/bip39";
 import { sha256 } from "@noble/hashes/sha256";
 import { ripemd160 } from "@noble/hashes/ripemd160";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
 
 import type { NetworkId } from "../types/network";
 import { getNetworkOrThrow } from "../chain";
@@ -297,6 +298,53 @@ export const SHUFFLE_OUTPUT_ACCOUNT = 101;
  * @returns The shuffle SigningKey (private key, address, scriptPubKey)
  * @throws If the mnemonic is invalid or key derivation fails
  */
+/** The hex-encoded BIP-39 seed of a mnemonic (the mobile native-crypto
+ *  parity probe: the on-device seed comparison localizes a native
+ *  derivation divergence to the PBKDF2 stage vs the chain). */
+export function mnemonicSeedHex(mnemonic: string): string {
+  const bytes = mnemonicToSeedSync(normalizeMnemonic(mnemonic));
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/** The RAW BIP-32 private-key scalar at m/84'/{coinType}'/{account}'/0/{index}
+ *  — the shared-side FALLBACK twin the mobile native-crypto wrapper
+ *  (src/lib/native-crypto.ts) runs when the native module is absent
+ *  (Jest, iOS) or failed its first-use parity check. The exact same
+ *  math the derive*Key functions above use, without the address
+ *  tail (the wrapper assembles the full SigningKey either way). */
+export function derivePrivateKeyBytes(
+  mnemonic: string,
+  coinType: number,
+  account: number,
+  index: number,
+): Uint8Array {
+  const seed = mnemonicToSeedSync(normalizeMnemonic(mnemonic));
+  const root = HDKey.fromMasterSeed(seed);
+  const child = root.derive(`m/84'/${coinType}'/${account}'/0/${index}`);
+  if (!child.privateKey) {
+    throw new Error("Key derivation failed: HDKey produced no private key.");
+  }
+  return child.privateKey;
+}
+
+/** The noble RFC-6979 low-S DER ECDSA fallback (the wrapper's native
+ *  module produces byte-identical output — pinned by the parity gate). */
+export function signDerFallback(
+  msg32: Uint8Array,
+  priv32: Uint8Array,
+): Uint8Array {
+  return new Uint8Array(
+    secp256k1.sign(msg32, priv32, { prehash: false, format: "der" }),
+  );
+}
+
+/** The compressed 33-byte public key fallback. */
+export function compressedPublicKey(priv32: Uint8Array): Uint8Array {
+  return secp256k1.getPublicKey(priv32, true);
+}
+
 export function deriveShuffleKey(
   mnemonic: string,
   network: NetworkId,

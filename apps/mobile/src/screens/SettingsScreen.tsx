@@ -58,6 +58,13 @@ import {
   isIncognitoEnabled,
   setIncognitoEnabled,
 } from "../shuffle/incognito";
+import { BatterySheet } from "../components/BatterySheet";
+import { isBatteryExempt } from "../keepalive";
+
+/** The persisted "the battery sheet has been shown" gate (owner order
+ *  2026-12-06: PROMPT FIRST in a bottom sheet, once per install, only
+ *  on the interactive Incognito toggle-ON — never from a headless arm). */
+const BATTERY_SHEET_SEEN_KEY = "sidecoin.fusion.batterySheet.v1";
 
 /** The display-currency + language selector options (owner order
  * 2026-12-05). USD is live today (the eCash Farm spot); the other
@@ -129,6 +136,7 @@ export function SettingsScreen(): React.JSX.Element {
   // ONLY control for the churn — there is no start button anywhere.
   const [incognitoEnabled, setIncognitoEnabledState] = useState(false);
   const [incognitoBusy, setIncognitoBusy] = useState(false);
+  const [batterySheetOpen, setBatterySheetOpen] = useState(false);
   const [displayCurrency, setDisplayCurrency] = useState<string>("USD");
   const [language, setLanguage] = useState<string>("en");
   const biometricTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -314,14 +322,35 @@ export function SettingsScreen(): React.JSX.Element {
   // The Incognito toggle handler (owner order 2026-12-05). ON runs the
   // churn machine immediately; OFF aborts any live round (nothing is
   // spent on an abort — the driver's own rule).
+  // The Incognito toggle handler (owner order 2026-12-05). ON runs the
+  // churn machine immediately; OFF aborts any live round (nothing is
+  // spent on an abort — the driver's own rule). ON ALSO opens the
+  // battery bottom sheet ONCE (owner order 2026-12-06: prompt the user
+  // BEFORE any background permission ask — never a cold system dialog
+  // from the arm path; skipped when the exemption is already granted
+  // or the sheet was seen/dismissed before).
   const handleIncognitoChange = useCallback(async (next: boolean) => {
     setIncognitoBusy(true);
     try {
       await setIncognitoEnabled(next);
       setIncognitoEnabledState(next);
+      if (next) {
+        const seen = await AsyncStorage.getItem(BATTERY_SHEET_SEEN_KEY);
+        if (seen === null) {
+          const exempt = await isBatteryExempt();
+          if (!exempt) {
+            setBatterySheetOpen(true);
+          }
+        }
+      }
     } finally {
       setIncognitoBusy(false);
     }
+  }, []);
+
+  const closeBatterySheet = useCallback(() => {
+    setBatterySheetOpen(false);
+    void AsyncStorage.setItem(BATTERY_SHEET_SEEN_KEY, "seen").catch(() => {});
   }, []);
 
   const handleBiometricsChange = useCallback(
@@ -809,6 +838,15 @@ export function SettingsScreen(): React.JSX.Element {
 
       {/* Debug info hidden by default for a cleaner user-facing settings page. */}
       <DebugInfo usingDefault={usingDefault} />
+
+      {/* The battery-optimization bottom sheet (owner order 2026-12-06:
+          PROMPT FIRST — the system dialog only fires from the "Allow"
+          tap; shown once, on the interactive Incognito toggle-ON). */}
+      <BatterySheet
+        visible={batterySheetOpen}
+        onAllow={closeBatterySheet}
+        onDismiss={closeBatterySheet}
+      />
 
     </ScrollView>
   );

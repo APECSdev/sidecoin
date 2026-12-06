@@ -24,7 +24,11 @@
 //                        every pool size" (the "Toxic waste" label is retired)
 //   signingKeyForCoin    the key that controls one scanned coin
 
-import { type SigningKey, deriveShuffleKey, deriveSigningKey } from "@sidecoin/shared";
+import { type SigningKey } from "@sidecoin/shared";
+import {
+  deriveKeyCached,
+  deriveShuffleKeyCached,
+} from "../lib/native-crypto";
 import { getL1Utxos, type L1Network, type Utxo } from "../api";
 
 import { ShuffleAddressRegistry } from "./addresses";
@@ -42,22 +46,28 @@ export async function walletScanKeys(
   network: L1Network,
   yieldFn?: () => Promise<void>,
 ): Promise<SigningKey[]> {
-  const keys = [deriveSigningKey(mnemonic, network, 0)];
+  // THE NATIVE+CACHE PATH (owner order 2026-12-06 — the UI freeze):
+  // each derivation was a ~100-300 ms BIP32 chain on the JS thread —
+  // ~20 s of continuous lock for a 105-entry registry on every cycle.
+  // The cached wrapper derives ONCE per (network, account, index) on
+  // the NativeModules thread (with a first-use parity check against
+  // noble) and serves every later cycle from the in-memory Map.
+  const keys = [await deriveKeyCached(mnemonic, network, 0, 0)];
   const registry = new ShuffleAddressRegistry();
   await registry.load();
-  // YIELD-COMPATIBLE DERIVATION (owner order 2026-12-06 — the UI
-  // freeze): the registry can hold 100+ entries and each
-  // deriveShuffleKey is a BIP32-style HMAC chain + secp256k1 point
-  // derivation — ~20 s of CONTINUOUS JS-thread lock for 105 keys,
-  // freezing every tap in the app. Derive in batches of 8 with an
-  // optional yield between batches (the machine passes the runner's
-  // touch-priority yield + liveness touch; tests omit it and get the
-  // original tight loop).
   const entries = registry.addressesList();
   const BATCH = 8;
+  // ALWAYS yield between batches — the caller's yieldFn when given,
+  // a plain timer yield otherwise. The tight loop serves nobody: the
+  // dashboard calls this WITHOUT a yieldFn at mount, and on the noble
+  // fallback path each derivation is a ~100-300 ms JS-thread block —
+  // the multi-second launch freeze (live capture 13:12-13:15: the arm
+  // timer queued behind the dashboard's cold scan for 3 minutes).
+  const defaultYield = () => new Promise<void>((r) => setTimeout(r, 0));
+  const yieldBetween = yieldFn ?? defaultYield;
   for (let i = 0; i < entries.length; i += 1) {
-    keys.push(deriveShuffleKey(mnemonic, network, entries[i]!.index));
-    if (yieldFn !== undefined && (i + 1) % BATCH === 0) await yieldFn();
+    keys.push(await deriveShuffleKeyCached(mnemonic, network, entries[i]!.index));
+    if ((i + 1) % BATCH === 0) await yieldBetween();
   }
   return keys;
 }
