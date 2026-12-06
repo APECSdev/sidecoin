@@ -61,6 +61,7 @@ import {
   FUSION_GIFT_WRAP_KIND,
   FUSION_REGISTER_KIND,
   FUSION_ROUND_KIND,
+  FUSION_ROUND_PART_KIND,
   FUSION_SIGS_KIND,
   FUSION_TX_KIND,
   type FusionAnnouncementParams,
@@ -320,7 +321,7 @@ export class FusionRunner {
           limit: 0,
         },
         {
-          kinds: [FUSION_ROUND_KIND, FUSION_TX_KIND],
+          kinds: [FUSION_ROUND_KIND, FUSION_ROUND_PART_KIND, FUSION_TX_KIND],
           authors: FUSION_COORDINATOR_PINS,
           limit: 0,
         },
@@ -1213,6 +1214,18 @@ export class FusionRunner {
    */
   private wakeResolve: (() => void) | null = null;
 
+  /**
+   * THE PARTS COLLECTOR (the RN large-frame bypass): kind-21018 slices
+   * of the round event, reassembled by roundKey. When a round's parts
+   * are complete, the full content is injected into the inbox as a
+   * synthetic 21015 — the phase loop routes it through the normal
+   * signature path and NO large frame ever crosses the RN bridge.
+   */
+  private readonly roundParts = new Map<
+    string,
+    { of: number; chunks: Map<number, string> }
+  >();
+
   private waitForEventsOrTick(ms: number): Promise<void> {
     return new Promise<void>((resolve) => {
       let settled = false;
@@ -1234,10 +1247,54 @@ export class FusionRunner {
     this.seen.add(event.id);
     if (this.seen.size > 5_000) this.seen.clear();
     warn(`[fusion] recv kind=${event.kind} id=${event.id.slice(0, 8)}`);
-    this.inbox.push(event);
+    if (event.kind === FUSION_ROUND_PART_KIND) {
+      this.collectRoundPart(event);
+    } else {
+      this.inbox.push(event);
+    }
     // The loop wakes on the event itself — timer-free at the critical
     // instant (the skeleton frame that kills setTimeout chains).
     this.wakeResolve?.();
+  }
+
+  /** Collect one 21018 slice; inject the reassembled round when complete. */
+  private collectRoundPart(event: NostrEvent): void {
+    let part: { roundKey?: unknown; part?: unknown; of?: unknown; chunk?: unknown };
+    try {
+      part = JSON.parse(event.content) as typeof part;
+    } catch {
+      return;
+    }
+    const roundKeyHex =
+      typeof part.roundKey === "string" ? (part.roundKey as string) : null;
+    const index = typeof part.part === "number" ? (part.part as number) : -1;
+    const of = typeof part.of === "number" ? (part.of as number) : 0;
+    const chunk = typeof part.chunk === "string" ? (part.chunk as string) : null;
+    if (roundKeyHex === null || index < 0 || of <= 0 || index >= of || chunk === null) {
+      return;
+    }
+    let entry = this.roundParts.get(roundKeyHex);
+    if (entry === undefined || entry.of !== of) {
+      entry = { of, chunks: new Map() };
+      this.roundParts.set(roundKeyHex, entry);
+    }
+    entry.chunks.set(index, chunk);
+    if (entry.chunks.size < of) return;
+    // Complete — concatenate in order + inject the synthetic round event.
+    let content = "";
+    for (let i = 0; i < of; i += 1) {
+      const piece = entry.chunks.get(i);
+      if (piece === undefined) return;
+      content += piece;
+    }
+    this.roundParts.delete(roundKeyHex);
+    warn(`[fusion] round parts complete: ${of} slice(s) reassembled (${content.length} bytes)`);
+    this.inbox.push({
+      ...event,
+      kind: FUSION_ROUND_KIND,
+      id: `reassembled-${event.id}`,
+      content,
+    });
   }
 
   private drainSeen(): NostrEvent[] {

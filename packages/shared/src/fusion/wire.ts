@@ -47,6 +47,15 @@ export const FUSION_REGISTER_KIND = 21012;
 export const FUSION_COMPONENT_KIND = 21013;
 export const FUSION_REPLY_KIND = 21014;
 export const FUSION_ROUND_KIND = 21015;
+/**
+ * THE RN LARGE-FRAME BYPASS (2026-12-05): RN's WebSocket bridge kills
+ * the JS runtime when a large (~20 KB) text frame lands (five device
+ * captures — every round skeleton, zero exceptions). The serve
+ * re-publishes the identical round-event content in ≤ 8 KB slices on
+ * this kind; the mobile player reassembles the parts into the full
+ * round event and never receives a large frame.
+ */
+export const FUSION_ROUND_PART_KIND = 21018;
 export const FUSION_SIGS_KIND = 21016;
 export const FUSION_TX_KIND = 21017;
 /** NIP-59 gift wraps (the sealed unicast transport). */
