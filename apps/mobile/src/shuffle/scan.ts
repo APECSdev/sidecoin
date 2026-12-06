@@ -40,12 +40,24 @@ import {
 export async function walletScanKeys(
   mnemonic: string,
   network: L1Network,
+  yieldFn?: () => Promise<void>,
 ): Promise<SigningKey[]> {
   const keys = [deriveSigningKey(mnemonic, network, 0)];
   const registry = new ShuffleAddressRegistry();
   await registry.load();
-  for (const { index } of registry.addressesList()) {
-    keys.push(deriveShuffleKey(mnemonic, network, index));
+  // YIELD-COMPATIBLE DERIVATION (owner order 2026-12-06 — the UI
+  // freeze): the registry can hold 100+ entries and each
+  // deriveShuffleKey is a BIP32-style HMAC chain + secp256k1 point
+  // derivation — ~20 s of CONTINUOUS JS-thread lock for 105 keys,
+  // freezing every tap in the app. Derive in batches of 8 with an
+  // optional yield between batches (the machine passes the runner's
+  // touch-priority yield + liveness touch; tests omit it and get the
+  // original tight loop).
+  const entries = registry.addressesList();
+  const BATCH = 8;
+  for (let i = 0; i < entries.length; i += 1) {
+    keys.push(deriveShuffleKey(mnemonic, network, entries[i]!.index));
+    if (yieldFn !== undefined && (i + 1) % BATCH === 0) await yieldFn();
   }
   return keys;
 }
@@ -64,11 +76,27 @@ export async function fetchScanUtxos(
 ): Promise<ScanUtxosResult> {
   const utxos: Utxo[] = [];
   let truncated = false;
-  for (const key of keys) {
-    const result = await getL1Utxos(key.address, {}, network);
-    utxos.push(...result.utxos);
-    if (result.truncated) truncated = true;
-  }
+  // BOUNDED-PARALLEL FETCHES (live lesson 2026-12-06: a serial scan of
+  // a burned registry — 115 addresses — parked the engine's attempt
+  // for minutes; every address costs a full round-trip and the fetches
+  // are independent). Order is preserved by index; failures surface
+  // exactly like the serial form (per-address, via getL1Utxos's own
+  // error contract).
+  const CONCURRENCY = 8;
+  const results: Utxo[][] = new Array(keys.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(CONCURRENCY, keys.length) }, async () => {
+    for (;;) {
+      const i = next;
+      next += 1;
+      if (i >= keys.length) return;
+      const result = await getL1Utxos(keys[i]!.address, {}, network);
+      results[i] = result.utxos;
+      if (result.truncated) truncated = true;
+    }
+  });
+  await Promise.all(workers);
+  for (const list of results) utxos.push(...(list ?? []));
   return { utxos, truncated };
 }
 

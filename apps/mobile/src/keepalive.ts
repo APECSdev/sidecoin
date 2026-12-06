@@ -14,6 +14,7 @@ import { NativeModules, PermissionsAndroid, Platform } from "react-native";
 interface KeepAliveNative {
   start(statusText: string): void;
   stop(): void;
+  requestBatteryExemption(): void;
 }
 
 const KeepAlive = (NativeModules as { KeepAlive?: KeepAliveNative }).KeepAlive;
@@ -38,6 +39,10 @@ async function requestNotificationPermission(): Promise<void> {
 export function startKeepAlive(statusText: string): void {
   try {
     void requestNotificationPermission();
+    // One-time Doze exemption ask (owner order 2026-12-06 — the
+    // machine's sockets + timers get throttled on every screen-off
+    // without it). Native-gated to fire once, from the foreground.
+    KeepAlive?.requestBatteryExemption?.();
     KeepAlive?.start(statusText);
   } catch {
     // Never block the engine on the service bridge.

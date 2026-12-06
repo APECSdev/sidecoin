@@ -33,6 +33,8 @@ import {
   blindSign,
   verifyAmountOpening,
   sumCommitments,
+  fusionComponentAmounts,
+  pregenerateFusionComponentCrypto,
   type FusionTxInput,
 } from "../fusion";
 import {
@@ -260,6 +262,50 @@ function realInput(): FusionPlayerInput {
 }
 
 describe("fusion player — the full material + issuance chain", () => {
+  it("accepts pre-generated component crypto (the mobile UI-yield path) and produces a valid player", async () => {
+    const input = realInput();
+    const feeIn = 2n * 68n;
+    const feeOut = 2n * 31n * 2n;
+    const outputs = [
+      { scriptHex: "0014" + "11".repeat(20), amountSats: 100_000n },
+      {
+        scriptHex: "0014" + "22".repeat(20),
+        amountSats: 200_000n - 500n - feeIn - feeOut - 100_000n,
+      },
+    ];
+    const nBlanks = 23 - 1 - 2;
+    const amounts = fusionComponentAmounts(PARAMS, [input], outputs, nBlanks);
+    expect(amounts).toHaveLength(23);
+    let yields = 0;
+    const precomputed = await pregenerateFusionComponentCrypto(amounts, async () => {
+      yields += 1;
+    });
+    expect(precomputed).toHaveLength(23);
+    expect(yields).toBe(23); // one yield per component — the UI stays alive
+    const material = buildFusionPlayer(PARAMS, [input], outputs, 500, {
+      precomputed,
+    });
+    expect(material.components).toHaveLength(23);
+    // The precomputed items were consumed IN ORDER: every commitment
+    // is the item the pre-pass generated for that component amount.
+    for (let i = 0; i < 23; i += 1) {
+      expect(material.registration.commitments[i]!.pedersenHex).toBe(
+        precomputed[i]!.commitmentHex,
+      );
+      expect(material.registration.commitments[i]!.commKeyHex).toBe(
+        precomputed[i]!.commPubHex,
+      );
+      expect(material.openings[i]!.nonce).toBe(precomputed[i]!.nonce);
+    }
+    // The material remains a VALID player: the homomorphic sum opens
+    // to the declared excess.
+    const summed = sumCommitments(
+      material.registration.commitments.map((c) => c.pedersenHex),
+    );
+    const totalNonce = material.openings.reduce((s, o) => s + o.nonce, 0n);
+    expect(verifyAmountOpening(summed, totalNonce, BigInt(500))).toBe(true);
+  });
+
   it("builds a 23-component player with exact-sum arithmetic", () => {
     const input = realInput();
     const feeIn = 2n * 68n;

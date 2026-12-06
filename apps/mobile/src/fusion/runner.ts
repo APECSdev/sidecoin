@@ -28,6 +28,7 @@
 //     merged relays — keep receiving briefly before restarting clean.
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { InteractionManager } from "react-native";
 import { bytesToHex, hexToBytes, randomBytes } from "@noble/hashes/utils";
 
 import {
@@ -35,6 +36,8 @@ import {
   fusionTierName,
   shufflePublicKeyHex,
   buildFusionPlayer,
+  fusionComponentAmounts,
+  pregenerateFusionComponentCrypto,
   allocateFusionOutputsV2,
   randomOutputsForTier,
   RandomOutputsResult,
@@ -375,7 +378,38 @@ export class FusionRunner {
    * press handlers + renders run between the blocks.
    */
   private static async yieldToUI(): Promise<void> {
-    await new Promise<void>((resolve) => setTimeout(resolve, 16));
+    // TOUCH-PRIORITY YIELD (owner order 2026-12-06 — the UI lag):
+    // InteractionManager hands pending touches/gestures the queue
+    // BEFORE we resume, so a tap during a crypto chunk lands inside
+    // ~16 ms instead of waiting the chunk out. The 16 ms timer side
+    // of the race is the ALWAYS-fires fallback — the keyguard lesson
+    // (gotcha 8): runAfterInteractions NEVER fires when no frames
+    // render (screen off / locked), and a bare await of it would hang
+    // the machine exactly when it runs unattended.
+    await Promise.race([
+      new Promise<void>((resolve) => {
+        InteractionManager.runAfterInteractions(() => resolve());
+      }),
+      new Promise<void>((resolve) => setTimeout(resolve, 16)),
+    ]);
+  }
+
+  /** The in-build liveness touch — TIME-GATED so the chunked loops
+   *  below can call it after every item without I/O spam: at most one
+   *  AsyncStorage write per 15 s. THE WATCHDOG GAP FIX (the 12:17
+   *  wedge): the attempt build previously had NO heartbeat writes
+   *  between awaitAnnouncement (30 s cadence) and the registration
+   *  loop, so a slow-but-healthy build was indistinguishable from a
+   *  dead thread and the native watchdog reloaded the runtime at
+   *  240 s mid-attempt. Every chunked loop now proves liveness as it
+   *  yields. */
+  private lastLivenessTouch = 0;
+
+  private async touchLiveness(): Promise<void> {
+    const now = this.nowMs();
+    if (now - this.lastLivenessTouch < 15_000) return;
+    this.lastLivenessTouch = now;
+    setFusionLiveness(true);
   }
 
   /** Adopt a fresh persisted session (same identity + announcement). */
@@ -402,7 +436,10 @@ export class FusionRunner {
    */
   private async sweepToxicCrumbs(): Promise<void> {
     const network = this.deps.network as "signet";
-    const keys = await walletScanKeys(this.deps.mnemonic, network);
+    const keys = await walletScanKeys(this.deps.mnemonic, network, async () => {
+      await FusionRunner.yieldToUI();
+      await this.touchLiveness();
+    });
     const scanned = await fetchScanUtxos(keys, network);
     // THE FLOOR COMES FROM THE LIVE ANNOUNCEMENT — never a hardcoded
     // tier (live capture 2026-12-06 06:53: the 100M-era fallback read
@@ -663,12 +700,41 @@ export class FusionRunner {
     const { input } = await this.buildInput(params);
     const outputs = await this.buildOutputs(params, input);
 
+    // PRE-GENERATE THE PER-COMPONENT CRYPTO IN A YIELDING LOOP (owner
+    // order 2026-12-06 — the UI freeze): buildFusionPlayer's 23
+    // component pushes each do a Pedersen commitment + a secp256k1
+    // point-multiply (~10-25 s of CONTINUOUS JS-thread lock on-device
+    // — the single worst freeze in the machine). Generating the
+    // nonce/commitment/commKey items up front with a yield between
+    // each keeps every tap responsive through the build; the builder
+    // then consumes them and only does cheap hashing. The amounts are
+    // the SAME pure fee math the builder applies per component.
+    const roundParams = { ...params, networkId: this.deps.network };
+    const nBlanks =
+      params.componentsPerPlayer -
+      (this.currentInputs ?? [input]).length -
+      outputs.outputs.length;
+    const componentAmounts = fusionComponentAmounts(
+      roundParams,
+      this.currentInputs ?? [input],
+      outputs.outputs,
+      Math.max(nBlanks, 0),
+    );
+    const precomputed = await pregenerateFusionComponentCrypto(
+      componentAmounts,
+      async () => {
+        await FusionRunner.yieldToUI();
+        await this.touchLiveness();
+      },
+    );
+
     let attempt: AttemptState = {
       material: buildFusionPlayer(
-        { ...params, networkId: this.deps.network },
+        roundParams,
         this.currentInputs ?? [input],
         outputs.outputs,
         outputs.excess,
+        { precomputed },
       ),
       input,
       noncePoints: null,
@@ -1129,7 +1195,14 @@ export class FusionRunner {
     params: FusionAnnouncementParams,
   ): Promise<{ inputs: FusionPlayerInput[] } | null> {
     const network = this.deps.network as "signet";
-    const keys = await walletScanKeys(this.deps.mnemonic, network);
+    // YIELD + liveness through the 105-key derivation (owner order
+    // 2026-12-06): the scan keys are ~20 s of continuous lock, and
+    // the build previously proved NO liveness — the watchdog could
+    // not tell a healthy slow build from a dead thread.
+    const keys = await walletScanKeys(this.deps.mnemonic, network, async () => {
+      await FusionRunner.yieldToUI();
+      await this.touchLiveness();
+    });
     const scanned = await fetchScanUtxos(keys, network);
     const feeIn = inputComponentFeeSats(params);
     const feeOut = outputComponentFeeSats(params);
@@ -1264,7 +1337,10 @@ export class FusionRunner {
    */
   private async splitOversizeCoins(params: FusionAnnouncementParams): Promise<void> {
     const network = this.deps.network as "signet";
-    const keys = await walletScanKeys(this.deps.mnemonic, network);
+    const keys = await walletScanKeys(this.deps.mnemonic, network, async () => {
+      await FusionRunner.yieldToUI();
+      await this.touchLiveness();
+    });
     const scanned = await fetchScanUtxos(keys, network);
     const feeOut = outputComponentFeeSats(params);
     // The per-coin fit bound: outputs_fit × (tier + MIN_OUTPUT + fee).
@@ -1320,6 +1396,10 @@ export class FusionRunner {
         scriptHex: bytesToHex(key.scriptPubKey),
         amountSats: chunkTarget,
       });
+      // YIELD between fragment-key derivations (each is a secp256k1
+      // point op — the 16-key mint is a multi-second lock otherwise).
+      await FusionRunner.yieldToUI();
+      await this.touchLiveness();
     }
     {
       const key = deriveShuffleKey(this.deps.mnemonic, networkId, base + chunks);

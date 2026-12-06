@@ -189,11 +189,79 @@ export class FusionPlayerMaterial {
  * engine's fee-arithmetic check, caught at build time instead of at
  * assembly). Every output must clear dust.
  */
+/** Pre-generated per-component crypto (the UI-yield path): the
+ *  Pedersen nonce/commitment + the communication key pair for one
+ *  component, produced by `pregenerateFusionComponentCrypto` in a
+ *  yielding loop so the JS thread can service touches between the
+ *  ~expensive ops. When `precomputed` is passed to
+ *  buildFusionPlayer, push() consumes items in EXACT component order
+ *  (inputs, then outputs, then blanks) and only does cheap hashing.
+ *  Default (absent): the builder computes everything inline, exactly
+ *  as before — the pure sync path every existing test pins. */
+export interface FusionComponentPrecomputed {
+  nonce: ReturnType<typeof randomPedersenNonce>;
+  commitmentHex: string;
+  commSecret: bigint;
+  commPubHex: string;
+}
+
+/** The per-component Pedersen commit amounts in the builder's EXACT
+ *  push order (inputs, then outputs, then blanks) — a pure function
+ *  over the same fee math buildFusionPlayer applies, so the
+ *  pre-generation can commit to the right amount before the build. */
+export function fusionComponentAmounts(
+  params: FusionRoundParams,
+  inputs: readonly FusionPlayerInput[],
+  outputs: readonly FusionPlayerOutput[],
+  nBlanks: number,
+): bigint[] {
+  const amounts: bigint[] = [];
+  for (const i of inputs) {
+    amounts.push(
+      componentCommitAmountSats("input", i.amountSats, inputComponentFeeSats(params)),
+    );
+  }
+  for (const o of outputs) {
+    amounts.push(
+      componentCommitAmountSats("output", o.amountSats, outputComponentFeeSats(params)),
+    );
+  }
+  for (let i = 0; i < nBlanks; i += 1) {
+    amounts.push(componentCommitAmountSats("blank", 0n, 0n));
+  }
+  return amounts;
+}
+
+/** Pre-generate the per-component crypto in a YIELDING loop (the
+ *  owner's UI-freeze order 2026-12-06: a 23-component build is
+ *  ~10-25 s of continuous secp256k1 point-multiply work on-device —
+ *  the single biggest JS-thread freeze in the machine; a bare setTimeout
+ *  yield keeps taps alive between items). `yieldFn` is awaited after
+ *  every item; pass a no-op (or omit it) for the sync path in tests. */
+export async function pregenerateFusionComponentCrypto(
+  amounts: readonly bigint[],
+  yieldFn?: () => Promise<void>,
+): Promise<FusionComponentPrecomputed[]> {
+  const items: FusionComponentPrecomputed[] = [];
+  for (const amount of amounts) {
+    const nonce = randomPedersenNonce();
+    const commitmentHex = commitAmount(nonce, amount);
+    const commSecret = randomScalar();
+    const commPubHex = bytesToHex(
+      secp256k1.getPublicKey(scalarToBytes(commSecret), true),
+    );
+    items.push({ nonce, commitmentHex, commSecret, commPubHex });
+    if (yieldFn !== undefined) await yieldFn();
+  }
+  return items;
+}
+
 export function buildFusionPlayer(
   params: FusionRoundParams,
   inputs: readonly FusionPlayerInput[],
   outputs: readonly FusionPlayerOutput[],
   declaredExcess: number,
+  opts?: { precomputed?: readonly FusionComponentPrecomputed[] },
 ): FusionPlayerMaterial {
   if (inputs.length === 0) throw new Error("a fusion player needs at least one input");
   if (outputs.length === 0) throw new Error("a fusion player needs at least one output");
@@ -229,6 +297,7 @@ export function buildFusionPlayer(
   const commitments: FusionComponentCommitment[] = [];
   const components: FusionComponent[] = [];
   const commSecrets: bigint[] = [];
+  let pushCount = 0;
 
   const push = (
     kind: "input" | "output" | "blank",
@@ -243,10 +312,12 @@ export function buildFusionPlayer(
           ? outputComponentFeeSats(params)
           : 0n;
     const amount = componentCommitAmountSats(kind, valueSats, fee);
-    const nonce = randomPedersenNonce();
-    const commitmentHex = commitAmount(nonce, amount);
-    const commSecret = randomScalar();
-    const commPub = bytesToHex(secp256k1.getPublicKey(scalarToBytes(commSecret), true));
+    const pre = opts?.precomputed?.[pushCount];
+    const nonce = pre?.nonce ?? randomPedersenNonce();
+    const commitmentHex = pre?.commitmentHex ?? commitAmount(nonce, amount);
+    const commSecret = pre?.commSecret ?? randomScalar();
+    const commPub = pre?.commPubHex ?? bytesToHex(secp256k1.getPublicKey(scalarToBytes(commSecret), true));
+    pushCount += 1;
     const component: FusionComponent = {
       saltHex: bytesToHex(salt),
       body,
