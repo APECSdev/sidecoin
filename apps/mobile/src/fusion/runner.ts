@@ -591,7 +591,8 @@ export class FusionRunner {
         lastTouch = this.nowMs();
         setFusionLiveness(true);
       }
-      await this.sleep(500);
+      // EVENT-DRIVEN (the skeleton-kill fix).
+      await this.waitForEventsOrTick(500);
       const events = this.drainSeen();
       // Pick the LATEST fresh announcement (max created_at) — the inbox
       // can hold re-announces of an already-rolled round; joining a stale
@@ -777,7 +778,9 @@ export class FusionRunner {
           `[fusion] waiting for round: tick, inbox ${this.inbox.length}, seen ${this.seen.size}, deadline-in ${Math.max(0, deadlineMs - this.nowMs())}ms`,
         );
       }
-      await this.sleep(300);
+      // EVENT-DRIVEN (the skeleton-kill fix): wake on the socket event
+      // itself; the 300 ms timer is only the idle fallback.
+      await this.waitForEventsOrTick(300);
     }
   }
 
@@ -848,7 +851,11 @@ export class FusionRunner {
     const content = JSON.stringify(
       sigsContent(payload.sessionHashHex, entries),
     );
-    await this.sendGift(FUSION_SIGS_KIND, content);
+    // THE CRITICAL SEND — fully SYNCHRONOUS (the staged/async wrap is
+    // for the bulk phases; here the two signs + publish must leave the
+    // device inside the socket callback's event turn, BEFORE the large-
+    // frame timer-kill can strand a pending 16 ms yield).
+    this.sendGiftSync(FUSION_SIGS_KIND, content);
     let lastSubmit = this.nowMs();
 
     const deadline = this.nowMs() + SIGNATURE_TIMEOUT_MS;
@@ -861,7 +868,7 @@ export class FusionRunner {
         setFusionLiveness(true);
       }
       if (this.nowMs() - lastSubmit >= RETRY_MS) {
-        await this.sendGift(FUSION_SIGS_KIND, content);
+        this.sendGiftSync(FUSION_SIGS_KIND, content);
         lastSubmit = this.nowMs();
       }
       const events = this.drainSeen();
@@ -917,7 +924,12 @@ export class FusionRunner {
         });
         return;
       }
-      await this.sleep(300);
+      // EVENT-DRIVEN (the skeleton-kill fix) + the liveness touch.
+      if (this.nowMs() - lastTouch >= 30_000) {
+        lastTouch = this.nowMs();
+        setFusionLiveness(true);
+      }
+      await this.waitForEventsOrTick(300);
     }
   }
 
@@ -1081,6 +1093,33 @@ export class FusionRunner {
   }
 
   /**
+   * The SYNCHRONOUS send for the critical signature submission: the wrap
+   * (2 schnorr signs, ~600 ms) + publish complete inside the caller's
+   * event turn — no yields, no timers — so it survives the large-frame
+   * timer-kill that follows every round skeleton.
+   */
+  private sendGiftSync(kind: number, content: string): void {
+    const wrap = wrapFusionRumor({
+      senderSecretKey: this.sessionSecret,
+      kind,
+      content,
+      recipientPubkeyHex: this.pin,
+    });
+    warn(`[fusion] send kind=${kind} id=${wrap.id.slice(0, 8)} contentLen=${content.length}`);
+    void this.pool
+      .publish(wrap)
+      .then((outcomes) => {
+        const accepted = outcomes.filter((o) => o.ok).length;
+        warn(`[fusion] send kind=${kind} accepted=${accepted}/${outcomes.length}`);
+      })
+      .catch((error: unknown) => {
+        warn(
+          `[fusion] send kind=${kind} publish FAILED: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
+  }
+
+  /**
    * The UI-THAWING send (owner order 2026-12-05: "the UI will still go
    * 100% UNRESPONSIVE — IT MUST BE RESOLVED"): the wrap's TWO schnorr
    * signs (~250 ms each on-device) ran back-to-back synchronously — the
@@ -1161,6 +1200,34 @@ export class FusionRunner {
     }
   }
 
+  /**
+   * THE EVENT-DRIVEN WAKE (owner order 2026-12-05 — the skeleton-kill
+   * fix). Four device captures proved RN's WebSocket bridge KILLS the JS
+   * timer queue when a LARGE (~30 KB) text frame lands (every round
+   * skeleton; small frames survive): the loop's setTimeout chains die
+   * while the socket callback itself completes. So the loop must NEVER
+   * depend on timers at the critical moment — onEvent resolves the
+   * pending wake directly, and the first signature submission is fully
+   * synchronous (wrap + 2 signs + publish, ~600 ms) so it leaves the
+   * device BEFORE any timer could be needed.
+   */
+  private wakeResolve: (() => void) | null = null;
+
+  private waitForEventsOrTick(ms: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (this.wakeResolve === done) this.wakeResolve = null;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      this.wakeResolve = done;
+    });
+  }
+
   private onEvent(event: NostrEvent): void {
     // Dedup by id — all relays deliver everything five times.
     if (this.seen.has(event.id)) return;
@@ -1168,6 +1235,9 @@ export class FusionRunner {
     if (this.seen.size > 5_000) this.seen.clear();
     warn(`[fusion] recv kind=${event.kind} id=${event.id.slice(0, 8)}`);
     this.inbox.push(event);
+    // The loop wakes on the event itself — timer-free at the critical
+    // instant (the skeleton frame that kills setTimeout chains).
+    this.wakeResolve?.();
   }
 
   private drainSeen(): NostrEvent[] {
