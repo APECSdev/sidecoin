@@ -188,7 +188,7 @@ export function subscribeIncognito(listener: Listener): () => void {
 
 /** Fire-and-forget chain heads must never reject unhandled — an unhandled
  * rejection is FATAL on Hermes (the 2026-12-05 TextDecoder crash). */
-function guarded(chain: Promise<void>): void {
+function guarded(chain: Promise<unknown>): void {
   chain.catch((error) => {
     cycleBusy = false;
     publish({
@@ -442,8 +442,10 @@ async function nextCycle(): Promise<void> {
  * FUSIONS FIRST (owner order 2026-12-05): the machine drives the fusion
  * runner against the pinned signet fleet; the shuffle churn below
  * activates on the owner's later order. */
-async function startMachine(): Promise<void> {
-  if (cycleBusy) return;
+type ArmOutcome = "armed" | "no-wallet";
+
+async function startMachine(): Promise<ArmOutcome> {
+  if (cycleBusy) return "armed";
   cycleBusy = true;
   publish({
     running: true,
@@ -460,7 +462,12 @@ async function startMachine(): Promise<void> {
       status: "Waiting",
       statusDetail: "no wallet",
     });
-    return;
+    // LIVE FINDING 2026-12-06 (07:35 boot): the Android Keystore
+    // refuses to decrypt the keychain entry while the device is
+    // LOCKED, so a fresh process behind the keyguard reads NO WALLET.
+    // The arm must NOT burn on this — the caller retries until the
+    // device unlocks.
+    return "no-wallet";
   }
   const depthId = await getFusionDepthId();
   const depth =
@@ -482,6 +489,7 @@ async function startMachine(): Promise<void> {
   startKeepAlive("Incognito is fusing your coins in the background.");
   void runner.start();
   cycleBusy = false;
+  return "armed";
 }
 
 /** Settings calls this. TRUE starts the machine, FALSE stops it. */
@@ -501,7 +509,23 @@ export async function resumeIncognitoIfEnabled(): Promise<void> {
   const enabled = await readEnabled();
   publish({ enabled });
   if (enabled) {
-    guarded(startMachine());
+    const outcome = await startMachine().catch((error) => {
+      cycleBusy = false;
+      publish({
+        running: false,
+        activeInputOutpoint: null,
+        error: error instanceof Error ? error.message : String(error),
+        status: "failed",
+      });
+      return "armed" as ArmOutcome; // stop retrying on a real error
+    });
+    if (outcome === "no-wallet") {
+      // THE KEYGUARD RETRY: a locked device hides the keychain entry
+      // from fresh processes — one 30s-interval retry per attempt
+      // until the device unlocks; the armed machine then survives
+      // screen-off + relock (the mnemonic is session-cached).
+      setTimeout(() => void resumeIncognitoIfEnabled(), 30_000);
+    }
   }
 }
 
