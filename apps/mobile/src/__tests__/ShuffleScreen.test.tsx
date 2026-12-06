@@ -32,6 +32,7 @@ const mockRunnerInstances: Array<{
 }> = [];
 
 jest.mock("../fusion/runner", () => ({
+  setFusionLiveness: jest.fn(),
   FusionRunner: class {
     deps: { emit: (event: unknown) => void };
     start = jest.fn();

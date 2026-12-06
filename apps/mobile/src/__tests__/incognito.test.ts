@@ -27,6 +27,7 @@ const mockRunnerInstances: Array<{
   stop: ReturnType<typeof jest.fn>;
 }> = [];
 jest.mock("../fusion/runner", () => ({
+  setFusionLiveness: jest.fn(),
   FusionRunner: class {
     deps: { emit: (event: unknown) => void };
     start: ReturnType<typeof jest.fn>;

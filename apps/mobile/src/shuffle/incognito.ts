@@ -26,6 +26,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { canShuffleAtAnyTier } from "@sidecoin/shared";
 import { loadWallet } from "../keystore";
 import { startKeepAlive, stopKeepAlive } from "../keepalive";
+import { setFusionLiveness } from "../fusion/runner";
 import { ShuffleChurnDriver, type ChurnInput, type ShuffleChurnEvent } from "./round-driver";
 import {
   FusionRunner,
@@ -316,6 +317,7 @@ let cycleBusy = false;
 function stopMachine(): void {
   activeFusionRunner?.stop();
   activeFusionRunner = null;
+  setFusionLiveness(false);
   // Release the foreground service — nothing is running to keep alive.
   stopKeepAlive();
   activeDriver?.stop();
@@ -473,6 +475,7 @@ async function startMachine(): Promise<void> {
     targetRounds: depth.fusions,
   });
   activeFusionRunner = runner;
+  setFusionLiveness(true);
   // THE FOREGROUND SERVICE (owner order 2026-12-05): the engine must
   // survive screen-off Doze + backgrounding — the user cannot be
   // expected to keep the app in the foreground during a round.

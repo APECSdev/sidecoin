@@ -189,6 +189,23 @@ export interface PersistedFusionOutput {
 
 const RECEIPTS_KEY = "sidecoin.fusion.receipts.v1";
 const SESSION_KEY = "sidecoin.fusion.session.v1";
+/**
+ * The JS-liveness heartbeat the NATIVE watchdog reads (see
+ * FusionKeepAliveService): {at, running}. The runner touches it during
+ * every active phase; the controller writes running:false on any
+ * intentional stop. If the JS pipeline dies silently (the 2026-12-05
+ * incident class: the ANR trace showed the JS thread IDLE in
+ * Looper.pollOnce while the native sockets + service lived), the
+ * watchdog reloads the RN runtime and the session resume re-arms.
+ */
+const LIVENESS_KEY = "sidecoin.fusion.heartbeat.v1";
+
+export function setFusionLiveness(running: boolean): void {
+  void AsyncStorage.setItem(
+    LIVENESS_KEY,
+    JSON.stringify({ at: Date.now(), running }),
+  ).catch(() => {});
+}
 
 /** The resumable session (owner order 2026-12-05: an app update kills
  *  the process — the RESUME adopts the SAME sender identity + the live
@@ -530,6 +547,7 @@ export class FusionRunner {
 
   stop(): void {
     this.stopped = true;
+    setFusionLiveness(false);
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.pool.close();
@@ -566,8 +584,13 @@ export class FusionRunner {
   }
 
   private async awaitAnnouncement(): Promise<NostrEvent | null> {
+    let lastTouch = this.nowMs();
     for (;;) {
       if (this.stopped) return null;
+      if (this.nowMs() - lastTouch >= 30_000) {
+        lastTouch = this.nowMs();
+        setFusionLiveness(true);
+      }
       await this.sleep(500);
       const events = this.drainSeen();
       // Pick the LATEST fresh announcement (max created_at) — the inbox
@@ -749,6 +772,7 @@ export class FusionRunner {
       // last-executed statement if it happens again.
       if (this.nowMs() - lastHeartbeat >= 15_000) {
         lastHeartbeat = this.nowMs();
+        setFusionLiveness(true);
         warn(
           `[fusion] waiting for round: tick, inbox ${this.inbox.length}, seen ${this.seen.size}, deadline-in ${Math.max(0, deadlineMs - this.nowMs())}ms`,
         );
@@ -829,8 +853,13 @@ export class FusionRunner {
 
     const deadline = this.nowMs() + SIGNATURE_TIMEOUT_MS;
     let lastChainPoll = 0;
+    let lastTouch = this.nowMs();
     for (;;) {
       if (this.stopped) return;
+      if (this.nowMs() - lastTouch >= 30_000) {
+        lastTouch = this.nowMs();
+        setFusionLiveness(true);
+      }
       if (this.nowMs() - lastSubmit >= RETRY_MS) {
         await this.sendGift(FUSION_SIGS_KIND, content);
         lastSubmit = this.nowMs();
