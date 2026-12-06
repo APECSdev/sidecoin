@@ -126,6 +126,29 @@ describe("incognito controller — fusion first", () => {
     expect(state.running).toBe(false);
     expect(state.status).toBe("Stopped");
 
+    // AUTO-CONTINUE (owner order 2026-12-06): "Round Complete" keeps
+    // the machine RUNNING — it immediately starts the next round;
+    // "Done" is TERMINAL — running goes false with it (the frozen
+    // "Status: Done" panel must never look like a live machine; the
+    // foreground service already releases at Done).
+    emit({
+      kind: "status",
+      status: "Round Complete",
+      detail: "Round 5 Complete — Starting Round 6",
+    });
+    state = getIncognitoState();
+    expect(state.running).toBe(true);
+    expect(state.status).toBe("Round Complete");
+
+    emit({
+      kind: "status",
+      status: "Done",
+      detail: "All Coins At Depth — 6 Rounds Complete",
+    });
+    state = getIncognitoState();
+    expect(state.running).toBe(false);
+    expect(state.status).toBe("Done");
+
     await setIncognitoEnabled(false);
   });
 

@@ -366,7 +366,60 @@ describe("ShuffleScreen", () => {
     expect(screen.getByTestId("shuffle-state-timer")).toBeTruthy();
     expect(screen.getByTestId("shuffle-session-timer")).toBeTruthy();
 
+    // THE FREEZE (owner order 2026-12-06): the timers STOP at Done —
+    // two 1s ticks later the values are UNCHANGED (the live formula
+    // would have advanced them; the owner saw them running under a
+    // finished machine).
+    const frozenState = screen.getByTestId("shuffle-state-timer").props
+      .children as string;
+    const frozenSession = screen.getByTestId("shuffle-session-timer").props
+      .children as string;
+    await new Promise((resolve) => setTimeout(resolve, 2_300));
+    expect(
+      (screen.getByTestId("shuffle-state-timer").props.children as string),
+    ).toBe(frozenState);
+    expect(
+      (screen.getByTestId("shuffle-session-timer").props.children as string),
+    ).toBe(frozenSession);
+
     await setIncognitoEnabled(false);
+  });
+
+  test("'Your Coins' paginates — the summary up front, Load More appends (owner order 2026-12-06)", async () => {
+    mockGetL1Utxos.mockResolvedValue({
+      chainId: "signet",
+      address: KEY0.address,
+      truncated: false,
+      utxos: Array.from({ length: 9 }, (_, i) =>
+        utxo(String(i + 1).repeat(32), 1_000_000n),
+      ),
+    });
+    await renderScreen();
+    await waitFor(
+      () => {
+        expect(screen.queryByText(/Loading coins…/)).toBeNull();
+      },
+      { timeout: 15_000 },
+    );
+    // Page one: the first 8 rows, the 9th hidden behind the button.
+    for (let i = 1; i <= 8; i += 1) {
+      expect(
+        screen.getByTestId(`shuffle-coin-${String(i).repeat(8)}`),
+      ).toBeTruthy();
+    }
+    expect(
+      screen.queryByTestId(`shuffle-coin-${"9".repeat(8)}`),
+    ).toBeNull();
+    expect(
+      screen.getByTestId("shuffle-coins-summary").props.children.join(""),
+    ).toContain("9 Coins");
+
+    // Load More appends the page; the button disappears at the end.
+    fireEvent.press(screen.getByText("Load More (1 More)"));
+    expect(
+      screen.getByTestId(`shuffle-coin-${"9".repeat(8)}`),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Load More/)).toBeNull();
   });
 
   it("the Settings toggle drives the machine — live panel + feed from the controller state", async () => {
