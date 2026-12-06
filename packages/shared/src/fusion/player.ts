@@ -341,6 +341,28 @@ export function allocateFusionOutputs(spendable: bigint, n: number, seed: number
  * + the organic remainder last. Exact-sum, dust-safe, distinct by
  * construction; `rng` injectable for deterministic tests.
  */
+/**
+ * Integral BigInt() with a DIAGNOSTIC wrapper (device capture
+ * 2026-12-06: "number is not integral" survived the integer-weights
+ * fix — the throwing call must be NAMED with its value). Transforms
+ * any float into its exact bigint via string round-trip: NO engine
+ * can reject it.
+ */
+function intBig(value: number, label: string): bigint {
+  if (Number.isInteger(value)) return BigInt(value);
+  // Integral-valued floats (e.g. 30.0) pass Number.isInteger in every
+  // engine; a genuinely fractional value is stringified EXACTLY and
+  // truncated at the decimal — the error message names the offender.
+  const str = String(value);
+  if (str.includes(".")) {
+    const [whole] = str.split(".");
+    return BigInt(whole === "" || whole === "-" ? 0 : whole);
+  }
+  throw new TypeError(
+    `[fusion] intBig(${label}): non-integral ${str} reached BigInt`,
+  );
+}
+
 export function allocateFusionOutputsV2(
   spendable: bigint,
   n: number,
@@ -351,11 +373,16 @@ export function allocateFusionOutputsV2(
   if (n === 1) return [spendable];
   // The minimum pool each output must carry so the split can always
   // complete: n-1 shares of at least (DUST + jitter room).
-  const minTotal = BigInt(n) * (DUST + 1_000n);
+  const minTotal = intBig(n, "n") * (DUST + 1_000n);
   if (spendable < minTotal) {
     // Too small to fragment honestly — fall back to fewer, bigger
     // coins the spec's way (the remainder carries the organic mass).
     const fits = Number(spendable / (DUST + 1_000n));
+    if (!Number.isInteger(fits)) {
+      throw new TypeError(
+        `[fusion] allocateFusionOutputsV2 fallback: fits=${fits} not integral`,
+      );
+    }
     if (fits < 2) return [spendable];
     return allocateFusionOutputsV2(spendable, fits, rng);
   }
@@ -385,8 +412,9 @@ export function allocateFusionOutputsV2(
   let used = 0n;
   for (let i = 0; i < n - 1; i += 1) {
     const share =
-      ((spendable - used - BigInt(n - i) * DUST) * BigInt(weights[i]!)) /
-      BigInt(wSum);
+      ((spendable - used - intBig(n - i, `n-i(${i})`) * DUST) *
+        intBig(weights[i]!, `weight[${i}]`)) /
+      intBig(wSum, "wSum");
     // Round to a random granularity (the mixed-denomination look).
     const gran = GRANULARITY[Math.floor(rng() * GRANULARITY.length)]!;
     let amount = share > gran ? (share / gran) * gran : share;

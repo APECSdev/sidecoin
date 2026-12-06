@@ -1045,6 +1045,13 @@ export class FusionRunner {
     // fragments into many delinked coins — the spec's equilibrium.
     const nOut = 8 + Math.floor(Math.random() * 7); // 8..14
     const excess = Math.max(params.minExcessSats, 1_337);
+    // DIAGNOSTIC GUARDS (device capture 2026-12-06): a non-integral
+    // announcement field must NAME ITSELF, not die as a bare RangeError.
+    if (!Number.isInteger(excess)) {
+      throw new TypeError(
+        `[fusion] buildOutputs: excess=${excess} not integral (announcement minExcessSats=${params.minExcessSats})`,
+      );
+    }
     const spendable =
       input.amountSats - BigInt(excess) - feeIn - feeOut * BigInt(nOut);
     const amounts = allocateFusionOutputsV2(spendable, nOut, Math.random);
