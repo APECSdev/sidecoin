@@ -331,6 +331,131 @@ export function allocateFusionOutputs(spendable: bigint, n: number, seed: number
 }
 
 /**
+ * THE REAL CLIENT'S OUTPUT ALLOCATION — `random_outputs_for_tier`,
+ * ported verbatim from Electron-Cash fusion.py lines 107-171 per
+ * FUSION-COIN-SELECTION-HANDOFF-2026-12-06.md. THE TIER IS THE OUTPUT
+ * SCALE: values are drawn from the exponential distribution
+ * (lambd = 1/scale), the COUNT EMERGES (≈ avail/scale), and the
+ * cumulative-space renormalization distributes rounding fairly with
+ * the sum EXACT.
+ *
+ * Per-output offset = MIN_OUTPUT (10,000, protocol.py L48) +
+ * fee_per_output; the fee is subtracted at the end, leaving every
+ * output ≥ MIN_OUTPUT. Returns null when the tier doesn't fit
+ * (scale-too-large: one draw exceeds; scale-too-small: more than
+ * max_count outputs needed) — the client SKIPS the tier and retries
+ * next round.
+ */
+export const FUSION_MIN_OUTPUT_SATS = 10_000n;
+/** "For privacy reasons, don't submit less than this many distinct tx
+ *  components" (fusion.py L84). min_outputs = 11 − distinct inputs. */
+export const FUSION_MIN_TX_COMPONENTS = 11;
+
+export interface RandomOutputsResult {
+  /** The exponentially-scaled output values (fee already subtracted). */
+  readonly outputs: bigint[];
+  /** The raw cumulative-renormalized values BEFORE the fee subtraction
+   *  (kept for the exact-sum construction in the caller). */
+  readonly preFeeOutputs: bigint[];
+}
+
+export function randomOutputsForTier(
+  available: bigint,
+  scale: bigint,
+  maxCount: number,
+  feePerOutput: bigint,
+  rngExponential: (lambda: number) => number = (lambda) =>
+    -Math.log(1 - Math.random()) / lambda,
+  rngUniform: () => number = Math.random,
+): RandomOutputsResult | null {
+  if (maxCount < 1) return null;
+  // Draw until the money runs out (max_count+1 draws = doesn't fit).
+  const draws: bigint[] = [];
+  let remaining = available;
+  for (let i = 0; i <= maxCount; i += 1) {
+    if (remaining <= 0n) break;
+    // expovariate(1/scale) — the integer part, ceiling like the client.
+    const raw = rngExponential(Number(1n) / Number(scale));
+    const val = BigInt(Math.max(1, Math.ceil(raw)));
+    const offset = FUSION_MIN_OUTPUT_SATS + feePerOutput;
+    remaining -= val + offset;
+    if (remaining < 0n && draws.length === 0) {
+      // scale-too-large: the very first draw blew the budget.
+      return null;
+    }
+    draws.push(val);
+    if (remaining < 0n) {
+      // The last draw overshot — the client keeps the drawn set only
+      // when it fit; a first-draw overshoot is the failure class
+      // above. A later overshoot = one fewer output (the loop's next
+      // remaining<=0 check ends the set).
+      draws.pop();
+      break;
+    }
+  }
+  if (draws.length === 0) return null;
+  if (draws.length > maxCount) return null; // scale-too-small
+  // Cumulative-space renormalization (the fair rounding): cumsum the
+  // draws, rescale to (available − count×offset), round, difference.
+  const count = draws.length;
+  const offset = FUSION_MIN_OUTPUT_SATS + feePerOutput;
+  const target = available - BigInt(count) * offset;
+  if (target <= 0n) return null;
+  const cumsums: bigint[] = [];
+  let acc = 0n;
+  for (const d of draws) {
+    acc += d;
+    cumsums.push(acc);
+  }
+  const total = acc;
+  // Round each scaled cumsum half-up (the client's round()): the
+  // remainder against the true modulus `total` decides the +1.
+  const roundedCum: bigint[] = cumsums.map((c) => {
+    const scaled = c * target;
+    const base = scaled / total;
+    const rem = scaled % total;
+    return rem * 2n >= total ? base + 1n : base;
+  });
+  const preFee: bigint[] = [];
+  let prev = 0n;
+  for (const c of roundedCum) {
+    preFee.push(c - prev + offset);
+    prev = c;
+  }
+  // The exact-sum tail: force the last element to absorb the residual
+  // (the client's cumsum rescale guarantees it by construction; the
+  // integer rounding drift lands here).
+  const preFeeSum = preFee.reduce((a, b) => a + b, 0n);
+  preFee[count - 1]! += available - preFeeSum;
+  // Subtract the per-output fee (the client's final map) — every
+  // output stays ≥ MIN_OUTPUT because each carried offset ≥
+  // MIN_OUTPUT + fee.
+  const outputs = preFee.map((v) => v - feePerOutput);
+  return { outputs, preFeeOutputs: preFee };
+}
+
+/**
+ * THE FUZZ FEE (fusion.py allocate_outputs): uniform random in
+ * [0, tier/10^6], capped by MAX_EXCESS_FEE (10,000) and the
+ * server's excess window — delinks the input→output sums.
+ */
+export function fuzzExcessSats(
+  tierSats: bigint,
+  minExcessSats: number,
+  maxExcessSats: number,
+  rngUniform: () => number = Math.random,
+): number {
+  const window = Math.max(0, maxExcessSats - minExcessSats);
+  const cap = Math.min(
+    Number(tierSats / 1_000_000n),
+    10_000,
+    window,
+  );
+  if (cap <= 0) return minExcessSats;
+  return minExcessSats + Math.floor(rngUniform() * (cap + 1));
+}
+
+/**
  * THE SPEC'S RANDOM-OUTPUT CONSTRUCTION (owner order 2026-12-06 — the
  * output-count finding): CashFusion's 23-component budget exists to
  * carry "8 outputs and 15 inputs" (CASHFUSION.md L51) and the client

@@ -40,6 +40,9 @@ import {
   buildFusionPlayer,
   allocateFusionOutputs,
   allocateFusionOutputsV2,
+  randomOutputsForTier,
+  fuzzExcessSats,
+  FUSION_MIN_OUTPUT_SATS,
   componentFromJson,
   componentSaltHash,
   componentToJson,
@@ -483,5 +486,83 @@ describe("allocateFusionOutputsV2 — the spec's random-output construction (own
     const amounts = allocateFusionOutputsV2(250_000n, 8, seeded(3));
     expect(amounts.length).toBe(2); // only 2 honest fragments fit
     expect(amounts.reduce((a, b) => a + b, 0n)).toBe(250_000n);
+  });
+});
+
+describe("randomOutputsForTier — the verbatim client port (FUSION-COIN-SELECTION-HANDOFF §7)", () => {
+  const scale = 2_000_000n;
+  const feeOut = 62n;
+  const maxCount = 22;
+
+  it("1-2: exact sums and every output >= MIN_OUTPUT after the fee", () => {
+    for (let trial = 0; trial < 25; trial += 1) {
+      // 20M at scale 2M ≈ 10 draws — comfortably inside max_count.
+      const available = 20_000_000n;
+      const res = randomOutputsForTier(available, scale, maxCount, feeOut);
+      expect(res).not.toBeNull();
+      const outs = res!.outputs;
+      expect(outs.length).toBeGreaterThanOrEqual(1);
+      expect(outs.length).toBeLessThanOrEqual(maxCount);
+      expect(outs.reduce((a, b) => a + b, 0n)).toBe(available - BigInt(outs.length) * feeOut);
+      for (const o of outs) expect(o >= FUSION_MIN_OUTPUT_SATS).toBe(true);
+      // The exponential shape at scale=2M: outputs cluster around the
+      // tier scale (none may be a full tier-multiple above ~5x).
+      for (const o of outs) expect(o < scale * 6n).toBe(true);
+    }
+  });
+
+  it("3: the count emerges ≈ avail/scale, Poisson-ish — and borderline ratios legitimately return null", () => {
+    const res = randomOutputsForTier(20_000_000n, scale, maxCount, feeOut)!;
+    expect(res.outputs.length).toBeGreaterThanOrEqual(4);
+    expect(res.outputs.length).toBeLessThanOrEqual(maxCount);
+    // 44M ≈ 22 draws = exactly max_count: the §7-3 property — many
+    // draws legitimately fail; assert SOME succeed and some skip.
+    let fits = 0;
+    for (let i = 0; i < 40; i += 1) {
+      if (randomOutputsForTier(44_000_000n, scale, maxCount, feeOut) !== null) fits += 1;
+    }
+    expect(fits).toBeGreaterThan(0);
+    expect(fits).toBeLessThan(40);
+  });
+
+  it("4: failure classes — scale-too-large and scale-too-small are null", () => {
+    // One draw alone exceeds: available far below one tier draw.
+    expect(randomOutputsForTier(15_000n, 100_000_000n, 22, feeOut)).toBeNull();
+    // Would need more than max_count outputs: 45M at scale 1M capped at 10.
+    expect(randomOutputsForTier(45_000_000n, 1_000_000n, 10, feeOut)).toBeNull();
+  });
+
+  it("5: max_count = 1 produces a single fitting output or null", () => {
+    const res = randomOutputsForTier(3_000_000n, 5_000_000n, 1, feeOut);
+    expect(res === null || res.outputs.length === 1).toBe(true);
+  });
+
+  it("deterministic under the injected rng (the exact-sum invariant holds for a fixed draw)", () => {
+    const seq = [0.9, 0.5, 0.3, 0.99, 0.05, 0.7, 0.2, 0.85, 0.4, 0.6, 0.1, 0.95, 0.55, 0.35];
+    let i = 0;
+    const rngExp = (lambda: number) => (i = (i + 1) % seq.length, -Math.log(1 - seq[i]!) / lambda);
+    const res = randomOutputsForTier(20_000_000n, scale, maxCount, feeOut, rngExp);
+    expect(res).not.toBeNull();
+    const outs = res!.outputs;
+    expect(outs.reduce((a, b) => a + b, 0n)).toBe(20_000_000n - BigInt(outs.length) * feeOut);
+  });
+});
+
+describe("fuzzExcessSats — the fuzz fee (§2/§7-6)", () => {
+  it("stays within [min, min + min(tier/1e6, 10k, window)] and varies", () => {
+    const tier = 2_000_000n; // tier/1e6 = 2 sats
+    const seen = new Set<number>();
+    for (let i = 0; i < 50; i += 1) {
+      const e = fuzzExcessSats(tier, 30, 100_000);
+      expect(e).toBeGreaterThanOrEqual(30);
+      expect(e).toBeLessThanOrEqual(32);
+      seen.add(e);
+    }
+    expect(seen.size).toBeGreaterThan(1);
+    // A 5M tier: fuzz cap 5 sats.
+    for (let i = 0; i < 20; i += 1) {
+      const e = fuzzExcessSats(5_000_000n, 30, 100_000);
+      expect(e).toBeLessThanOrEqual(35);
+    }
   });
 });
