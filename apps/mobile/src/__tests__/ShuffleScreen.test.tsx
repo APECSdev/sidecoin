@@ -349,6 +349,23 @@ describe("ShuffleScreen", () => {
       { timeout: 15_000 },
     );
 
+    // THE 2026-12-06 PANEL REGRESSION PIN: the fusion machine's
+    // terminal "Done" is Title Cased + running=false — the live panel
+    // must stay VISIBLE with the frozen timers (the old condition
+    // compared lowercase statuses and the whole status section
+    // vanished at Done).
+    await React.act(async () => {
+      emit({
+        kind: "status",
+        status: "Done",
+        detail: "All Coins At Depth — 3 Rounds Complete",
+      });
+    });
+    expect(screen.getByTestId("shuffle-live-panel")).toBeTruthy();
+    expect(screen.getByText(/Status: Done/)).toBeTruthy();
+    expect(screen.getByTestId("shuffle-state-timer")).toBeTruthy();
+    expect(screen.getByTestId("shuffle-session-timer")).toBeTruthy();
+
     await setIncognitoEnabled(false);
   });
 

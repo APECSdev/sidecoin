@@ -296,10 +296,21 @@ export class FusionRunner {
   private readonly chainUrl: string;
   private readonly nowMs: () => number;
   private stopped = false;
-  /** Completed rounds this engagement (the depth-target counter). */
+  /** Completed rounds this engagement (the round-ordinal counter —
+   *  the status lines say "Round N Complete — Starting Round N+1"). */
   private roundsCompleted = 0;
-  /** True when the depth target was reached — stop() stays quiet. */
+  /** True when the machine reached its terminal state — stop() stays
+   *  quiet so the Done line is never overwritten. */
   private finishedTarget = false;
+  /** AUTO-CONTINUE (owner order 2026-12-06: "auto-continue while any
+   *  coin remains below depth"): the per-coin lineage depths, from
+   *  the persisted receipts (funding txid → depth). Coins at the
+   *  target never fuse again; the machine runs until NO eligible
+   *  coin remains below it. */
+  private receiptDepths = new Map<string, number>();
+  /** Set by the selection when every eligible coin is at the target —
+   *  the loop's catch turns it into the terminal Done. */
+  private allAtDepth = false;
   private unsubscribe: (() => void) | null = null;
   private readonly seen = new Set<string>();
   private inbox: NostrEvent[] = [];
@@ -331,6 +342,12 @@ export class FusionRunner {
     // resumed session listening on its OLD identity).
     await this.adoptPersistedSession().catch((error) => {
       warn(`[fusion] session resume failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
+    // AUTO-CONTINUE'S depth index: previous runs' receipt depths load
+    // here so the very first scan of THIS run already knows which
+    // coins are at/below target (refreshed at every completion persist).
+    await this.loadReceiptDepths().catch((error) => {
+      warn(`[fusion] receipt depth load failed: ${error instanceof Error ? error.message : String(error)}`);
     });
     this.stopped = false;
     this.pool.connect();
@@ -655,6 +672,20 @@ export class FusionRunner {
         await this.signaturePhase(announcement, round);
       } catch (error) {
         if (this.stopped) return;
+        if (this.allAtDepth) {
+          // AUTO-CONTINUE'S TERMINAL (owner order 2026-12-06): every
+          // coin lineage reached the depth ladder's fusion count —
+          // the machine is finished, cleanly, with the round count on
+          // the line. finishedTarget keeps stop()'s "Stopped" quiet.
+          this.finishedTarget = true;
+          this.deps.emit({
+            kind: "status",
+            status: "Done",
+            detail: `All Coins At Depth — ${this.roundsCompleted} Rounds Complete`,
+          });
+          this.stop();
+          return;
+        }
         // THE DIAG RING gets the error too (2026-12-05 incident: a
         // skeleton-phase throw was feed-only — invisible to every diag
         // pull while the loop silently re-climbed or died).
@@ -717,7 +748,9 @@ export class FusionRunner {
     this.deps.emit({
       kind: "status",
       status: "Scanning",
-      detail: "Finding Your Fusion Coin",
+      // Owner order 2026-12-06: the round ORDINAL rides the status —
+      // it is always clear WHICH round the machine is on.
+      detail: `Finding Your Fusion Coin — Round ${this.roundsCompleted + 1}`,
     });
     const { input, draw, excess } = await this.buildInput(params);
     const outputs = await this.buildOutputs(params, input, draw, excess);
@@ -1088,20 +1121,18 @@ export class FusionRunner {
   private complete(txidHex: string, feeSats: bigint): void {
     void clearSession();
     this.roundsCompleted += 1;
-    const target = this.deps.targetRounds;
-    if (target !== undefined && this.roundsCompleted >= target) {
-      // The depth target is reached — stop the machine cleanly. The
-      // flag keeps stop()'s "Stopped" status from overwriting the Done
-      // line (the Settings toggle still shows ON; the next toggle
-      // re-arms a fresh lineage count).
-      this.finishedTarget = true;
-      this.deps.emit({
-        kind: "status",
-        status: "Done",
-        detail: `${this.roundsCompleted} Rounds Complete`,
-      });
-      this.stop();
-    }
+    // AUTO-CONTINUE (owner order 2026-12-06): a completed round is NOT
+    // the machine's end — it starts the NEXT round immediately (the
+    // loop re-climbs while any coin remains below the depth ladder's
+    // target) and the status SAYS SO, explicitly, on the transition
+    // ("Round N Complete — Starting Round N+1"). The terminal Done now
+    // comes from the selection itself when no eligible coin remains
+    // below depth.
+    this.deps.emit({
+      kind: "status",
+      status: "Round Complete",
+      detail: `Round ${this.roundsCompleted} Complete — Starting Round ${this.roundsCompleted + 1}`,
+    });
     this.deps.emit({
       kind: "complete",
       txidHex,
@@ -1138,7 +1169,24 @@ export class FusionRunner {
       registry.recordMany(recorded);
       const raw = await AsyncStorage.getItem(RECEIPTS_KEY);
       const list = raw === null ? [] : (JSON.parse(raw) as PersistedFusionOutput[]);
-      const depth = this.roundsCompleted;
+      // AUTO-CONTINUE'S LINEAGE DEPTH (owner order 2026-12-06): the
+      // outputs' depth = the deepest INPUT lineage + 1 — NOT the run's
+      // round ordinal (roundsCompleted restarts at 1 every run;
+      // stamping it would REGRESS multi-run lineages, and the
+      // auto-continue would never terminate). The inputs' depths come
+      // from their funding txids' receipts (absent = a fresh deposit,
+      // depth 0).
+      const inputTxids = new Set(
+        (this.currentInputs ?? []).map((i) => i.txidHex),
+      );
+      let lineageDepth = 0;
+      for (const row of list) {
+        if (inputTxids.has(row.txidHex)) {
+          const d = row.depth ?? 1;
+          if (d > lineageDepth) lineageDepth = d;
+        }
+      }
+      const depth = lineageDepth + 1;
       for (const m of minted) {
         list.push({
           txidHex,
@@ -1166,6 +1214,9 @@ export class FusionRunner {
       }
       trimmed.reverse();
       await AsyncStorage.setItem(RECEIPTS_KEY, JSON.stringify(trimmed));
+      // AUTO-CONTINUE: refresh the in-memory depth index so the very
+      // next selection sees this round's lineage depths immediately.
+      this.receiptDepths.set(txidHex, depth);
     } catch (error) {
       warn(
         `[fusion] completion persist failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -1173,6 +1224,22 @@ export class FusionRunner {
       // The registry records already landed (recordMany is
       // synchronous in-memory + one persist) — the coins stay
       // scan-visible regardless of the receipts bookkeeping.
+    }
+  }
+
+  /** AUTO-CONTINUE (owner order 2026-12-06): load the receipts'
+   *  lineage depths (funding txid → depth) — called once at start so
+   *  the first scan of a run already knows which coins are at/below
+   *  the target. */
+  private async loadReceiptDepths(): Promise<void> {
+    const raw = await AsyncStorage.getItem(RECEIPTS_KEY);
+    this.receiptDepths.clear();
+    if (raw === null) return;
+    const list = JSON.parse(raw) as PersistedFusionOutput[];
+    for (const row of list) {
+      if (row.depth !== undefined) {
+        this.receiptDepths.set(row.txidHex, row.depth);
+      }
     }
   }
 
@@ -1235,6 +1302,13 @@ export class FusionRunner {
   }> {
     const picked = await this.selectCoins(params);
     if (picked === null) {
+      if (this.allAtDepth) {
+        // AUTO-CONTINUE'S TERMINAL (owner order 2026-12-06): every
+        // eligible coin lineage is at the depth target — NOT a split
+        // case. The distinct message lets the loop's catch end the
+        // machine cleanly (Done + stop) instead of re-climbing.
+        throw new Error("All Coins At Depth");
+      }
       // No coin set fits the announced tier — the wallet-state side
       // of the real selection: SPLIT the oversize coin to tier-scale
       // fragments (a self-spend at fresh registry keys) and let this
@@ -1295,10 +1369,33 @@ export class FusionRunner {
     ); // 1-3 UTXOs per address (more = ineligible)
     if (buckets.length === 0) return null;
 
+    // AUTO-CONTINUE + THE PER-LINEAGE DEPTH TARGET (owner order
+    // 2026-12-06: "auto-continue while any coin remains below
+    // depth"): coins AT the target are done — fusing them again
+    // wastes fees and undoes the ladder, so they never enter the
+    // selection. When no eligible coin remains below target the
+    // machine is COMPLETE (the distinct allAtDepth flag — not the
+    // no-fit split path).
+    const targetDepth = this.deps.targetRounds;
+    let candidateBuckets = buckets;
+    if (targetDepth !== undefined) {
+      candidateBuckets = buckets
+        .map((list) =>
+          list.filter(
+            (u) => (this.receiptDepths.get(u.txid) ?? 0) < targetDepth,
+          ),
+        )
+        .filter((list) => list.length >= 1 && list.length <= 3);
+      if (candidateBuckets.length === 0) {
+        this.allAtDepth = true;
+        return null;
+      }
+    }
+
     // Shuffle the buckets (Fisher-Yates).
-    for (let i = buckets.length - 1; i > 0; i -= 1) {
+    for (let i = candidateBuckets.length - 1; i > 0; i -= 1) {
       const j = Math.floor(Math.random() * (i + 1));
-      [buckets[i], buckets[j]] = [buckets[j]!, buckets[i]!];
+      [candidateBuckets[i], candidateBuckets[j]] = [candidateBuckets[j]!, candidateBuckets[i]!];
     }
 
     const FRACTION = 0.5; // normal mode (plugin.py get_target_params_2)
@@ -1306,7 +1403,7 @@ export class FusionRunner {
     const KEEP_LINKED_PROBABILITY = 0.1;
     const selected: UtxosResult["utxos"][number][] = [];
     const touchedTxids = new Set<string>();
-    for (const bucket of buckets) {
+    for (const bucket of candidateBuckets) {
       if (Math.random() > FRACTION) continue; // Bernoulli per bucket
       if (selected.length + bucket.length > MAX_COINS) continue; // cap
       // Semi-linkage avoidance: the candidate's txids vs the selected
@@ -1325,7 +1422,7 @@ export class FusionRunner {
     }
     if (selected.length === 0) {
       // The fallback: the first nonempty bucket, never empty.
-      outer: for (const bucket of buckets) {
+      outer: for (const bucket of candidateBuckets) {
         for (const u of bucket) {
           selected.push(u);
           touchedTxids.add(u.txid);

@@ -484,7 +484,17 @@ export function ShuffleScreen(): React.JSX.Element {
           accent tone's #431407 burnt-orange and the owner HATED it —
           the panel now sits on the standard dark surface (white text
           unchanged). */}
-      {incognito.enabled && (incognito.running || incognito.status === "done" || incognito.status === "failed" || incognito.status === "waiting") ? (
+      {/* The condition is CASE-INSENSITIVE (the 2026-12-06 regression:
+          the shuffle driver's statuses are lowercase but the fusion
+          runner's are Title Cased — "Done" never matched "done", and
+          when the controller's running flag went false at Done the
+          whole panel vanished instead of showing the frozen terminal
+          state). */}
+      {incognito.enabled &&
+      (incognito.running ||
+        ["done", "failed", "waiting"].includes(
+          incognito.status.toLowerCase(),
+        )) ? (
         <Card tone="surface" style={styles.livePanel} testID="shuffle-live-panel">
           <View style={styles.liveStatusRow}>
             {incognito.running ? (
