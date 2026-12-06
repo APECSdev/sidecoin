@@ -262,6 +262,74 @@ function realInput(): FusionPlayerInput {
 }
 
 describe("fusion player — the full material + issuance chain", () => {
+  it("THE COMPOSITION CONTRACT: the runner's available → draw → builder sums EXACTLY (the 15:00 live-capture regression)", () => {
+    // The live bug (2026-12-06 15:00:04): the runner passed available =
+    // Σin − excess − feeIn×nIn − feeOut×maxCount to the draw, and the
+    // draw already subtracts the actual count's output fees — the
+    // outputs fell short by feeOut×maxCount and buildFusionPlayer's
+    // exact-sum check rejected EVERY real multi-input attempt.
+    // THE CONTRACT: available = Σin − excess − feeIn×nIn (NOTHING else);
+    // then for every emergent count the draw + the builder agree.
+    const feeIn = 2n * 68n;
+    const feeOut = 2n * 31n;
+    for (const nIn of [1, 2, 4, 6]) {
+      const inputs = Array.from({ length: nIn }, (_, i) => ({
+        txidHex: "ab".repeat(16),
+        vout: i,
+        amountSats: 5_000_000n,
+        pubkeyHex: "02" + (i + 10).toString(16).padStart(2, "0") + "33".repeat(31),
+        secretKey: new Uint8Array(32).fill(i + 1),
+      }));
+      const inputTotal = BigInt(nIn) * 5_000_000n;
+      const excess = 31;
+      const maxCount = 23 - nIn;
+      const available = inputTotal - BigInt(excess) - feeIn * BigInt(nIn);
+      // DETERMINISTIC rng (the §7 suite's discipline): every exponential
+      // draw = exactly one tier — a first-draw blowout would be a flake,
+      // not a contract failure.
+      const draw = randomOutputsForTier(
+        available,
+        2_000_000n,
+        maxCount,
+        feeOut,
+        () => 2_000_000,
+      );
+      expect(draw).not.toBeNull();
+      if (draw === null) return;
+      // Σoutputs = available − count × feeOut, EXACTLY.
+      const sum = draw.outputs.reduce((a, b) => a + b, 0n);
+      expect(sum).toBe(available - BigInt(draw.outputs.length) * feeOut);
+      // And the builder accepts it — the exact-sum check passes.
+      const outputs = draw.outputs.map((amountSats) => ({
+        scriptHex: "0014" + "11".repeat(20),
+        amountSats,
+      }));
+      const material = buildFusionPlayer(
+        PARAMS,
+        inputs,
+        outputs,
+        excess,
+      );
+      expect(material.components).toHaveLength(23);
+      // The OLD form (the double subtraction) is pinned as WRONG: the
+      // gap is exactly feeOut × maxCount.
+      const availableOld = available - feeOut * BigInt(maxCount);
+      const drawOld = randomOutputsForTier(
+        availableOld,
+        2_000_000n,
+        maxCount,
+        feeOut,
+        () => 2_000_000,
+      );
+      if (drawOld !== null) {
+        const sumOld = drawOld.outputs.reduce((a, b) => a + b, 0n);
+        const requiredOld =
+          inputTotal - BigInt(excess) - feeIn * BigInt(nIn) - feeOut * BigInt(drawOld.outputs.length);
+        expect(sumOld === requiredOld).toBe(false);
+      }
+    }
+  });
+
   it("accepts pre-generated component crypto (the mobile UI-yield path) and produces a valid player", async () => {
     const input = realInput();
     const feeIn = 2n * 68n;

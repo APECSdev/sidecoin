@@ -1517,8 +1517,17 @@ export class FusionRunner {
     const minOutputs = Math.max(FUSION_MIN_TX_COMPONENTS - distinctKeys, 1);
     const maxCount = params.componentsPerPlayer - nIn;
     const inputTotal = inputs.reduce((sum, i) => sum + i.amountSats, 0n);
-    const available =
-      inputTotal - BigInt(excess) - feeIn * BigInt(nIn) - feeOut * BigInt(maxCount);
+    // THE DRAW OWNS THE OUTPUT FEES (live capture 15:00:04 — the exact-
+    // sum rejection "Σin 20000000 − excess 31 − fees 1040 = 19998929 ≠
+    // Σout 19997751", the gap exactly feeOut × maxCount = 62 × 19):
+    // randomOutputsForTier subtracts the ACTUAL count's per-output fees
+    // internally (Σoutputs = available − count × feeOut). Subtracting
+    // feeOut × maxCount here as well double-counted the output fees and
+    // the builder's exact-sum check rejected every real attempt.
+    // available = what the inputs fund AFTER the input fees + excess;
+    // the draw + the builder then agree with each other EXACTLY:
+    // Σout = inputTotal − excess − feeIn×nIn − feeOut×nOut.
+    const available = inputTotal - BigInt(excess) - feeIn * BigInt(nIn);
     const draw = randomOutputsForTier(available, params.tierSats, maxCount, feeOut);
     if (draw === null || draw.outputs.length < minOutputs) {
       throw new Error(
