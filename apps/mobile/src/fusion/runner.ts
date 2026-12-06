@@ -719,8 +719,8 @@ export class FusionRunner {
       status: "Scanning",
       detail: "Finding Your Fusion Coin",
     });
-    const { input } = await this.buildInput(params);
-    const outputs = await this.buildOutputs(params, input);
+    const { input, draw, excess } = await this.buildInput(params);
+    const outputs = await this.buildOutputs(params, input, draw, excess);
 
     // PRE-GENERATE THE PER-COMPONENT CRYPTO IN A YIELDING LOOP (owner
     // order 2026-12-06 — the UI freeze): buildFusionPlayer's 23
@@ -1228,7 +1228,11 @@ export class FusionRunner {
    */
   private async buildInput(
     params: FusionAnnouncementParams,
-  ): Promise<{ input: FusionPlayerInput }> {
+  ): Promise<{
+    input: FusionPlayerInput;
+    draw: RandomOutputsResult;
+    excess: number;
+  }> {
     const picked = await this.selectCoins(params);
     if (picked === null) {
       // No coin set fits the announced tier — the wallet-state side
@@ -1243,16 +1247,28 @@ export class FusionRunner {
       );
     }
     this.currentInputs = picked.inputs;
-    // The material builder takes the array; the single-input call
-    // shape is preserved for the attempt's input total.
-    return { input: picked.inputs[0]! };
+    // THE FITTED DRAW FLOWS FORWARD (the 15:23 live-capture class: the
+    // selection's draw fit, buildOutputs RE-ROLLED a fresh random draw,
+    // and at borderline ratios the re-roll returned null ~half the
+    // time — "Tier Fits No Output Draw (no fit)" every cycle although
+    // a fitting draw already existed. ONE DRAW, ONE TRUTH: the draw +
+    // its fuzzed excess are the attempt's — no re-roll, no mismatch.
+    return {
+      input: picked.inputs[0]!,
+      draw: picked.draw,
+      excess: picked.excess,
+    };
   }
 
   /** The selection + the tier-fit check. Null = no fit (the caller
    *  may split oversize coins and retry next cycle). */
   private async selectCoins(
     params: FusionAnnouncementParams,
-  ): Promise<{ inputs: FusionPlayerInput[] } | null> {
+  ): Promise<{
+    inputs: FusionPlayerInput[];
+    draw: RandomOutputsResult;
+    excess: number;
+  } | null> {
     const network = this.deps.network as "signet";
     // YIELD + liveness through the 105-key derivation (owner order
     // 2026-12-06): the scan keys are ~20 s of continuous lock, and
@@ -1326,12 +1342,12 @@ export class FusionRunner {
     // fits the 23-component budget (equivalent to a smaller fraction
     // this round).
     let pool = [...selected];
-    let draw = this.fitDraw(pool, params, feeIn, feeOut);
-    while (draw === null && pool.length > 1) {
+    let fitted = this.fitDraw(pool, params, feeIn, feeOut);
+    while (fitted === null && pool.length > 1) {
       pool.splice(Math.floor(Math.random() * pool.length), 1);
-      draw = this.fitDraw(pool, params, feeIn, feeOut);
+      fitted = this.fitDraw(pool, params, feeIn, feeOut);
     }
-    if (draw === null) return null;
+    if (fitted === null) return null;
 
     // Materialize the player inputs.
     const inputs: FusionPlayerInput[] = [];
@@ -1350,20 +1366,24 @@ export class FusionRunner {
         secretKey: key.privateKey,
       });
     }
-    return { inputs };
+    return { inputs, draw: fitted.draw, excess: fitted.excess };
   }
 
   /**
    * The shared tier-fit draw: the fuzzed excess + the exponential
    * output draw for a candidate coin set. Null = the set does not fit
-   * the announced tier this round.
+   * the announced tier this round. THE COMPOSITION CONTRACT (pinned by
+   * the shared test): available = Σin − excess − feeIn×n — the draw
+   * owns the output fees (Σoutputs = available − count × feeOut) —
+   * exactly the builder's requirement. THE FITTED (draw, excess) FLOW
+   * FORWARD TO THE ATTEMPT — one draw, one truth, no re-roll.
    */
   private fitDraw(
     coins: UtxosResult["utxos"][number][],
     params: FusionAnnouncementParams,
     feeIn: bigint,
     feeOut: bigint,
-  ): RandomOutputsResult | null {
+  ): { draw: RandomOutputsResult; excess: number } | null {
     if (coins.length === 0) return null;
     const distinctKeys = new Set(coins.map((u) => u.address)).size;
     const minOutputs = Math.max(FUSION_MIN_TX_COMPONENTS - distinctKeys, 1);
@@ -1375,15 +1395,11 @@ export class FusionRunner {
       params.minExcessSats,
       params.maxExcessSats,
     );
-    const available =
-      total -
-      BigInt(fuzzedExcess) -
-      feeIn * BigInt(coins.length) -
-      feeOut * BigInt(maxCount);
+    const available = total - BigInt(fuzzedExcess) - feeIn * BigInt(coins.length);
     if (available <= 0n) return null;
     const draw = randomOutputsForTier(available, params.tierSats, maxCount, feeOut);
     if (draw === null || draw.outputs.length < minOutputs) return null;
-    return draw;
+    return { draw, excess: fuzzedExcess };
   }
 
   /**
@@ -1502,51 +1518,29 @@ export class FusionRunner {
   private async buildOutputs(
     params: FusionAnnouncementParams,
     input: FusionPlayerInput,
+    fittedDraw: RandomOutputsResult,
+    excess: number,
   ): Promise<{
     outputs: { scriptHex: string; amountSats: bigint }[];
     excess: number;
   }> {
-    const feeIn = inputComponentFeeSats(params);
-    const feeOut = outputComponentFeeSats(params);
-    // THE REAL CLIENT'S SHAPE (FUSION-COIN-SELECTION-HANDOFF
-    // 2026-12-06 §0-§3): THE TIER IS THE OUTPUT SCALE — the values
-    // are exponential draws at lambd = 1/tierSats, the count EMERGES
-    // (≈ spendable/tier), the per-output offset is MIN_OUTPUT + fee,
-    // renormalized in cumulative space, fee subtracted at the end.
-    // The FUZZ FEE (§2) delinks input→output sums: the declared
-    // excess = announced minimum + uniform[0, min(tier/10^6, 10k,
-    // window)] — never a fixed per-wallet value.
-    const excess = fuzzExcessSats(
-      params.tierSats,
-      params.minExcessSats,
-      params.maxExcessSats,
-    );
-    if (!Number.isInteger(excess)) {
-      throw new TypeError(
-        `[fusion] buildOutputs: excess=${excess} not integral (announcement minExcessSats=${params.minExcessSats})`,
-      );
-    }
+    // ONE DRAW, ONE TRUTH (live capture 15:23-15:24): the selection's
+    // fitted draw + its fuzzed excess flow straight through — the
+    // outputs mint from THE draw that fit, no re-roll. (The old code
+    // re-rolled a fresh random draw here; at borderline ratios the
+    // re-roll returned null ~half the time — "Tier Fits No Output
+    // Draw (no fit)" every cycle although a fitting draw already
+    // existed. The draw + the excess also carry the composition
+    // contract: Σoutputs = Σin − excess − feeIn×nIn − feeOut×nOut,
+    // exactly the builder's requirement — pinned by the shared
+    // composition test.)
+    const draw = fittedDraw;
     const inputs = this.currentInputs ?? [input];
-    const nIn = inputs.length;
     const distinctKeys = new Set(inputs.map((i) => i.pubkeyHex)).size;
     const minOutputs = Math.max(FUSION_MIN_TX_COMPONENTS - distinctKeys, 1);
-    const maxCount = params.componentsPerPlayer - nIn;
-    const inputTotal = inputs.reduce((sum, i) => sum + i.amountSats, 0n);
-    // THE DRAW OWNS THE OUTPUT FEES (live capture 15:00:04 — the exact-
-    // sum rejection "Σin 20000000 − excess 31 − fees 1040 = 19998929 ≠
-    // Σout 19997751", the gap exactly feeOut × maxCount = 62 × 19):
-    // randomOutputsForTier subtracts the ACTUAL count's per-output fees
-    // internally (Σoutputs = available − count × feeOut). Subtracting
-    // feeOut × maxCount here as well double-counted the output fees and
-    // the builder's exact-sum check rejected every real attempt.
-    // available = what the inputs fund AFTER the input fees + excess;
-    // the draw + the builder then agree with each other EXACTLY:
-    // Σout = inputTotal − excess − feeIn×nIn − feeOut×nOut.
-    const available = inputTotal - BigInt(excess) - feeIn * BigInt(nIn);
-    const draw = randomOutputsForTier(available, params.tierSats, maxCount, feeOut);
-    if (draw === null || draw.outputs.length < minOutputs) {
+    if (draw.outputs.length < minOutputs) {
       throw new Error(
-        `Tier ${params.tierSats} Fits No Output Draw for This Coin Set (${draw === null ? "no fit" : `${draw.outputs.length} < ${minOutputs}`})`,
+        `Tier ${params.tierSats} Fits No Output Draw for This Coin Set (${draw.outputs.length} < ${minOutputs})`,
       );
     }
     const amounts = draw.outputs;
