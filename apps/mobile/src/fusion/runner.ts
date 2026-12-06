@@ -35,7 +35,7 @@ import {
   fusionTierName,
   shufflePublicKeyHex,
   buildFusionPlayer,
-  allocateFusionOutputs,
+  allocateFusionOutputsV2,
   fusionBroadcast,
   fusionChainHasTx,
   p2wpkhAddressFromScriptPubKey,
@@ -1037,11 +1037,17 @@ export class FusionRunner {
   }> {
     const feeIn = inputComponentFeeSats(params);
     const feeOut = outputComponentFeeSats(params);
-    const nOut = 2;
+    // THE SPEC'S OUTPUT BUDGET (owner order 2026-12-06): random 8-14
+    // real outputs per player — the 23-component covert budget exists
+    // to carry "8 outputs and 15 inputs" (CASHFUSION.md L51); the
+    // v0.1 2-output shape wasted it on blanks. Every output is a FRESH
+    // seed-derived key (the custody fix) so the fused balance
+    // fragments into many delinked coins — the spec's equilibrium.
+    const nOut = 8 + Math.floor(Math.random() * 7); // 8..14
     const excess = Math.max(params.minExcessSats, 1_337);
     const spendable =
       input.amountSats - BigInt(excess) - feeIn - feeOut * BigInt(nOut);
-    const amounts = allocateFusionOutputs(spendable, nOut, 0);
+    const amounts = allocateFusionOutputsV2(spendable, nOut, Math.random);
     const outputs: { scriptHex: string; amountSats: bigint }[] = [];
     const pending: PersistedFusionOutput[] = [];
     // THE CUSTODY FIX (2026-12-05): fused outputs derive from the wallet

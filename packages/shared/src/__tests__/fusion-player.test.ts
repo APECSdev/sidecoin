@@ -39,6 +39,7 @@ import {
   blindMessage,
   buildFusionPlayer,
   allocateFusionOutputs,
+  allocateFusionOutputsV2,
   componentFromJson,
   componentSaltHash,
   componentToJson,
@@ -449,3 +450,38 @@ function scalarToHex(value: bigint): Uint8Array {
   }
   return out;
 }
+
+describe("allocateFusionOutputsV2 — the spec's random-output construction (owner order 2026-12-06)", () => {
+  const seeded = (seed: number) => {
+    let x = seed;
+    return () => {
+      x = (x * 1103515245 + 12345) & 0x7fffffff;
+      return x / 0x7fffffff;
+    };
+  };
+
+  it("exact-sum across many outputs with a dust floor and the organic remainder", () => {
+    const spendable = 499_000_000n;
+    const amounts = allocateFusionOutputsV2(spendable, 12, seeded(7));
+    expect(amounts.length).toBe(12);
+    expect(amounts.reduce((a, b) => a + b, 0n)).toBe(spendable);
+    for (const a of amounts) expect(a >= 100_000n).toBe(true);
+    // Distinct by construction.
+    expect(new Set(amounts.map((a) => a.toString())).size).toBe(amounts.length);
+  });
+
+  it("8 and 14 outputs both hold; n=1 collapses to the whole spendable", () => {
+    for (const n of [8, 14]) {
+      const amounts = allocateFusionOutputsV2(480_000_000n, n, seeded(n));
+      expect(amounts.length).toBe(n);
+      expect(amounts.reduce((a, b) => a + b, 0n)).toBe(480_000_000n);
+    }
+    expect(allocateFusionOutputsV2(600n, 1)).toEqual([600n]);
+  });
+
+  it("too-small spendable falls back to what fits honestly", () => {
+    const amounts = allocateFusionOutputsV2(250_000n, 8, seeded(3));
+    expect(amounts.length).toBe(2); // only 2 honest fragments fit
+    expect(amounts.reduce((a, b) => a + b, 0n)).toBe(250_000n);
+  });
+});

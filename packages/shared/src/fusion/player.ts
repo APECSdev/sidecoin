@@ -330,6 +330,78 @@ export function allocateFusionOutputs(spendable: bigint, n: number, seed: number
   return amounts;
 }
 
+/**
+ * THE SPEC'S RANDOM-OUTPUT CONSTRUCTION (owner order 2026-12-06 — the
+ * output-count finding): CashFusion's 23-component budget exists to
+ * carry "8 outputs and 15 inputs" (CASHFUSION.md L51) and the client
+ * "makes a list of random outputs that sum to inputs less fees"
+ * (L70). The v0.1 port's 2-output shape wasted the budget on blanks —
+ * this allocator builds MANY varied outputs: n−1 round-denomination
+ * shares at mixed granularities (the ordinary-wallet-activity shape)
+ * + the organic remainder last. Exact-sum, dust-safe, distinct by
+ * construction; `rng` injectable for deterministic tests.
+ */
+export function allocateFusionOutputsV2(
+  spendable: bigint,
+  n: number,
+  rng: () => number = Math.random,
+): bigint[] {
+  if (n < 1) throw new Error(`n (${n}) must be >= 1`);
+  const DUST = 100_000n; // the conservative floor above FUSION_DUST_LIMIT_SATS
+  if (n === 1) return [spendable];
+  // The minimum pool each output must carry so the split can always
+  // complete: n-1 shares of at least (DUST + jitter room).
+  const minTotal = BigInt(n) * (DUST + 1_000n);
+  if (spendable < minTotal) {
+    // Too small to fragment honestly — fall back to fewer, bigger
+    // coins the spec's way (the remainder carries the organic mass).
+    const fits = Number(spendable / (DUST + 1_000n));
+    if (fits < 2) return [spendable];
+    return allocateFusionOutputsV2(spendable, fits, rng);
+  }
+  // Random-fraction split of the spendable across n-1 outputs, then
+  // round each share DOWN to a mixed denomination so the outputs read
+  // like ordinary wallet activity (the spec's L70 construction).
+  const GRANULARITY = [10_000_000n, 1_000_000n, 100_000n, 10_000n];
+  const weights: number[] = [];
+  let wSum = 0;
+  for (let i = 0; i < n - 1; i += 1) {
+    const w = 0.5 + rng();
+    weights.push(w);
+    wSum += w;
+  }
+  const amounts: bigint[] = [];
+  // NEVER CLONE (v1's rule, kept): two shares may round to the same
+  // denomination — the recorded failure was 30000000 twice — so every
+  // emitted amount is jittered off its round figure by a unique,
+  // deterministic offset. The offset is well under one granularity
+  // step, preserving the ordinary-wallet look and the exact sum.
+  const emitted = new Set<string>();
+  let used = 0n;
+  for (let i = 0; i < n - 1; i += 1) {
+    const share =
+      ((spendable - used - BigInt(n - i) * DUST) *
+        BigInt(Math.floor((weights[i]! / wSum) * 1_000_000))) /
+      1_000_000n;
+    // Round to a random granularity (the mixed-denomination look).
+    const gran = GRANULARITY[Math.floor(rng() * GRANULARITY.length)]!;
+    let amount = share > gran ? (share / gran) * gran : share;
+    let safe = amount < DUST ? DUST : amount;
+    // De-clone: bump by a unique sub-granularity offset until fresh.
+    let bump = 1_000n;
+    while (emitted.has(safe.toString())) {
+      safe += bump;
+      bump *= 2n;
+    }
+    emitted.add(safe.toString());
+    amounts.push(safe);
+    used += safe;
+  }
+  // The organic remainder (odd sats included) — distinct by construction.
+  amounts.push(spendable - used);
+  return amounts;
+}
+
 /** A fresh P2WPKH output script for a fresh key — the wallet-evolution
  * shape: fused outputs return under keys the wallet generates. Returns
  * the script + the private scalar (the wallet stores the key). */
