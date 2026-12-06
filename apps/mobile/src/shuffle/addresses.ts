@@ -99,6 +99,23 @@ export class ShuffleAddressRegistry {
     this.persist();
   }
 
+  /**
+   * Batch-record a minted set with ONE persist (live lesson 2026-12-06
+   * 11:24: the per-output record() chain fired 15-20 full-map snapshots
+   * back-to-back in a single microtask burst — ~100KB of serialization
+   * that killed the JS turn mid-build). The in-memory map updates
+   * synchronously; the disk sees exactly one write.
+   */
+  recordMany(entries: ReadonlyArray<{ address: string; index: number }>): void {
+    for (const e of entries) {
+      this.addresses[e.address] = e.index;
+      if (e.index >= this.nextIndexValue) {
+        this.nextIndexValue = e.index + 1;
+      }
+    }
+    this.persist();
+  }
+
   /** Every issued address (the scan-set addition, deterministic order). */
   addressesList(): Array<{ address: string; index: number }> {
     return Object.entries(this.addresses)

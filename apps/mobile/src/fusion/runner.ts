@@ -986,9 +986,69 @@ export class FusionRunner {
       feeSats,
       explorerUrl: `https://explorer.signet.drivechain.info/tx/${txidHex}`,
     });
-    // Resolve the pending output receipts against the broadcast txid —
-    // the fresh keys are already persisted; now they carry their txid.
-    void this.resolveReceipts(txidHex);
+    // THE COMPLETION PERSIST (live lesson 2026-12-06: the only safe
+    // moment for the round's storage writes — the outputs are now REAL
+    // on-chain). One batched registry persist + ONE capped receipts
+    // write; the txid is stamped directly (no two-step pending pass).
+    void this.persistCompletedOutputs(txidHex);
+  }
+
+  /** Stamp the completed round's minted outputs (receipts + registry). */
+  private async persistCompletedOutputs(txidHex: string): Promise<void> {
+    const minted = this.mintedOutputs;
+    this.mintedOutputs = [];
+    if (minted.length === 0) {
+      await this.resolveReceipts(txidHex);
+      return;
+    }
+    try {
+      const registry = new ShuffleAddressRegistry();
+      await registry.load();
+      const network = this.deps.network as NetworkId;
+      registry.recordMany(
+        minted.map((m) => ({
+          address: deriveShuffleKey(this.deps.mnemonic, network, m.index).address,
+          index: m.index,
+        })),
+      );
+      const raw = await AsyncStorage.getItem(RECEIPTS_KEY);
+      const list = raw === null ? [] : (JSON.parse(raw) as PersistedFusionOutput[]);
+      const depth = this.roundsCompleted;
+      for (const m of minted) {
+        list.push({
+          txidHex,
+          vout: -1,
+          scriptPubKey: m.scriptPubKey,
+          amountSats: m.amountSats,
+          keyHex: m.keyHex,
+          createdAt: this.nowMs(),
+          derivationIndex: m.index,
+          depth,
+        });
+      }
+      // CAP + DEDUPE: the v2-era stampler bloated this row to 106+
+      // entries (30KB+ per write). Keep the newest 40, one row per
+      // (scriptPubKey, txid) pair.
+      const seen = new Set<string>();
+      const trimmed: PersistedFusionOutput[] = [];
+      for (let i = list.length - 1; i >= 0; i -= 1) {
+        const row = list[i]!;
+        const id = `${row.scriptPubKey}:${row.txidHex}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        trimmed.push(row);
+        if (trimmed.length >= 40) break;
+      }
+      trimmed.reverse();
+      await AsyncStorage.setItem(RECEIPTS_KEY, JSON.stringify(trimmed));
+    } catch (error) {
+      warn(
+        `[fusion] completion persist failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      // The registry records already landed (recordMany is
+      // synchronous in-memory + one persist) — the coins stay
+      // scan-visible regardless of the receipts bookkeeping.
+    }
   }
 
   private async resolveReceipts(txidHex: string): Promise<void> {
@@ -1019,6 +1079,16 @@ export class FusionRunner {
   private currentInputs: FusionPlayerInput[] | null = null;
   /** Suppresses re-splits while the last split tx settles (mempool lag). */
   private splitPendingUntilMs = 0;
+  /**
+   * THE LIVE ATTEMPT'S MINTED OUTPUTS (indices + keys, in memory only —
+   * live lesson 2026-12-06 11:24: stamping receipts + registry records
+   * at BUILD time put ~140KB of serialization in one turn and killed
+   * the thread mid-build). The receipts + registry persist ONCE at
+   * completion; a died-before-completion round never landed on-chain,
+   * so the unrecorded indices cost nothing (the next attempt re-mints
+   * the same deterministic keys).
+   */
+  private mintedOutputs: { index: number; keyHex: string; scriptPubKey: string; amountSats: string }[] = [];
 
   /**
    * THE REAL COIN SELECTION (FUSION-COIN-SELECTION-HANDOFF-2026-12-06.md
@@ -1333,7 +1403,6 @@ export class FusionRunner {
     }
     const amounts = draw.outputs;
     const outputs: { scriptHex: string; amountSats: bigint }[] = [];
-    const pending: PersistedFusionOutput[] = [];
     // THE CUSTODY FIX (2026-12-05): fused outputs derive from the wallet
     // seed at the SHUFFLE account (BIP-84 account 101) via the SAME
     // address registry the provenance scan reads. The first round's
@@ -1345,26 +1414,24 @@ export class FusionRunner {
     const registry = new ShuffleAddressRegistry();
     await registry.load();
     const network = this.deps.network as NetworkId;
-    for (const amountSats of amounts) {
-      const index = registry.nextIndex();
+    const base = registry.nextIndex();
+    // MINT IN MEMORY (the 11:24 wedge: the build turn must carry no
+    // storage writes — the receipts + the registry persist once at
+    // completion; a died round never landed, so nothing is lost).
+    this.mintedOutputs = [];
+    for (let i = 0; i < amounts.length; i += 1) {
+      const amountSats = amounts[i]!;
+      const index = base + i;
       const key = deriveShuffleKey(this.deps.mnemonic, network, index);
-      registry.record(key.address, index);
       const scriptHex = bytesToHex(key.scriptPubKey);
       outputs.push({ scriptHex, amountSats });
-      pending.push({
-        txidHex: "(pending)",
-        vout: -1,
+      this.mintedOutputs.push({
+        index,
+        keyHex: bytesToHex(key.privateKey),
         scriptPubKey: scriptHex,
         amountSats: amountSats.toString(),
-        keyHex: bytesToHex(key.privateKey),
-        createdAt: this.nowMs(),
-        derivationIndex: index,
-        depth: this.roundsCompleted + 1,
       });
     }
-    // Persist the fresh output keys BEFORE anything is submitted — the
-    // fused funds must never exist only in flight.
-    await this.persistPendingOutputs(pending);
     return { outputs, excess };
   }
 
