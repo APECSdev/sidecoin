@@ -321,7 +321,11 @@ export class FusionRunner {
           limit: 0,
         },
         {
-          kinds: [FUSION_ROUND_KIND, FUSION_ROUND_PART_KIND, FUSION_TX_KIND],
+          // 21015 (the full ~22 KB skeleton) is DELIBERATELY ABSENT: a
+          // large frame kills the RN JS runtime (five captures) — the
+          // parts channel (21018) is the app's ONLY round source; the
+          // Rust bots keep the legacy event.
+          kinds: [FUSION_ROUND_PART_KIND, FUSION_TX_KIND],
           authors: FUSION_COORDINATOR_PINS,
           limit: 0,
         },
