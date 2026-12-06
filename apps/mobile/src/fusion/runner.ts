@@ -404,9 +404,27 @@ export class FusionRunner {
     const network = this.deps.network as "signet";
     const keys = await walletScanKeys(this.deps.mnemonic, network);
     const scanned = await fetchScanUtxos(keys, network);
-    // The floor comes from the live announcement (when one is cached) —
-    // fall back to the Shark tier + the standing fee constants.
-    const tierFloor = 100_000_000n + 136n + 4n * 62n + 100_000n;
+    // THE FLOOR COMES FROM THE LIVE ANNOUNCEMENT — never a hardcoded
+    // tier (live capture 2026-12-06 06:53: the 100M-era fallback read
+    // the split ladder's fresh 5M fragments as "toxic crumbs" and
+    // consolidated all 30 of them back into one coin, fighting the
+    // ladder in a fee-burning loop). Toxic = a coin that cannot fund
+    // a round at the ANNOUNCED tier. No announcement cached → skip
+    // the sweep entirely (never guess).
+    let params: FusionAnnouncementParams | null = null;
+    for (let i = this.inbox.length - 1; i >= 0; i -= 1) {
+      const parsed = parseAnnouncementContent(this.inbox[i]!.content);
+      if (parsed !== null) {
+        params = parsed;
+        break;
+      }
+    }
+    if (params === null) return; // no live tier knowledge — do not sweep
+    const tierFloor =
+      params.tierSats +
+      inputComponentFeeSats(params) +
+      4n * outputComponentFeeSats(params) +
+      BigInt(params.maxExcessSats);
     const crumbs = scanned.utxos.filter((u) => u.valueSats < tierFloor);
     if (crumbs.length === 0) return;
     const totalSats = crumbs.reduce((sum, u) => sum + u.valueSats, 0n);
@@ -1213,24 +1231,30 @@ export class FusionRunner {
       change = coin.valueSats - chunkTarget * BigInt(chunks) - feeSats;
     }
     if (change < FUSION_DUST_LIMIT_SATS) return; // pathological — skip
-    const registry = new ShuffleAddressRegistry();
-    await registry.load();
     const networkId = this.deps.network as NetworkId;
     const outputs: { scriptHex: string; amountSats: bigint }[] = [];
+    // DERIVE IN MEMORY, RECORD ON SUCCESS (live lesson 2026-12-06:
+    // every failed split broadcast burned its keys into the registry —
+    // 54 dead addresses per attempt — and the serial scan then parked
+    // the engine for minutes per cycle). A rejected broadcast must
+    // leave the registry untouched.
+    const registry = new ShuffleAddressRegistry();
+    await registry.load();
+    const base = registry.nextIndex();
+    const minted: { address: string; index: number }[] = [];
     for (let i = 0; i < chunks; i += 1) {
-      const index = registry.nextIndex();
+      const index = base + i;
       const key = deriveShuffleKey(this.deps.mnemonic, networkId, index);
-      registry.record(key.address, index);
+      minted.push({ address: key.address, index });
       outputs.push({
         scriptHex: bytesToHex(key.scriptPubKey),
         amountSats: chunkTarget,
       });
     }
     {
-      const index = registry.nextIndex();
-      const ckey = deriveShuffleKey(this.deps.mnemonic, networkId, index);
-      registry.record(ckey.address, index);
-      outputs.push({ scriptHex: bytesToHex(ckey.scriptPubKey), amountSats: change });
+      const key = deriveShuffleKey(this.deps.mnemonic, networkId, base + chunks);
+      minted.push({ address: key.address, index: base + chunks });
+      outputs.push({ scriptHex: bytesToHex(key.scriptPubKey), amountSats: change });
     }
     const key = signingKeyForCoin(coin, keys);
     if (!key) throw new Error("No Signing Key Found for the Split Coin");
@@ -1252,6 +1276,9 @@ export class FusionRunner {
     await FusionRunner.yieldToUI();
     tx.signInput(0, key.privateKey);
     const txid = await fusionBroadcast(tx.toHex(), this.chainUrl);
+    // Broadcast SUCCEEDED — now the fragments are real: record the
+    // minted keys so the scan sees the coins.
+    for (const m of minted) registry.record(m.address, m.index);
     // THE MEMPOOL-RACE GUARD: the esplora cache may still show the
     // split coin as unspent for minutes — suppress further splits
     // (3 min) or the next cycle double-spends it into a conflict.
