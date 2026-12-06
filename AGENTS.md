@@ -659,6 +659,56 @@ adb -s <serial> shell am start -n app.sidecoin/.MainActivity
     flattenable style with borderWidth + backgroundColor). Fix: commit
     4354728.
 
+18. **The two Incognito machines speak DIFFERENT status CASINGS — never
+    compare statuses case-sensitively.** The shuffle churn driver's
+    statuses are lowercase ("done", "failed", "waiting") while the
+    fusion runner's are Title Cased ("Done", "Stopped", "Waiting"). The
+    2026-12-06 panel regression: the live status section's visibility
+    condition compared lowercase strings, the fusion "Done" never
+    matched, and when the controller's running flag went false at Done
+    the ENTIRE status section vanished instead of showing the frozen
+    terminal state. RULE: case-insensitive status comparisons
+    (`["done", "failed", "waiting"].includes(status.toLowerCase())`),
+    pinned by ShuffleScreen.test.tsx (panel + frozen timers render at
+    "Done" + running=false).
+
+19. **The fusion fit is a TWO-SIDED floor — the 11-component minimum
+    (FUSION_MIN_TX_COMPONENTS − distinct input keys) is as fatal as the
+    23-component cap.** A lone 5M coin at the 2M tier can NEVER fit:
+    the exponential draw supplies ≈ available/tier outputs (~2-3) but a
+    single-key player needs 10 — and the engine TRIM only makes the
+    min-side worse (each dropped coin lowers the draw's count while
+    distinctKeys stays). The live wallet fits because the split ladder
+    + the fusion outputs mint coins at DISTINCT fresh addresses
+    (distinctKeys = nIn → floor 11−nIn, reachable at tier 2M from
+    ~4 coins). Found by fusion-runner-logic.test.ts's first cut (60
+    retries, all null, with all test coins at ONE address).
+
+20. **ONE DRAW, ONE TRUTH — the fitted draw from the selection IS the
+    attempt's draw; never re-roll in a later phase.** The 15:23 live
+    class: selectCoins' fitDraw fit, then buildOutputs re-rolled a
+    fresh random draw and at borderline ratios the re-roll returned
+    null ~half the time — "Tier Fits No Output Draw (no fit)" every
+    cycle although a fitting draw already existed. fitDraw returns
+    (draw, excess) and they flow through buildInput → buildOutputs →
+    the builder. Same class, same day: fitDraw's `available` must be
+    the composition contract (Σin − excess − feeIn×n; the draw owns
+    the output fees internally) — a feeOut×maxCount term there is a
+    double subtraction and the builder's exact-sum check rejects.
+    Pinned by fusion-runner-logic.test.ts.
+
+21. **Lineage depth is PER-COIN STATE indexed by funding txid — never a
+    run counter.** The old complete() stamped `depth = roundsCompleted`,
+    which restarts at 1 every app restart: each restart re-fused coins
+    already at depth (round 4, tx e0df842d, happened exactly this way)
+    and the depth REGRESSED. AUTO-CONTINUE (owner order 2026-12-06)
+    requires: the receipts' depth index (funding txid → depth) loads at
+    runner start, refreshes at every completion persist, coins AT the
+    target never enter the selection, the completion stamps deepest
+    input + 1, and the terminal Done comes from the selection's
+    allAtDepth flag — never from a round count. Pinned by
+    fusion-runner-logic.test.ts + incognito.test.ts.
+
 ## NEXT SESSION MISSION (session end 2026-12-03 — 26.12.3 SUBMITTED; next focus: PRIVACY UI/UX)
 
 FULL HANDOFF: read `docs/HANDOFF-SIDECOIN-20261203-FDROID-RELEASE.md`
@@ -2024,3 +2074,50 @@ wraps). Together with the same-day public-artifact rule: release text
 names what SHIPPED — never cut platforms, infrastructure, or business
 reasons. Applies to: CHANGELOG.md (the create-release body_path), the
 tag annotation, and any `gh release edit --notes`.
+
+--- OPERATIONAL ADDENDUM — eCashFusion live rounds + auto-continue (2026-12-06, session end) ---
+
+NEXT SESSION'S GOAL (owner order, explicit): **update the OTHER TWO
+clients (web wallet + desktop) so ALL THREE clients participate in ONE
+fusion round together** — the mobile + the web + the desktop, each with
+its own funded signet wallet, registering + signing in the same pool
+round. FULL HANDOFF: read `docs/HANDOFF-SIDECOIN-20261207-FUSION-ALL-CLIENTS.md`
+FIRST — the live state, the fleet, the port plan, the receipts/depth
+contract, and the standing orders.
+
+SESSION STATE (all live-verified): FIVE fusion rounds complete on
+signet — `40272037…`, `cacfdb04…`, `ebb8727d…` (24 in / 44 out), and
+after auto-continue shipped: `e0df842d…` (27/39) + `0ad48d0e…` (29/33),
+with the machine joining the NEXT announcement ONE SECOND after each
+completion. The engine survived the session's live-capture bug hunt:
+the exact-sum double-fee (`00ac461`), the foreign-pool rollover abort
+(`d695fa7`, pin-gated), the re-roll "no fit" class (`a5ecb8c`, ONE
+DRAW ONE TRUTH), and pool-2's serve wedge (restarted; the hushyourmoney
+team's signature-wedge root-cause evidence). Mobile baseline: **463
+tests / 42 suites** (mobile gotchas 18-21 above are this session's
+lessons; fusion-runner-logic.test.ts is the engine's regression wall).
+
+AUTO-CONTINUE (owner order 2026-12-06): the machine fuses hands-free
+until EVERY coin LINEAGE reaches the depth ladder's fusion count — the
+receipts' depth index (funding txid → depth) survives restarts, coins
+at target never fuse again, the completion stamps deepest-input+1, and
+the terminal is the selection's allAtDepth flag. UI per the same
+orders: the timers FREEZE at Done (never run under a finished machine),
+"Your Coins" summarizes (N Coins · Total · K Ready) + paginates 8/page
+with "Load More (N More)", every round transition announces itself
+("Round N Complete — Starting Round N+1"; the per-attempt scan carries
+the ordinal), the section headers are title-cased with icons
+("Coordinator Rounds Are Risk-free" shield; "Network Privacy Note"
+globe), and Done is terminal in the controller too (running=false; the
+foreground service already released there).
+
+NATIVE CRYPTO (the dashboard-responsiveness fix — owner verdict
+"FANTASTIC"): `NativeCrypto.kt` (affine secp256k1, RFC-6979 low-S DER,
+BIP-32, Pedersen) runs on the RN NativeModules thread via
+`KeepAlivePackage`; the JS wrapper (`lib/native-crypto.ts`)
+double-computes every primitive once per process (native + noble),
+byte-compares, and falls back permanently on ANY mismatch — the gate
+CAUGHT the hardened-branch-level bug (`m/84'/coin'/account'/0'/index`
+vs `.../0/index`, one character) that three desk-checks missed.
+Round-3's six-input signature phase: ~1 second. Receipt line:
+`[fusion] native crypto: on (off-JS-thread)`.
