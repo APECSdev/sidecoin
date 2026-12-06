@@ -362,11 +362,16 @@ export function allocateFusionOutputsV2(
   // Random-fraction split of the spendable across n-1 outputs, then
   // round each share DOWN to a mixed denomination so the outputs read
   // like ordinary wallet activity (the spec's L70 construction).
+  // INTEGER WEIGHTS (2026-12-06 device capture: Hermes' BigInt rejected
+  // the float-scaled weight — "number is not integral" — while V8
+  // accepted it; the share math now never converts a float to bigint).
   const GRANULARITY = [10_000_000n, 1_000_000n, 100_000n, 10_000n];
   const weights: number[] = [];
   let wSum = 0;
   for (let i = 0; i < n - 1; i += 1) {
-    const w = 0.5 + rng();
+    // Scale to a safe integer ONCE — Math.round output is a small
+    // integral double, safe for bigint conversion on every engine.
+    const w = Math.round((0.5 + rng()) * 1_000_000);
     weights.push(w);
     wSum += w;
   }
@@ -380,9 +385,8 @@ export function allocateFusionOutputsV2(
   let used = 0n;
   for (let i = 0; i < n - 1; i += 1) {
     const share =
-      ((spendable - used - BigInt(n - i) * DUST) *
-        BigInt(Math.floor((weights[i]! / wSum) * 1_000_000))) /
-      1_000_000n;
+      ((spendable - used - BigInt(n - i) * DUST) * BigInt(weights[i]!)) /
+      BigInt(wSum);
     // Round to a random granularity (the mixed-denomination look).
     const gran = GRANULARITY[Math.floor(rng() * GRANULARITY.length)]!;
     let amount = share > gran ? (share / gran) * gran : share;
