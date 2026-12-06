@@ -651,6 +651,7 @@ export class FusionRunner {
     });
 
     let rolloverAt: number | null = null;
+    let lastHeartbeat = this.nowMs();
     for (;;) {
       if (this.stopped) return null;
       if (this.nowMs() > deadlineMs) {
@@ -737,6 +738,16 @@ export class FusionRunner {
         } else if (event.kind === FUSION_GIFT_WRAP_KIND) {
           this.handleGift(event, attempt, roundKeyHex);
         }
+      }
+      // THE HEARTBEAT (2026-12-05): three sessions froze silently right
+      // after the components phase — no rollover, no round processing,
+      // while onEvent kept logging. The tick line locates the exact
+      // last-executed statement if it happens again.
+      if (this.nowMs() - lastHeartbeat >= 15_000) {
+        lastHeartbeat = this.nowMs();
+        warn(
+          `[fusion] waiting for round: tick, inbox ${this.inbox.length}, seen ${this.seen.size}, deadline-in ${Math.max(0, deadlineMs - this.nowMs())}ms`,
+        );
       }
       await this.sleep(300);
     }
@@ -1039,10 +1050,17 @@ export class FusionRunner {
       recipientPubkeyHex: this.pin,
     });
     warn(`[fusion] send kind=${kind} id=${wrap.id.slice(0, 8)} contentLen=${content.length}`);
-    void this.pool.publish(wrap).then((outcomes) => {
-      const accepted = outcomes.filter((o) => o.ok).length;
-      warn(`[fusion] send kind=${kind} accepted=${accepted}/${outcomes.length}`);
-    });
+    void this.pool
+      .publish(wrap)
+      .then((outcomes) => {
+        const accepted = outcomes.filter((o) => o.ok).length;
+        warn(`[fusion] send kind=${kind} accepted=${accepted}/${outcomes.length}`);
+      })
+      .catch((error: unknown) => {
+        warn(
+          `[fusion] send kind=${kind} publish FAILED: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
   }
 
   private handleGift(
