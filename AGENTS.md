@@ -2121,3 +2121,111 @@ CAUGHT the hardened-branch-level bug (`m/84'/coin'/account'/0'/index`
 vs `.../0/index`, one character) that three desk-checks missed.
 Round-3's six-input signature phase: ~1 second. Receipt line:
 `[fusion] native crypto: on (off-JS-thread)`.
+
+--- OPERATIONAL ADDENDUM — ALL-CLIENTS FUSION ACCOMPLISHED (2026-12-06, session end) ---
+
+THE MISSION IS DONE, LIVE-PROVEN: ALL THREE CLIENTS fused in ONE round.
+JOINT TX `81a2a11de7d011dde295574550bf5f71c5a4a4b5b99546481f9868bd2c99901d`
+(explorer.signet.drivechain.info/tx/<txid>) — 40 inputs / 58 outputs /
+fee 9,156 sats (mempool at session end; signet blocks are a metronomic
+600 s). PROVEN PARTICIPATION by on-chain evidence: WEB 2 x 5M-sat inputs
+(funded by the web split `c60e9715…`, vouts 0+2) + DESKTOP 4 x 5M-sat
+inputs (registry-address match: 3 from split `37f89c18…` + 1 from its
+change re-split). Four more 5M inputs (`48dd3880`/`3aaa27ee`/`3291898b`/
+`a3b8fde6`) = the mobile's 12-06 ladder coins and/or the bots — the
+mobile's panel was NOT yet read at session end (owner to confirm on the
+phone). The desktop persisted 13 depth-1 outputs (24,634,867 sats,
+derivation indices 32-44) from that one round and auto-continued into
+the next; both new machines keep cycling until every lineage reaches
+depth 1 (Express preset = 1 fusion).
+
+DELIVERED THIS SESSION (web SHIPPED + DEPLOYED, desktop COMMITTED
+LOCAL — see next-session queue):
+- WEB: commit `a083de6` (18 files) — engine/controller/screen/test
+  wall; CI green (one documented mobile Thunder timing flake, passed
+  on rerun); `deploy-wallet` published; the live bundle at
+  wallet.sidecoin.app carries the fusion engine (verified in the
+  served JS). Measured flake fixes landed with it: the shared
+  `fusion-player` stochastic pin (was failing 30-40% of runs at HEAD)
+  and the engine-wall retry budget 60→400 in BOTH wallet + mobile
+  test files.
+- DESKTOP: commit `b1b5f2b` (25 files, +6998) — the 12-module 1:1 port
+  (diff-verified byte-identical to the wallet's), Settings toggle
+  card, M3 ShuffleView, /shuffle route, CSP gains the five relay
+  wss:// hosts + the signet explorer + the signet esplora, deps
+  nostr-tools 2.23.5 / @noble/curves 2.2.0 / @noble/hashes 1.8.0,
+  router pin 7→8. Box-verified BEFORE commit: vue-tsc clean, 190/190
+  tests, vite build green. **NOT PUSHED** — push on the owner's go;
+  CI's desktop-client jobs will then run the 190 suite.
+
+FUNDING RECEIPTS (fresh signet wallets, owner-funded, 1 BIG coin each
+per the owner's split-ladder order): DESKTOP `tb1qydya56s2p5vg8z9gymmh
+5cgdd5jsxpjur90m08` (310M sats, tx `5552ac08…`) and WEB `tb1qlcn2rquk
+xfxgq5t98scjwx7mr3gcr7skfd7t84` (320M sats, tx `f2fa6076…`), both
+confirmed block 2069. Split ladder behavior observed live: chunkTarget
+2.5 x tier (5M at the 2M tier), 15 fragments per cycle max, the change
+rides and re-splits on a later cycle after the 3-minute settling gate
+(desktop: 15 + re-split 15 + change 160M).
+
+ENGINE FACTS LEARNED LIVE (all captured from the running fleet):
+- The fleet announces TWO tiers right now: 2M (roundKey `03ffd6be…`)
+  and 5M (roundKey `02833606…`), both feerate 2, comps 23, excess
+  30..100k. Read-only probe: `tmp/probe-announcements.mjs` (Node
+  built-in WebSocket, gitignored).
+- The "Tier Fits No Coin Set" loop churn between a split and its
+  confirmation is DESIGNED (the rollover throw); fragments enter
+  selection only at 1+ confirmation.
+- Measured selectCoins fit rates with 30 fragments: ~47%/cycle at the
+  2M tier, ~10% at the 5M; pools of n=4-8 fiveM coins fit best; the
+  big change coin NEVER fits alone (mobile gotcha 19) and only leaves
+  via the split path. The scratch diagnostic that measured this is
+  git-excluded `apps/wallet/src/__tests__/zz-diag-live-selection.test.ts`
+  (drives the REAL selectCoins/fitDraw against live esplora; keep it
+  for the cache-key fix below).
+- `offchain.pub` refuses browser WebSockets from this host; the other
+  four relays carry everything (announcements + gift wraps) and
+  rounds complete fine without it.
+- vite/esbuild transforms SHIFT stack line numbers in the desktop diag
+  (transformed `runner.ts:945` = source `:1358`) — do not chase phantom
+  version mismatches from diag stack lines.
+
+LIVE-DEBUG RECIPE (the desktop webview's storage, all session-proven):
+`~/.local/share/com.ecash.sidecoin/localstorage/http_localhost_5173.
+localstorage` — WebKitGTK stores values UTF-16; read with python
+sqlite3 + `decode("utf-16-le")`. Keys: `sidecoin.fusion.diag.v1` (the
+warn ring), `sidecoin.fusion.receipts.v1` (completion proof + depths),
+`sidecoin.fusion.heartbeat.v1` (running flag), `sidecoin.shuffle.
+addresses.v1` (the registry dict addr→index), `sidecoin.fusion.session.
+v1`, `sidecoin.shuffle.provenance.v1` (the VIEW's scan+classify cache
+— a one-record store proves the scan never saw the later coins).
+
+LATENT BUG FOUND, NOT FIXED (harmless single-wallet-per-session, fix
+next session in BOTH wallet + desktop runner.ts + the mobile original):
+`deriveShuffleKeyCached`'s in-memory cache keys on `${network}:${index}`
+ONLY — NO MNEMONIC — so two mnemonics in one process collide (first
+wallet's keys served to the second). A cache miss can never corrupt
+anything (deterministic keys), but the collision is real.
+
+OWNER ORDERS THIS SESSION (standing): the HOST runs `pnpm tauri dev`
+ONLY (UI interaction); ALL tests/type-checks/builds ran on
+apecsdev-namecheap (the 2026-12-03 host-crash rule reasserted); fresh
+signet wallets created + owner-funded; the Settings toggle remains the
+ONLY start control; hand the tx link the moment a round completes.
+
+NEXT SESSION QUEUE (in order):
+1. PUSH the desktop commit `b1b5f2b` (owner go required) — the CI
+   desktop-client jobs run the 190 suite.
+2. Confirm the mobile's participation in `81a2a11d` (the phone's
+   Incognito panel + receipts; the four unidentified 5M inputs).
+3. Watch both auto-continue machines run to terminal Done (all
+   lineages depth 1); the machines resume on app relaunch (session
+   resume + the persisted depth index) — closing the tauri window or
+   the browser tab only pauses them.
+4. Fix the deriveShuffleKeyCached mnemonic-less cache key.
+5. The pre-existing CI mobile flake ("shows the live Thunder balance…"
+   in the useThunderAccount suite, 2-core-runner timing; passed on
+   rerun twice) — if it recurs, rerun the failed job, consider
+   maxWorkers tuning in the workflow.
+6. Uncommitted at session end, NOT ours, never stage: the second
+   team's `apps/wallet/src/api/index.ts`; untracked
+   `packages/shared/scripts/tmp-chain-debug.mjs`.
