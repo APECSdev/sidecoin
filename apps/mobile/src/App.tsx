@@ -83,12 +83,26 @@ function App(): React.JSX.Element {
   // shares the single JS thread with press handlers; InteractionManager +
   // a 2 s floor gives the first render + navigation time to settle first.
   useEffect(() => {
+    // THE HEADLESS FALLBACK (watchdog-reload loop, live capture
+    // 2026-12-06 07:29-07:32): after a fusion-js-watchdog reload the
+    // app sits BEHIND THE KEYGUARD — no frames render, the interaction
+    // queue NEVER settles, and runAfterInteractions never fires, so the
+    // machine never re-armed and the watchdog reloaded every ~2 min
+    // forever. The interaction path stays (the launch-freeze fix) but a
+    // plain timer now guarantees the arm: whichever fires first wins.
+    let armed = false;
+    const arm = () => {
+      if (armed) return;
+      armed = true;
+      void resumeIncognitoIfEnabled();
+    };
     const timer = setTimeout(() => {
-      InteractionManager.runAfterInteractions(() => {
-        void resumeIncognitoIfEnabled();
-      });
+      InteractionManager.runAfterInteractions(arm);
+      setTimeout(arm, 3_000);
     }, 2_000);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+    };
   }, []);
 
   return (
