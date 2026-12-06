@@ -337,6 +337,62 @@ export class ShuffleRelayPool {
     }, delay);
   }
 
+  /**
+   * THE INBOUND VOLUME BRAKE (device law 2026-12-06, capture 07:02:31):
+   * RN's socket module coalesces ready frames and the JS thread wakes
+   * ONCE to process the whole backlog — a relay's subscription REPLAY
+   * (30KB+ of parts delivered to a fresh subscriber in a single wake)
+   * kills the thread AFTER the turn (mobile capture; the twin fix).
+   *
+   * The brake: small bursts (<= INLINE_BUDGET bytes per macrotask)
+   * deliver SYNCHRONOUSLY in the socket turn; anything beyond is
+   * QUEUED and drained by a paced macrotask loop at <= BUDGET bytes
+   * per 25ms tick.
+   */
+  private inboundQueue: Array<{
+    sub: SubscriptionEntry;
+    event: NostrEvent;
+    url: string;
+    bytes: number;
+  }> = [];
+  private inboundInlineUsed = 0;
+  private inboundInlineAt = 0;
+  private inboundDrainScheduled = false;
+  private static readonly INBOUND_INLINE_BUDGET = 8_000;
+  private static readonly INBOUND_TICK_MS = 25;
+
+  private deliverToHandler(
+    sub: SubscriptionEntry,
+    event: NostrEvent,
+    url: string,
+  ): void {
+    sub.onEvent(event, url);
+  }
+
+  private scheduleInboundDrain(): void {
+    if (this.inboundDrainScheduled) return;
+    this.inboundDrainScheduled = true;
+    setTimeout(() => {
+      this.inboundDrainScheduled = false;
+      void this.drainInbound();
+    }, ShuffleRelayPool.INBOUND_INLINE_BUDGET && this.wireClassNameTick());
+  }
+
+  private wireClassNameTick(): number {
+    return (this.constructor as typeof ShuffleRelayPool).INBOUND_TICK_MS;
+  }
+
+  private async drainInbound(): Promise<void> {
+    let used = 0;
+    while (this.inboundQueue.length > 0 && used < ShuffleRelayPool.INBOUND_INLINE_BUDGET) {
+      const next = this.inboundQueue.shift()!;
+      if (this.subscriptions.get(next.sub.subid) !== next.sub) continue;
+      this.deliverToHandler(next.sub, next.event, next.url);
+      used += next.bytes;
+    }
+    if (this.inboundQueue.length > 0) this.scheduleInboundDrain();
+  }
+
   private handleFrame(entry: RelayEntry, ev: { readonly data?: unknown }): void {
     if (typeof ev.data !== "string") return;
     let msg: unknown;
@@ -353,7 +409,24 @@ export class ShuffleRelayPool {
       if (!sub || typeof event?.id !== "string") return;
       if (sub.seen.has(event.id)) return;
       sub.seen.add(event.id);
-      sub.onEvent(event as unknown as NostrEvent, entry.url);
+      const bytes = ev.data.length;
+      const now = Date.now();
+      if (now - this.inboundInlineAt >= 100) {
+        this.inboundInlineAt = now;
+        this.inboundInlineUsed = 0;
+      }
+      if (this.inboundInlineUsed + bytes <= ShuffleRelayPool.INBOUND_INLINE_BUDGET) {
+        this.inboundInlineUsed += bytes;
+        this.deliverToHandler(sub, event as unknown as NostrEvent, entry.url);
+      } else {
+        this.inboundQueue.push({
+          sub,
+          event: event as unknown as NostrEvent,
+          url: entry.url,
+          bytes,
+        });
+        this.scheduleInboundDrain();
+      }
       return;
     }
     if (type === "OK") {
