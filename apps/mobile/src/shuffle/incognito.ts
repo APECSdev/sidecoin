@@ -476,12 +476,13 @@ async function startMachine(): Promise<ArmOutcome> {
   const runner = new FusionRunner({
     mnemonic: wallet.mnemonic,
     network: "signet",
-    // POOL 3 — THE HUMAN-GATED POOL (live race finding 2026-12-06
-    // 11:54: on pool 2 the three bots close registration before our
-    // ~2-4 min build can join — the race is unwinnable; pool 3's
-    // 2-bot human-gated design holds registration for us. Tier 1M:
-    // our 5M fragments fit at ~5 outputs per coin, k<=3).
-    poolIndex: 2,
+    // POOL 2 (the default, tier 2M) — reinstated after the team's
+    // source-verified corrections (FUSION-REANNOUNCE-RESPONSE-2026-12-06):
+    // registration closes at the 600 s deadline (never a 3-player
+    // race — our earlier builds simply died mid-attempt), pool 3 is no
+    // longer human-gated (the fleet is 3/3/3), and announcements now
+    // re-publish every 30 s through the whole window. Our 5M fragments
+    // fit the 2M tier best (k<=6 coins, ~15 outputs).
     emit: onFusionEvent,
     // The depth ladder's FUSION axis (1/2/3 fusions per lineage; the
     // shuffle axis re-arms with the churn machine).
