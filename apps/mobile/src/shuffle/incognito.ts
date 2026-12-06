@@ -476,6 +476,12 @@ async function startMachine(): Promise<ArmOutcome> {
   const runner = new FusionRunner({
     mnemonic: wallet.mnemonic,
     network: "signet",
+    // POOL 3 — THE HUMAN-GATED POOL (live race finding 2026-12-06
+    // 11:54: on pool 2 the three bots close registration before our
+    // ~2-4 min build can join — the race is unwinnable; pool 3's
+    // 2-bot human-gated design holds registration for us. Tier 1M:
+    // our 5M fragments fit at ~5 outputs per coin, k<=3).
+    poolIndex: 2,
     emit: onFusionEvent,
     // The depth ladder's FUSION axis (1/2/3 fusions per lineage; the
     // shuffle axis re-arms with the churn machine).
