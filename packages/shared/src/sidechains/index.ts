@@ -37,3 +37,19 @@ export type {
   PointBytes,
 } from "./thunder";
 export * from "./deposit-lifecycle";
+
+// BitNames (slot 2) — namespace export (Metro-safe, same pattern as
+// thunder) + the curated flat TYPES. All value names are Bitnames-prefixed
+// or uniquely named, so the flat type re-export below cannot collide.
+import * as bitnamesNamespace from "./bitnames";
+export { bitnamesNamespace as bitnames };
+export type {
+  BitnamesSigningKey,
+  BitnamesOutPoint,
+  BitnamesContent,
+  BitnamesOutput,
+  BitnamesTxData,
+  BitnamesTransaction,
+  BitnamesAuthorization,
+  BitnamesAuthorizedTransaction,
+} from "./bitnames";
