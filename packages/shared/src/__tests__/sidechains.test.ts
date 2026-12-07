@@ -114,7 +114,7 @@ describe("Individual Sidechains", () => {
     expect(SIDECHAIN_PHOTON.id).toBe("photon");
   });
 
-  it("Hivemind (informally Truthcoin) is slot 13", () => {
+  it("Hivemind (aka Truthcoin) is slot 13", () => {
     expect(SIDECHAIN_TRUTHCOIN.slot).toBe(13);
     expect(SIDECHAIN_TRUTHCOIN.id).toBe("truthcoin");
   });

@@ -127,7 +127,7 @@ describe("Platforms view", () => {
     expect(wrapper.text()).toContain("Slot 2");    // BitNames
     expect(wrapper.text()).toContain("Slot 3");    // RISCy
     expect(wrapper.text()).toContain("Slot 4");    // BitAssets
-    expect(wrapper.text()).toContain("Slot 13");   // Hivemind (informally Truthcoin)
+    expect(wrapper.text()).toContain("Slot 13");   // Hivemind (aka Truthcoin)
     expect(wrapper.text()).toContain("Slot 99");   // Photon
     expect(wrapper.text()).toContain("Slot 255");  // CoinShift
   });
