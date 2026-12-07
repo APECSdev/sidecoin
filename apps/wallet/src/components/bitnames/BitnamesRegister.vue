@@ -4,12 +4,17 @@
 // Register tab (owner order 2026-12-07: the console route DIED — the
 // platform window is the product surface).
 //
-// CLIENT-OWNERSHIP model: the seed lives in the BROWSER (localStorage,
-// house keystore convention for test funds), keys are derived locally
+// CLIENT-OWNERSHIP model, ONE SEED (owner order 2026-12-07: "just use
+// ONE SEED FOR THE ENTIRE APPLICATION"): the BitNames keys derive from
+// the WALLET's recovery phrase — the same phrase behind the encrypted
+// keystore — via the chain's own ed25519 path (m/0'/{index}),
+// domain-separated from the L1 BIP-84 keys. Keys are derived locally
 // (@sidecoin/shared bitnames module), reserve/register transactions are
 // built and signed CLIENT-SIDE, and only the fully-signed transaction
 // crosses the wire to the node via its submit_transaction RPC. The node
-// never sees a seed — ours on orch-1 runs an empty wallet.
+// never sees a seed — ours on orch-1 runs an empty wallet; locking the
+// wallet locks this flow with it (the phrase lives only in the unlocked
+// session's memory).
 //
 // Claiming is commit-reveal: Reserve (hidden commitment, zero inputs — a
 // pure anchor), wait for confirmation, then Register (reveals the name,
@@ -23,9 +28,6 @@ import {
   BITNAMES_DEFAULT_RPC_BASE,
   getBitnamesRpcBase,
   setBitnamesRpcBase,
-  getBitnamesSeed,
-  setBitnamesSeed,
-  clearBitnamesSeed,
   getBitnamesNextIndex,
   setBitnamesNextIndex,
   getBitnamesBlockCount,
@@ -41,6 +43,7 @@ import {
   type BitnameRecord,
 } from "../../api/bitnames";
 import { satsToBtc } from "../../api";
+import { loadWallet, hasWallet, WALLET_UNLOCK_EVENT } from "../../keystore";
 
 const POLL_INTERVAL_MS = 15_000;
 const SCAN_RANGE = 16; // node-issued address history is 0..8; scan 0..15.
@@ -52,16 +55,18 @@ const connectionError = ref("");
 const height = ref<number | null>(null);
 const names = ref<Array<[string, BitnameRecord]>>([]);
 
-// ---- the client's own wallet ----
+// ---- the client's BitNames keys (ONE SEED — the wallet's phrase) ----
 
-const seedInput = ref("");
-const seedError = ref("");
+/** The unlocked wallet's mnemonic — in-memory only, from the keystore.
+ *  Null whenever the wallet is locked or absent. */
+const walletMnemonic = ref<string | null>(null);
+/** Keystore status "none" — no wallet has been created in this browser. */
+const noWallet = ref(false);
 const walletReady = ref(false);
 const derivedAddresses = ref<string[]>([]);
 const ownedUtxos = ref<BitnamesUtxo[]>([]);
 const walletError = ref("");
 
-const seed = ref<string | null>(getBitnamesSeed());
 
 const coinBalanceSats = computed(() =>
   ownedUtxos.value.reduce((sum, u) => {
@@ -86,7 +91,7 @@ async function connect(): Promise<void> {
     height.value = await getBitnamesBlockCount();
     names.value = await listBitnames();
     connected.value = true;
-    if (seed.value) await loadWallet();
+    refreshWallet();
   } catch (err) {
     connectionError.value =
       err instanceof Error ? err.message : "Failed to reach the BitNames node";
@@ -100,26 +105,28 @@ function saveRpcBase(): void {
   void connect();
 }
 
-async function restoreSeed(): Promise<void> {
-  seedError.value = "";
-  try {
-    // Validation happens inside derivation — an invalid phrase throws.
-    deriveBitnamesWalletKey(seedInput.value.trim(), 0);
-    seed.value = seedInput.value.trim();
-    setBitnamesSeed(seed.value);
-    await loadWallet();
-  } catch (err) {
-    seedError.value =
-      err instanceof Error ? err.message : "Invalid BIP-39 mnemonic";
+/** Read the keystore: pick up the unlocked wallet's mnemonic (or drop to
+ *  the locked state), then scan when possible. Called on connect and on
+ *  the keystore's unlock event. */
+function refreshWallet(): void {
+  noWallet.value = !hasWallet();
+  const wallet = loadWallet();
+  walletMnemonic.value = wallet ? wallet.mnemonic : null;
+  if (walletMnemonic.value) {
+    void scanBitnamesWallet();
+  } else {
+    walletReady.value = false;
+    derivedAddresses.value = [];
+    ownedUtxos.value = [];
   }
 }
 
-async function loadWallet(): Promise<void> {
-  if (!seed.value) return;
+async function scanBitnamesWallet(): Promise<void> {
+  if (!walletMnemonic.value || !connected.value) return;
   walletError.value = "";
   try {
     const keys = Array.from({ length: SCAN_RANGE }, (_, i) =>
-      deriveBitnamesWalletKey(seed.value!, i),
+      deriveBitnamesWalletKey(walletMnemonic.value!, i),
     );
     derivedAddresses.value = keys.map((k) => k.address);
     ownedUtxos.value = await getBitnamesUtxos(derivedAddresses.value);
@@ -129,15 +136,6 @@ async function loadWallet(): Promise<void> {
     walletError.value =
       err instanceof Error ? err.message : "Failed to load the BitNames wallet";
   }
-}
-
-function forgetSeed(): void {
-  clearBitnamesSeed();
-  seed.value = null;
-  seedInput.value = "";
-  walletReady.value = false;
-  derivedAddresses.value = [];
-  ownedUtxos.value = [];
 }
 
 // ---- reserve / register ----
@@ -180,12 +178,15 @@ function startPolling(txid: string, onConfirmed: () => void): void {
 }
 
 async function reserve(): Promise<void> {
-  if (!seed.value || !walletReady.value) return;
+  if (!walletMnemonic.value || !walletReady.value) return;
   actionError.value = "";
   busy.value = true;
   try {
     const keyIndex = getBitnamesNextIndex();
-    const reservationKey = deriveBitnamesWalletKey(seed.value, keyIndex);
+    const reservationKey = deriveBitnamesWalletKey(
+      walletMnemonic.value,
+      keyIndex,
+    );
     const { tx } = buildReserveTransaction(nameInput.value, reservationKey);
     const authorized = authorizeTransaction(tx, []); // zero inputs → zero sigs
     const txid = await submitBitnamesTransaction(authorized);
@@ -204,14 +205,22 @@ async function reserve(): Promise<void> {
 }
 
 async function register(): Promise<void> {
-  if (!seed.value || !reservation.value || !reservationConfirmed.value) return;
+  if (
+    !walletMnemonic.value ||
+    !reservation.value ||
+    !reservationConfirmed.value
+  )
+    return;
   actionError.value = "";
   busy.value = true;
   try {
     const { txid: reservationTxid, name, keyIndex } = reservation.value;
-    const reservationKey = deriveBitnamesWalletKey(seed.value, keyIndex);
+    const reservationKey = deriveBitnamesWalletKey(
+      walletMnemonic.value,
+      keyIndex,
+    );
     const registrationKey = deriveBitnamesWalletKey(
-      seed.value,
+      walletMnemonic.value,
       getBitnamesNextIndex(),
     );
     const tx = buildRegisterTransaction(
@@ -240,9 +249,11 @@ async function register(): Promise<void> {
 
 onMounted(() => {
   void connect();
+  window.addEventListener(WALLET_UNLOCK_EVENT, refreshWallet);
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener(WALLET_UNLOCK_EVENT, refreshWallet);
   for (const timer of pollTimers.values()) clearInterval(timer);
   pollTimers.clear();
 });
@@ -251,12 +262,13 @@ onBeforeUnmount(() => {
 <template>
   <div class="space-y-6">
     <header class="space-y-2">
-      <p class="text-sm font-semibold text-ecash-400">BitNames console</p>
+      <p class="text-sm font-semibold text-ecash-400">BitNames register</p>
       <h1 class="text-3xl font-bold text-white">Names on the chain</h1>
       <p class="text-sm text-gray-400">
         Reserve and register names on the BitNames sidechain (slot 2) of the
-        L2L drivechain signet. Your keys stay in this browser — the node
-        never sees your seed; it only receives fully signed transactions.
+        L2L drivechain signet. Names are signed with keys derived from your
+        wallet recovery phrase — your phrase never leaves this browser; the
+        node only receives fully signed transactions.
       </p>
     </header>
 
@@ -325,56 +337,30 @@ onBeforeUnmount(() => {
       </details>
     </div>
 
-    <!-- The client's own BitNames wallet -->
+    <!-- The client's BitNames keys — ONE SEED: the wallet's phrase -->
     <div
       class="space-y-4 rounded-xl border border-gray-800 bg-gray-900 p-5"
       data-test="bitnames-wallet"
     >
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-lg font-bold text-white">Your BitNames wallet</h2>
-        <button
-          v-if="seed"
-          type="button"
-          class="rounded-lg border border-red-900 px-3 py-1 text-sm font-semibold text-red-400 hover:bg-red-950/40"
-          data-test="bitnames-forget-seed"
-          @click="forgetSeed"
-        >
-          Remove seed from this browser
-        </button>
-      </div>
+      <h2 class="text-lg font-bold text-white">Your BitNames keys</h2>
 
-      <div v-if="!seed" class="space-y-3">
-        <p class="text-sm text-gray-400">
-          Restore your BitNames seed phrase to claim names with keys that
-          never leave this browser. The seed is stored in this browser's
-          localStorage only (same convention as the wallet's L1 seed — fine
-          for test funds).
-        </p>
-        <textarea
-          v-model="seedInput"
-          rows="2"
-          class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 font-mono text-sm text-white placeholder:text-gray-600 focus:border-ecash-500 focus:outline-none"
-          placeholder="12-word BIP-39 mnemonic"
-          data-test="bitnames-seed-input"
-        />
-        <button
-          type="button"
-          class="rounded-lg bg-ecash-500 px-4 py-2 text-sm font-bold text-gray-950 hover:bg-ecash-400"
-          data-test="bitnames-restore-seed"
-          @click="restoreSeed"
-        >
-          Restore seed
-        </button>
-        <p
-          v-if="seedError"
-          class="text-sm text-red-400"
-          data-test="bitnames-seed-error"
-        >
-          {{ seedError }}
+      <div v-if="!walletMnemonic">
+        <p class="text-sm text-gray-400" data-test="bitnames-wallet-locked">
+          {{
+            noWallet
+              ? "Create a wallet first — BitNames keys derive from your wallet recovery phrase."
+              : "Unlock your wallet to claim names — BitNames keys derive from your wallet recovery phrase."
+          }}
         </p>
       </div>
 
       <template v-else>
+        <p class="text-sm text-gray-400">
+          Keys derive from your wallet recovery phrase (BitNames' own
+          ed25519 path — separate from your L1 addresses). Your phrase
+          never leaves this browser; the node receives only fully signed
+          transactions. Locking your wallet locks this flow too.
+        </p>
         <p
           v-if="walletReady"
           class="font-mono text-sm text-ecash-400"

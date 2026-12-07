@@ -352,9 +352,16 @@ describe("PlatformDetailView.vue", () => {
     expect(registerTab).toBeDefined();
     await registerTab!.trigger("click");
     await flushPromises();
+    // ONE SEED (owner order 2026-12-07): no separate BitNames seed store
+    // or restore UI anymore — the flow derives from the UNLOCKED wallet
+    // (seedTestWallet unlocked a real keystore above), so the embedded
+    // component shows the wallet-keys card instead of a restore box.
     expect(
       wrapper.find('[data-test="bitnames-seed-input"]').exists(),
-    ).toBe(true);
+    ).toBe(false);
+    expect(wrapper.find('[data-test="bitnames-wallet"]').exists()).toBe(
+      true,
+    );
   });
 
   it("renders BitNames Contacts and Messages tabs", async () => {

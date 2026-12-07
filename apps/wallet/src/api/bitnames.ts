@@ -1,8 +1,11 @@
 // apps/wallet/src/api/bitnames.ts
 //
 // BitNames (slot 2, L2L drivechain signet) node RPC client — CLIENT-OWNERSHIP
-// model (owner order 2026-12-07: the seed lives in the CLIENT, not the
-// server).
+// model (owner orders 2026-12-07: the seed lives in the CLIENT, not the
+// server, and there is exactly ONE seed — the WALLET's recovery phrase
+// derives the BitNames keys via the chain's own ed25519 path (m/0'/{i}),
+// domain-separated from the L1 BIP-84 keys; no separate BitNames phrase,
+// no separate seed store).
 //
 // The browser derives its own keys (@sidecoin/shared bitnames module),
 // builds and signs reserve/register transactions locally, and submits the
@@ -41,7 +44,6 @@ import { bitnames } from "@sidecoin/shared";
 const DEFAULT_RPC_BASE = "https://sidecoin.app/v1/bitnames";
 const LEGACY_DEFAULT_RPC_BASES = ["/bitnames-rpc", "http://localhost:6012"];
 const RPC_BASE_STORAGE_KEY = "sidecoin.bitnamesRpcBase.v1";
-const SEED_STORAGE_KEY = "sidecoin.bitnamesSeed.v1";
 const NEXT_INDEX_STORAGE_KEY = "sidecoin.bitnamesNextIndex.v1";
 const NEXT_INDEX_DEFAULT = 16;
 
@@ -70,21 +72,6 @@ export function getBitnamesRpcBase(): string {
 
 export function setBitnamesRpcBase(base: string): void {
   localStorage.setItem(RPC_BASE_STORAGE_KEY, base);
-}
-
-/** The BitNames seed — stored in localStorage (plaintext, house browser
- *  keystore convention; acceptable for test funds, same as the L1 seed).
- *  NEVER sent to the node: it exists only for local key derivation. */
-export function getBitnamesSeed(): string | null {
-  return localStorage.getItem(SEED_STORAGE_KEY);
-}
-
-export function setBitnamesSeed(mnemonic: string): void {
-  localStorage.setItem(SEED_STORAGE_KEY, mnemonic);
-}
-
-export function clearBitnamesSeed(): void {
-  localStorage.removeItem(SEED_STORAGE_KEY);
 }
 
 /** The client's own address index counter for NEW outputs — starts ABOVE

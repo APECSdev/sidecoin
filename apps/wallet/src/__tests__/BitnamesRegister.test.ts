@@ -4,18 +4,24 @@
 // the BitNames platform detail Register tab (owner order 2026-12-07: the
 // console route died; the platform window is the product surface).
 //
-// CLIENT-OWNERSHIP model: the seed lives in the browser, keys are derived
-// and transactions are signed client-side (@sidecoin/shared bitnames
-// module, parity-proven in packages/shared against the node oracle + the
-// live chain), and only fully-signed transactions cross the wire via the
-// node's submit_transaction RPC.
+// ONE-SEED model (owner order 2026-12-07: "just use ONE SEED FOR THE
+// ENTIRE APPLICATION"): there is no separate BitNames seed. The BitNames
+// keys derive from the WALLET's recovery phrase (the keystore's in-memory
+// unlocked mnemonic) via the chain's own ed25519 path, transactions are
+// built and signed client-side (@sidecoin/shared bitnames module,
+// parity-proven against the node oracle + the live chain), and only
+// fully-signed transactions cross the wire via submit_transaction.
 //
-// Covers: connection status, seed restore + derived-address display +
-// localStorage persistence, the byte-case-sensitivity guardrail, the
-// reserve→confirm→register commit-reveal wire payloads (zero-input
-// reserve, reservation burn, the LIVE name hash for "sidecoin",
-// fresh-address outputs, one bn-svk signature), invalid-seed +
-// seed-removal paths.
+// The keystore is MOCKED here (loadWallet/hasWallet + the unlock event):
+// locked → the flow gates on unlock; unlocked → keys derive from the
+// mocked wallet mnemonic. No BitNames seed store exists anymore.
+//
+// Covers: connection status, the locked/no-wallet gates, unlock-event
+// reactivity, derived-address display + balance from the WALLET phrase,
+// the byte-case-sensitivity guardrail, the reserve→confirm→register
+// commit-reveal wire payloads (zero-input reserve, reservation burn, the
+// LIVE name hash for "sidecoin", fresh-address outputs, one bn-svk
+// signature).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
@@ -24,7 +30,9 @@ import { bitnames } from "@sidecoin/shared";
 
 const { deriveBitnamesKey } = bitnames;
 
-// Node-oracle mnemonic (throwaway — committed in the shared parity tests).
+// The mocked wallet mnemonic — the SAME throwaway the shared parity tests
+// committed as the node oracle (its address history answers the UTXO mock
+// below).
 const ORACLE_MNEMONIC =
   "clock tonight ostrich cross retreat skin unfold spirit obvious swim upper loud";
 const ORACLE_ADDR_0 = "4WUwufozhsqKkZF8TMQmvAENTXad";
@@ -34,6 +42,33 @@ const SIDECOIN_NAME_HASH =
   "2b2d2753017d4366fe39df993bf562dc788d82258b9d93b0c5dce2da62e4406d";
 
 const SUBMIT_TXID = "c".repeat(64);
+
+// ---- keystore mock: the ONE-SEED source ----
+const { loadWalletMock, hasWalletMock } = vi.hoisted(() => ({
+  loadWalletMock: vi.fn(),
+  hasWalletMock: vi.fn(),
+}));
+
+vi.mock("../keystore", () => ({
+  loadWallet: loadWalletMock,
+  hasWallet: hasWalletMock,
+  WALLET_UNLOCK_EVENT: "sidecoin:wallet-unlocked",
+}));
+
+function mockUnlockedWallet(): void {
+  hasWalletMock.mockReturnValue(true);
+  loadWalletMock.mockReturnValue({
+    version: 2 as const,
+    network: "signet" as const,
+    mnemonic: ORACLE_MNEMONIC,
+    createdAt: 0,
+  });
+}
+
+function mockLockedWallet(hasAWallet: boolean): void {
+  hasWalletMock.mockReturnValue(hasAWallet);
+  loadWalletMock.mockReturnValue(null);
+}
 
 /** Parsed JSON-RPC request bodies, in call order. */
 let rpcCalls: Array<{ method: string; params: unknown[] }> = [];
@@ -115,17 +150,10 @@ async function mountRegister() {
   return wrapper;
 }
 
-async function restoreSeed(wrapper: Awaited<ReturnType<typeof mountRegister>>) {
-  await wrapper
-    .find('[data-test="bitnames-seed-input"]')
-    .setValue(ORACLE_MNEMONIC);
-  await wrapper.find('[data-test="bitnames-restore-seed"]').trigger("click");
-  await flushPromises();
-}
-
 beforeEach(() => {
   rpcCalls = [];
   localStorage.clear();
+  mockUnlockedWallet();
 });
 
 afterEach(() => {
@@ -134,7 +162,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe("BitnamesRegister (client ownership, embedded in the platform tab)", () => {
+describe("BitnamesRegister (one-seed client ownership, embedded in the platform tab)", () => {
   it("connects on mount and shows the chain height", async () => {
     stubRpcFetch();
     const wrapper = await mountRegister();
@@ -153,14 +181,14 @@ describe("BitnamesRegister (client ownership, embedded in the platform tab)", ()
     wrapper.unmount();
   });
 
-  it("restores the seed, derives addresses, and shows the coin balance", async () => {
+  it("derives BitNames keys from the UNLOCKED WALLET and shows the balance", async () => {
     stubRpcFetch();
     const wrapper = await mountRegister();
-    await restoreSeed(wrapper);
 
-    expect(localStorage.getItem("sidecoin.bitnamesSeed.v1")).toBe(
-      ORACLE_MNEMONIC,
-    );
+    // ONE SEED: no BitNames seed store exists — keys came from the
+    // (mocked) keystore's unlocked mnemonic.
+    expect(localStorage.getItem("sidecoin.bitnamesSeed.v1")).toBeNull();
+    expect(loadWalletMock).toHaveBeenCalled();
     expect(wrapper.text()).toContain(ORACLE_ADDR_0);
     expect(wrapper.find('[data-test="bitnames-balance"]').text()).toContain(
       "0.20 coins",
@@ -168,18 +196,47 @@ describe("BitnamesRegister (client ownership, embedded in the platform tab)", ()
     wrapper.unmount();
   });
 
-  it("rejects an invalid seed phrase", async () => {
+  it("gates on a locked wallet and prompts to unlock", async () => {
     stubRpcFetch();
+    mockLockedWallet(true);
     const wrapper = await mountRegister();
-    await wrapper
-      .find('[data-test="bitnames-seed-input"]')
-      .setValue("not a real mnemonic phrase at all");
-    await wrapper.find('[data-test="bitnames-restore-seed"]').trigger("click");
-    await flushPromises();
+
     expect(
-      wrapper.find('[data-test="bitnames-seed-error"]').exists(),
-    ).toBe(true);
-    expect(localStorage.getItem("sidecoin.bitnamesSeed.v1")).toBeNull();
+      wrapper.find('[data-test="bitnames-wallet-locked"]').text(),
+    ).toContain("Unlock your wallet to claim names");
+    expect(wrapper.find('[data-test="bitnames-balance"]').exists()).toBe(false);
+
+    // Even with a name typed and the chain connected, signing is
+    // impossible while locked.
+    await wrapper.find('[data-test="bitnames-name-input"]').setValue("sidecoin");
+    const reserveBtn = wrapper.find('[data-test="bitnames-reserve-btn"]');
+    expect((reserveBtn.element as HTMLButtonElement).disabled).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("prompts to CREATE a wallet when none exists", async () => {
+    stubRpcFetch();
+    mockLockedWallet(false);
+    const wrapper = await mountRegister();
+    expect(
+      wrapper.find('[data-test="bitnames-wallet-locked"]').text(),
+    ).toContain("Create a wallet first");
+    wrapper.unmount();
+  });
+
+  it("re-scans when the wallet unlocks (the keystore unlock event)", async () => {
+    stubRpcFetch();
+    mockLockedWallet(true);
+    const wrapper = await mountRegister();
+    expect(wrapper.find('[data-test="bitnames-balance"]').exists()).toBe(false);
+
+    mockUnlockedWallet();
+    window.dispatchEvent(new Event("sidecoin:wallet-unlocked"));
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="bitnames-balance"]').text()).toContain(
+      "0.20 coins",
+    );
     wrapper.unmount();
   });
 
@@ -187,7 +244,6 @@ describe("BitnamesRegister (client ownership, embedded in the platform tab)", ()
     vi.useFakeTimers();
     stubRpcFetch();
     const wrapper = await mountRegister();
-    await restoreSeed(wrapper);
 
     await wrapper.find('[data-test="bitnames-name-input"]').setValue("sidecoin");
     await wrapper.find('[data-test="bitnames-reserve-btn"]').trigger("click");
@@ -208,6 +264,7 @@ describe("BitnamesRegister (client ownership, embedded in the platform tab)", ()
     expect(payload.transaction.data.BitNameReservation.commitment).toMatch(
       /^[0-9a-f]{64}$/,
     );
+    // The reservation key derives from the WALLET mnemonic (one seed).
     const expectedKey = deriveBitnamesKey(ORACLE_MNEMONIC, 16);
     expect(payload.transaction.outputs[0].address).toBe(expectedKey.address);
     const built = bitnames.buildReserveTransaction("sidecoin", expectedKey);
@@ -244,17 +301,6 @@ describe("BitnamesRegister (client ownership, embedded in the platform tab)", ()
     expect(regPayload.transaction.outputs[0].content).toBe("BitName");
     expect(regPayload.authorizations).toHaveLength(1);
     expect(regPayload.authorizations[0].verifying_key).toMatch(/^bn-svk1/);
-    wrapper.unmount();
-  });
-
-  it("removes the seed from the browser", async () => {
-    stubRpcFetch();
-    const wrapper = await mountRegister();
-    await restoreSeed(wrapper);
-    await wrapper.find('[data-test="bitnames-forget-seed"]').trigger("click");
-    await flushPromises();
-    expect(localStorage.getItem("sidecoin.bitnamesSeed.v1")).toBeNull();
-    expect(wrapper.find('[data-test="bitnames-seed-input"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

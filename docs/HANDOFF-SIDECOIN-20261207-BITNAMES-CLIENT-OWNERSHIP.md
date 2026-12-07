@@ -270,3 +270,52 @@ Platforms → BitNames.
   ran the full stack fine — verify real specs before editing; the owner
   asked for an AGENTS update which landed as the 2026-12-07 addendum +
   this doc).
+
+---
+
+## 6. ADDENDUM (same day, evening) — ONE SEED + public orchestration
+
+Standing owner orders that SUPERSEDE parts of this handoff:
+
+1. **ONE SEED FOR THE ENTIRE APPLICATION** (owner, verbatim intent: "just
+   use ONE SEED FOR THE ENTIRE APPLICATION — it's crazy to have multiple
+   seed phrases in a single application"). The separate BitNames seed
+   store is DEAD: no `sidecoin.bitnamesSeed.v1` key, no restore UI, no
+   forget button. `BitnamesRegister.vue` now derives BitNames keys from
+   the WALLET's recovery phrase via the keystore (`loadWallet()` — the
+   in-memory unlocked mnemonic; the keystore is AES-256-GCM/PBKDF2-600k
+   encrypted at rest). Locked wallet → the Register tab gates on unlock;
+   the `sidecoin:wallet-unlocked` event re-scans live. Component imports
+   `loadWallet`/`hasWallet`/`WALLET_UNLOCK_EVENT` from the keystore; the
+   scan fn renamed `scanBitnamesWallet` (collided with the import).
+   `sidecoin.bitnamesNextIndex.v1` (default 16) is unchanged and now
+   indexes the WALLET phrase. Tests: `BitnamesRegister.test.ts` mocks the
+   keystore (locked/unlocked/none/unlock-event + the wire-payload suite);
+   PlatformDetailView embedded test asserts the restore box is GONE.
+2. **The pilot names are SETTLED HISTORY — do not treat them as a
+   migration consequence.** `sidecoin` + `Sidecoin` stay on-chain under
+   the pilot phrase; the owner has that phrase recorded. The new wallet
+   (its own phrase) registers NEW names under the one-seed model. Never
+   re-litigate this.
+3. **Public orchestration SHIPPED (owner GO 2026-12-07):** orch-1 tunnel
+   `bc5ecebb-959b-4c59-a322-0b639d1ac983` ("orch-1", owner-created) →
+   Caddy :6012 → bitnames :6002; sidecoin-api gained `POST /v1/bitnames`
+   (envelope passthrough, CORS *, deployed, commit `5c3ab01`); wallet
+   default RPC base is now `https://sidecoin.app/v1/bitnames` (both legacy
+   bases auto-migrate on read; commit `a147566`). Live-verified:
+   getblockcount + `bitnames()` through the production hostname.
+4. **GlitchTip was LOST with its LunaNode VPS and re-provisioned the same
+   evening on apecsdev-namecheap** (`~/glitchtip`, compose with
+   `--protocol http2` — QUIC stalls on that box). Fresh instance:
+   tunnel `f686801e-837b-4904-9d91-a35860329b5d`, superuser
+   `owner@apecs.dev` (password issued to the operator 2026-12-07 — owner
+   rotates), org `sidecoin` + projects web/api/wallet/mobile recreated
+   with FRESH DSNs (see `infra/glitchtip/README.md` for the table), the
+   Worker's `GLITCHTIP_DSN` secret re-set, ingest proven HTTP 200.
+   Receipts commit `1ea1365`. Other products must re-register their own
+   orgs (their old DSNs died with the box).
+5. **Next concrete step:** fund the wallet-phrase BitNames address (the
+   owner reads it from the Register tab's derived-address list; deposit
+   via the existing L1→`s2_` machinery), then the owner reserves a fresh
+   name end-to-end. Queued after that: BitNameUpdate (Records tab),
+   mobile/desktop parity for the one-seed flow.
