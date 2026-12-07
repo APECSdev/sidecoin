@@ -37,9 +37,9 @@ const EVM_ADDRESS_SLOTS = new Set<number>([]);
 // sidechain is rendered under the collapsible "More platforms" section.
 const PLATFORM_DISPLAY_PRIORITY: Record<string, number> = {
   thunder: 0,
-  flush: 1,
-  zside: 2,
-  bitnames: 3,
+  bitnames: 1,
+  flush: 2,
+  zside: 3,
 };
 
 const sidechains = ref<WalletSidechainSummary[]>([]);

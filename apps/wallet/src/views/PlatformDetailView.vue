@@ -96,11 +96,10 @@ interface BitNamesMessage {
 }
 
 const route = useRoute();
-// Owner order 2026-11-30: money actions (send/receive) live on the MAIN
-// screen; every other section is behind the hamburger menu. "main" is a
-// pseudo-section id — the menu lists it as "Main screen".
+// Owner order 2026-12-07 (supersedes the 2026-11-30 layout): the sections
+// render directly as an always-visible tab strip — no hamburger menu.
+// "main" remains the pseudo-section id for the money-actions screen.
 const selectedTabId = ref("main");
-const menuOpen = ref(false);
 const router = useRouter();
 
 /** Navigate to the live ECX swap (SideShift rates via the adapter). */
@@ -1157,37 +1156,27 @@ function openBitNamesMessages(contactName: string) {
       v-if="!locked"
       class="mt-6 rounded-2xl border border-gray-800 bg-gray-900 p-4"
     >
-      <div class="flex items-center justify-between gap-3 border-b border-gray-800 pb-3">
-        <button
-          type="button"
-          class="rounded-lg border border-gray-700 bg-gray-950 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-gray-800"
-          @click="menuOpen = !menuOpen"
-        >
-          ☰
-          {{ selectedTabId === "main" ? "Main screen" : selectedTab?.label ?? "Main screen" }}
-        </button>
-        <span class="text-xs text-gray-500">Sections live behind the menu</span>
-      </div>
-
-      <div v-if="menuOpen" class="mt-3 grid gap-1 rounded-xl border border-gray-800 bg-gray-950 p-2">
-        <button
-          type="button"
-          class="rounded-lg px-4 py-2 text-left text-sm font-semibold transition-colors"
-          :class="selectedTabId === 'main' ? 'bg-ecash-600 text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white'"
-          @click="selectedTabId = 'main'; menuOpen = false"
-        >
-          Main screen
-        </button>
-        <button
-          v-for="tab in platformTabs"
-          :key="tab.id"
-          type="button"
-          class="rounded-lg px-4 py-2 text-left text-sm font-semibold transition-colors"
-          :class="selectedTabId === tab.id ? 'bg-ecash-600 text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white'"
-          @click="selectedTabId = tab.id; menuOpen = false"
-        >
-          {{ tab.label }}
-        </button>
+      <div class="border-b border-gray-800 pb-3">
+        <div class="flex flex-wrap gap-2" data-test="platform-tab-strip">
+          <button
+            type="button"
+            class="rounded-full px-3 py-1.5 text-sm font-semibold transition-colors"
+            :class="selectedTabId === 'main' ? 'bg-ecash-600 text-white' : 'border border-gray-700 text-gray-300 hover:bg-gray-800 hover:text-white'"
+            @click="selectedTabId = 'main'"
+          >
+            Main screen
+          </button>
+          <button
+            v-for="tab in platformTabs"
+            :key="tab.id"
+            type="button"
+            class="rounded-full px-3 py-1.5 text-sm font-semibold transition-colors"
+            :class="selectedTabId === tab.id ? 'bg-ecash-600 text-white' : 'border border-gray-700 text-gray-300 hover:bg-gray-800 hover:text-white'"
+            @click="selectedTabId = tab.id"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
       </div>
 
       <div v-if="selectedTab?.kind === 'overview' || selectedTabId === 'main'" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">

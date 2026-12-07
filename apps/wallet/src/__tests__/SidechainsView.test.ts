@@ -84,9 +84,9 @@ describe("Platforms view", () => {
 
     expect(headings).toEqual([
       "Thunder Network",
+      "BitNames",
       "Flush",
       "zSide",
-      "BitNames",
     ]);
   });
 

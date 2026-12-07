@@ -173,14 +173,15 @@ async function mountPlatform(path: string) {
   });
 }
 
-/** Sections live behind the hamburger menu (owner order 2026-11-30). */
+/**
+ * The sections render as an always-visible tab strip (owner order
+ * 2026-12-07 — supersedes the 2026-11-30 hamburger layout), so there is
+ * nothing to open anymore. Kept as a no-op so the existing test bodies
+ * stay untouched; it simply settles pending renders.
+ */
 async function openMenu(
   wrapper: Awaited<ReturnType<typeof mountPlatform>>,
 ): Promise<void> {
-  const menuButton = wrapper
-    .findAll("button")
-    .find((b) => b.text().includes("\u2630"));
-  await menuButton!.trigger("click");
   await flushPromises();
 }
 
@@ -246,8 +247,8 @@ describe("PlatformDetailView.vue", () => {
     const wrapper = await mountPlatform("/platforms/thunder");
     expect(wrapper.text()).toContain("Thunder Network");
     expect(wrapper.text()).toContain("Platform · Slot 9");
-    // Sections live behind the hamburger menu; the money actions render
-    // on the main screen (owner order 2026-11-30).
+    // The sections render as an always-visible tab strip with the money
+    // actions on the main screen (owner order 2026-12-07).
     expect(wrapper.text()).toContain("Main screen");
     expect(wrapper.text()).toContain("Thunder Payments");
     expect(wrapper.text()).toContain("Send Payment");
