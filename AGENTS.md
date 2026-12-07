@@ -2229,3 +2229,71 @@ NEXT SESSION QUEUE (in order):
 6. Uncommitted at session end, NOT ours, never stage: the second
    team's `apps/wallet/src/api/index.ts`; untracked
    `packages/shared/scripts/tmp-chain-debug.mjs`.
+
+--- OPERATIONAL ADDENDUM — BitNames client-ownership (2026-12-07, session end) ---
+
+FULL HANDOFF: read `docs/HANDOFF-SIDECOIN-20261207-BITNAMES-CLIENT-OWNERSHIP.md`
+FIRST in any BitNames session. It carries the complete state: the orch-1
+signet stack, the two registered names with txid receipts, the client-
+ownership architecture, the "Failed to fetch" diagnosis + fix plan, the
+UI/UX edge list, and this session's gotchas (noble v2 API shape, the
+scure wordlist param, the hardened-bit CKD trap, the borsh Vec<u8> trap,
+the v0.17.2 dual-RPC ports, ghcr 7-char sha tags).
+
+NEXT SESSION (owner orders): (1) fix the console's "Failed to fetch" — the
+host-side ssh -L 6012 forward to orch-1's CORS sidecar DIED (nothing
+listens on :6012; verified). Plan: vite dev proxy `/bitnames-rpc` +
+same-origin default base + a durable autossh/systemd --user forward; the
+owner runs NO tunnel themselves. Production exposure (Cloudflare tunnel +
+Access on orch-1) stays an owner decision — the v0.17.2 public RPC has NO
+wallet methods, making exposure far safer than before. (2) BitNames UI/UX
+pass over the console (handoff §3).
+
+SESSION STATE (all live-verified): BOTH names registered on the BitNames
+signet (slot 2) — `sidecoin` (hash 2b2d2753…, reg tx 12f20262… block
+397d1856… h1879) and `Sidecoin` (hash cf06c550…, reg tx ad26b1bb… block
+94b63802… h1901, registered BY THE OWNER through our UI). Names are
+byte-case-sensitive and permanent; reservations never expire on the
+running v0.14.0 chain (v0.20.0's 432-mainchain-block reservation expiry is
+NOT live — `submit_transaction` IS: first shipped v0.17.2, 2026-08-18;
+the earlier "no submission RPC" conclusion was stale).
+
+ARCHITECTURE (owner order, supersedes the interim node-wallet console
+shipped + rejected the same day): CLIENT-OWNERSHIP — the seed loads into
+the browser (localStorage, house convention), keys derive locally, txs
+sign client-side, only fully-signed txs cross the wire via the node's
+submit_transaction. The node never sees a seed. Orch-1's bitnames node
+was upgraded to v0.17.2 (image ghcr.io/layertwo-labs/bitnames:sha-0e9ddd4,
+fresh datadir, FULL CHAIN RESYNCED under v0.17.2 rules = compatibility
+proof; public RPC :6002 has reads+submit only — wallet APIs live on the
+unpublished private socket :6003) and the old v0.14 seed-bearing
+container+volume and the oracle container were DESTROYED (step 5). The
+BitNames seed now exists ONLY in the owner's records + browsers that
+load it.
+
+COMMITS: c89a0bc (shared bitnames module — Ed25519-BIP32 V2 derivation +
+RFC8032 + borsh + builders, dual-oracle parity: throwaway node wallet
+addresses 0-8 + a byte-identical signature + all four live txids + both
+on-chain signatures; NO production secrets committed) · ecb6d61 (wallet
+console client-ownership — seed-in-browser, derived-address display,
+client-side reserve/register via submit_transaction, addresses from
+index 16). Suites at session end: shared 629+1 skip · wallet 592/592 +
+vue-tsc clean (apecsdev-namecheap). Web dev server runs ON THE HOST at
+http://localhost:5174 (log /tmp/wallet-dev.log; resolves shared from
+source, HMR live); the desktop tauri dev another team left on the host
+was killed per owner order (incl. its rustc/cc compile).
+
+STANDING UI ORDERS (web wallet, this session, supersede prior layouts):
+no sidechain surfaces at top-level nav (BitNames console is reachable
+via Platforms → BitNames detail header CTA); Platforms grid order =
+Thunder, BitNames, Flush, zSide; platform-detail sections render as an
+always-visible pill tab strip (the 2026-11-30 hamburger is GONE for the
+web wallet — mobile still has the old structure). Root AGENTS.md still
+names the build box: all compile-class work on apecsdev-namecheap.
+
+UNRESOLVED (owner decisions/missions, none blocking): production RPC
+exposure · enforcer L1 wallet custody (~80M sats seed on orch-1, still
+there) · Truthcoin slot-13 sync (registry QUIC seed untried; deposit
+1058f9e4… confirmed L1, uncredited) · BitNameUpdate builder + name-data
+UI · mobile/desktop console parity · the second team's uncommitted
+apps/wallet/src/api/index.ts (never stage).
