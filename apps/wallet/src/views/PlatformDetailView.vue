@@ -1084,6 +1084,16 @@ function openBitNamesMessages(contactName: string) {
         </div>
 
         <div class="flex flex-wrap gap-2">
+          <!-- BitNames console lives UNDER Platforms (owner order 2026-12-07):
+               no sidechain surface at the top level of the nav. -->
+          <router-link
+            v-if="platform.id === 'bitnames'"
+            to="/bitnames"
+            class="rounded-full bg-ecash-500 px-3 py-1 text-xs font-bold text-gray-950 hover:bg-ecash-400"
+            data-test="bitnames-console-cta"
+          >
+            Open BitNames console →
+          </router-link>
           <span
             class="rounded-full px-3 py-1 text-xs font-semibold"
             :class="platform.status === 'active' ? 'bg-ecash-900 text-ecash-400' : 'bg-gray-800 text-gray-400'"

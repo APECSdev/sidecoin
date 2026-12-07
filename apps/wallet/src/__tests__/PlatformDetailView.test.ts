@@ -158,6 +158,7 @@ async function mountPlatform(path: string) {
     routes: [
       { path: "/platforms", name: "platforms", component: SidechainsView },
       { path: "/platforms/:platformId", name: "platform-detail", component: PlatformDetailView },
+      { path: "/bitnames", name: "bitnames", component: { template: "<div />" } },
       { path: "/pro", name: "pro", component: { template: "<div />" } },
     ],
   });
@@ -336,6 +337,20 @@ describe("PlatformDetailView.vue", () => {
 
     await records!.trigger("click");
     expect(wrapper.text()).toContain("Manage records");
+  });
+
+  it("links to the BitNames console from the bitnames platform header", async () => {
+    const wrapper = await mountPlatform("/platforms/bitnames");
+    const cta = wrapper.find('[data-test="bitnames-console-cta"]');
+    expect(cta.exists()).toBe(true);
+    expect(cta.attributes("href")).toBe("#/bitnames");
+  });
+
+  it("does not show the BitNames console CTA on other platforms", async () => {
+    const wrapper = await mountPlatform("/platforms/thunder");
+    expect(
+      wrapper.find('[data-test="bitnames-console-cta"]').exists(),
+    ).toBe(false);
   });
 
   it("renders BitNames Contacts and Messages tabs", async () => {

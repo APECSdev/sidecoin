@@ -22,7 +22,6 @@ const links = [
   { to: "/swap", label: "Swap" },
   { to: "/markets", label: "Markets" },
   { to: "/platforms", label: "Platforms" },
-  { to: "/bitnames", label: "BitNames" },
   { to: "/hardware", label: "Hardware" },
   { to: "/toolbox", label: "Tools" },
   { to: "/settings", label: "Settings" },
