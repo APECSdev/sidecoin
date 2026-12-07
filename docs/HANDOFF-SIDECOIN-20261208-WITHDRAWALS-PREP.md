@@ -1,0 +1,157 @@
+# Handoff — Withdrawals session prep (written 2026-12-07 evening, owner order: "start preparing for the next session WITHDRAWALS")
+
+Read this FIRST in the withdrawals session. It carries the owner's confirmed
+decisions, the live-verified ecash.exchange review, the liquidity map, and
+the native-withdrawal plan of record.
+
+## 0. The two withdrawal paths (decided framing)
+
+A sidechain → L1 exit exists in two forms, and next session covers BOTH:
+
+1. **NATIVE BIP-300 withdrawal** — trustless, slow (challenge window), draws
+   from the sidechain's on-chain treasury. Signet-first, BitNames slot 2 is
+   the live test bed. THE primary build.
+2. **ecash.exchange instant exit** — third-party, custodial, 5% flat, pays
+   ECX on mainnet from the operator's own inventory. A MAINNET convenience
+   integration candidate to ship after the native path. Owner-confirmed
+   viable on the liquidity model (see §2 decision).
+
+## 1. ecash.exchange — verified review (all facts live-probed 2026-12-07)
+
+What it is: a custodial, MAINNET-only, one-way sidechain→ECX swap operator.
+Their own UI copy: "A sidechain to mainchain withdrawal can take weeks.
+Ecash Exchange pays you ECX from its own inventory for a flat operator fee,
+so you get mainchain coins without the wait." And: "The exchange holds coins
+while a swap is in flight. Only trade amounts you are comfortable leaving in
+custody."
+
+API host: `https://api.ecash.exchange` (SPA at ecash.exchange; API surface
+verified by direct probe — the /docs page is a lazy SPA route, but the API
+itself is the ground truth):
+
+- `GET /api/status` — health: `{ok, sources:[coinnews, esplora, enforcer],
+  chainTip}` (tracks eCash MAINNET tip).
+- `GET /api/market` — `"network":"ecash-mainnet"`, chains + pairs. Chains:
+  ecx (main), thunder slot 9 SUPPORTED, elements-plus slot 24 NOT supported
+  ("No public index yet, so the exchange cannot watch deposits here"),
+  flush slot 46 SUPPORTED, sidepot slot 88 SUPPORTED, zside slot 98 SUPPORTED
+  ("Only transparent zSide addresses are watched"). BitNames (slot 2,
+  signet) is NOT in their chain list at all.
+- `GET /api/wallet` — the operator's ECX payout inventory:
+  `{availableSats, reservedSats, balances.mainchain
+  {confirmedSats, unconfirmedSats, utxoCount, tipHeight},
+  depositConfirmations: 2, notes[]}`. Live at probe time: 1,502,923,976
+  sats (≈15.03 ECX), 0 reserved, 5 UTXOs.
+- `POST /api/swaps` — create order: `{amount, payoutAddress, fromChain,
+  toChain}` → 24-hex order id (Mongo ObjectId). NO auth key demanded at the
+  validation layer (probed field-by-field: `amount is required` →
+  `payoutAddress is required` → `That payout address is not a valid mainchain
+  address.`). The client sends no auth headers (verified in their bundle).
+- `GET /api/swaps/{id}` — order status. Their UI states: waiting-deposit →
+  deposit detected → confirmed (2 confs) → paid; expired: "No deposit
+  arrived before the order closed, so nothing was taken and no payout was
+  due." / "The deposit window has passed with no deposit seen."
+- `GET /api/topics` — Coin News topics (their news feature; not ours to use).
+
+Pairs (all enabled, all one-way sidechain→ECX, all feeBps 500 = 5% flat,
+min 0.01 / max 10 ECX per order): thunder-ecx, flush-ecx, sidepot-ecx,
+zside-ecx. "ECX to sidechain is not offered yet."
+
+**CORS: NONE** — no access-control-allow-origin on the API. Browser-direct
+calls from sidecoin.app are blocked → the integration needs an adapter proxy
+route (sidecoin-api), same pattern as flush.markets. Model file:
+`/Workspace/apecsdev/sidecoin-api/src/routes/bitnames.ts` (POST passthrough
++ 405/405 subpath handling) — the market/wallet/swaps routes are plain GETs
+plus one POST.
+
+**Owner decision 2026-12-07 (recorded verbatim in spirit):** per-chain
+inventory split NOT needed — "everything goes to the L1, so as long as we
+can see what's available, that should work." The wallet surfaces
+`availableSats` (payout liquidity) + `reservedSats` live; reservations
+honestly reduce availability as orders open.
+
+**Open owner decisions before the exchange integration ships:**
+- Custody disclosure copy (their own line: coins held while in flight).
+- Fee display (5% flat).
+- Whether to contact the operator re: terms/rate-limits before pointing
+  users at it (recommended — client absence of auth is not proof of
+  server-side policy).
+- Their inventory is thin today (~15 ECX shared across all four pairs);
+  a UI note or a "liquidity available" gate (their model: payouts wait for
+  inventory) should mirror `/api/wallet`.
+
+## 2. Liquidity map — live, verified 2026-12-07 evening
+
+Native-path liquidity (BIP-300 treasuries — what native withdrawals pay
+from; deposits chain the CTIP UTXO so its value IS the treasury):
+
+Mainnet — `GET https://sidecoin.app/v1/drivechain/sidechains` (our adapter,
+backed by the drivechain index; already rendered by the wallet's platform
+views):
+
+- slot 9  Thunder    33.88363020 ECX (was 13.04 ECX on 2026-11-29 — grows
+  with deposits)
+- slot 98 zSide     116.50812184 ECX
+- slot 46 Flush      11.16509500 ECX
+- slot 88 Sidepot    10.99643824 ECX
+- slot 8  Solana      1.00001000 ECX
+- slot 24 Elements+  0.01000000 ECX
+- slot 130 FreeBank  0.01000000 ECX
+- slot 131 Tally      0.01000000 ECX
+- slot 47 Shuttle    0.00000000 ECX
+
+Signet — `POST https://enforcer.signet.drivechain.info/
+cusf.mainchain.v1.ValidatorService/GetCtip` `{"sidechainNumber":N}` (the
+public signet enforcer; same call the wallet's Thunder deposit flow uses):
+
+- slot 2  BitNames   2.00 ECX (CTIP txid e5483234…9865e6ca)
+- slot 13 Truthcoin  2.00 ECX (CTIP txid 1058f9e4…a831e — NOTE: this IS the
+  known uncredited Truthcoin deposit; the deposit became the treasury but
+  the Truthcoin chain never ingested it — still block 0. 2 ECX sits in
+  escrow under a dead chain. Owner decision pending on that chain.)
+
+Exchange-path liquidity: one shared pool, ~15.03 ECX at probe time, 0
+reserved, per-order cap 10 ECX. Refreshed live via `GET /api/wallet`.
+
+## 3. Native withdrawal — plan of record (signet first)
+
+Primary build. BitNames slot 2 on signet is the test bed; our whole stack
+(node v0.17.2 + patched bitcoin v30.2 + enforcer :50052 on orch-1, public
+RPC via `https://sidecoin.app/v1/bitnames`) is ours end-to-end.
+
+- The chain's Content enum already carries `Withdrawal=3` (verified during
+  the shared-module parity work; bitcoin=0, bitname=1, bitname_reservation=2,
+  withdrawal=3, and OutPoint kinds regular=0/coinbase=1/deposit=2).
+- OPENING MOVE (offered to owner 2026-12-07, pending go): read the
+  `Withdrawal` transaction shape from the bitnames node source (same method
+  as the pending `BitNameUpdate` study — the borsh shapes live in the node
+  repo), then build the shared withdrawal builder
+  (`packages/shared/src/sidechains/bitnames/`), client-ownership model:
+  client builds + signs, submits via the existing `submit_transaction` RPC.
+- Then the L1 side: the withdrawal propagates through the sidechain →
+  CTIP/bundle → enforcer → L1 payout after the challenge window. On signet
+  WE control the whole lifecycle and can watch every step.
+- Wallet UX mirrors the deposit flow it already has (PlatformDetailView /
+  BitnamesRegister): withdrawal card on the BitNames platform tab, review →
+  submit → track.
+- The `BitNameUpdate` (records) study remains queued ahead of/alongside this
+  per owner priority.
+
+## 4. Standing facts that matter for this work
+
+- The BitNames deposit flow shipped 2026-12-07 (commit ce20f6f): in-wallet
+  L1→s2_ build/sign/broadcast through the public esplora + live CTIP.
+- The faucet button (Receive page, signet): Get 3.00 ECX per tap, server
+  cap verified 0 < amount ≤ 5 (commit d202e98).
+- Reservation persistence + the Records-tab name resolver shipped the same
+  evening (e6682e2, c9132ec). Owner E2E in flight at doc time: reservation
+  "MaryPoppins" pending sidechain confirmation (reserve txid
+  f9af014eff7d11cd2023f07cd9a4af3c51a1718d9682b16b56738e4fcb1dcc68),
+  Register click next, then resolve in Records.
+- The on-chain name with hash cf06c550… is NOT the owner's (owner-confirmed
+  2026-12-07: "i didn't try to register Sidecoin") — it is someone else's
+  name entirely; blake3("Sidecoin") = dc34db9c… ≠ cf06…. No action, never
+  re-attribute it to us.
+- RPC chain of record: client → `POST https://sidecoin.app/v1/bitnames`
+  (sidecoin-api Worker, deployed 06144cdc) → cloudflared tunnel
+  bitnames.sidecoin.app → orch-1 Caddy :6012 → node :6002.
