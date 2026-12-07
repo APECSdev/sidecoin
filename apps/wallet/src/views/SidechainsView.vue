@@ -39,10 +39,10 @@ const PLATFORM_DISPLAY_PRIORITY: Record<string, number> = {
   thunder: 0,
   bitnames: 1,
   flush: 2,
-  zside: 3,
-  // Owner order 2026-12-07: bring Truthcoin (Hivemind) up from "More
-  // platforms" into the featured grid, slot 5.
-  truthcoin: 4,
+  // Owner orders 2026-12-07: bring Truthcoin (Hivemind) up from "More
+  // platforms" into the featured grid, and place it AHEAD of zSide.
+  truthcoin: 3,
+  zside: 4,
 };
 
 const sidechains = ref<WalletSidechainSummary[]>([]);

@@ -86,8 +86,8 @@ describe("Platforms view", () => {
       "Thunder Network",
       "BitNames",
       "Flush",
-      "zSide",
       "Hivemind",
+      "zSide",
     ]);
   });
 
