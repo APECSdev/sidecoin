@@ -240,6 +240,46 @@ describe("BitnamesRegister (one-seed client ownership, embedded in the platform 
     wrapper.unmount();
   });
 
+  it("remembers the in-flight reservation across remounts (owner report: it vanished)", async () => {
+    vi.useFakeTimers();
+    stubRpcFetch();
+    const wrapper = await mountRegister();
+
+    await wrapper.find('[data-test="bitnames-name-input"]').setValue("persistme");
+    await wrapper.find('[data-test="bitnames-reserve-btn"]').trigger("click");
+    await flushPromises();
+
+    // The reservation is durably recorded — only the client can
+    // reconnect a hidden commitment to its name.
+    const stored = JSON.parse(
+      localStorage.getItem("sidecoin.bitnamesReservation.v1")!,
+    );
+    expect(stored).toMatchObject({ name: "persistme", confirmed: false });
+    wrapper.unmount();
+
+    // Remount (a screen switch / reload): the reservation panel returns.
+    const wrapper2 = await mountRegister();
+    expect(wrapper2.text()).toContain("Reserve tx for");
+    expect(wrapper2.text()).toContain("persistme");
+    vi.advanceTimersByTime(15_000);
+    await flushPromises();
+    const registerBtn = wrapper2.find('[data-test="bitnames-register-btn"]');
+    expect((registerBtn.element as HTMLButtonElement).disabled).toBe(false);
+
+    // Registering consumes the reservation record and creates the
+    // in-flight registration record, which clears once confirmed.
+    await registerBtn.trigger("click");
+    await flushPromises();
+    expect(localStorage.getItem("sidecoin.bitnamesReservation.v1")).toBeNull();
+    expect(
+      JSON.parse(localStorage.getItem("sidecoin.bitnamesRegistration.v1")!),
+    ).toMatchObject({ name: "persistme" });
+    vi.advanceTimersByTime(15_000);
+    await flushPromises();
+    expect(localStorage.getItem("sidecoin.bitnamesRegistration.v1")).toBeNull();
+    wrapper2.unmount();
+  });
+
   it("runs reserve → confirm → register fully client-signed", async () => {
     vi.useFakeTimers();
     stubRpcFetch();

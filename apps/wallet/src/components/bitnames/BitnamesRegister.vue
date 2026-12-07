@@ -30,6 +30,12 @@ import {
   setBitnamesRpcBase,
   getBitnamesNextIndex,
   setBitnamesNextIndex,
+  getStoredBitnamesReservation,
+  storeBitnamesReservation,
+  clearBitnamesReservation,
+  getStoredBitnamesRegistration,
+  storeBitnamesRegistration,
+  clearBitnamesRegistration,
   getBitnamesBlockCount,
   getBitnamesUtxos,
   listBitnames,
@@ -92,6 +98,7 @@ async function connect(): Promise<void> {
     names.value = await listBitnames();
     connected.value = true;
     refreshWallet();
+    restoreInFlight();
   } catch (err) {
     connectionError.value =
       err instanceof Error ? err.message : "Failed to reach the BitNames node";
@@ -103,6 +110,41 @@ async function connect(): Promise<void> {
 function saveRpcBase(): void {
   setBitnamesRpcBase(rpcBaseInput.value);
   void connect();
+}
+
+/** Resume the in-flight claim across tab switches and reloads: the
+ *  reservation lives on-chain but the chain never reveals which name a
+ *  commitment hides — this localStorage record is the ONLY thing that
+ *  reconnects a reservation to its name. A registration in flight
+ *  supersedes the (consumed) reservation record. */
+function restoreInFlight(): void {
+  const reg = getStoredBitnamesRegistration();
+  if (reg) {
+    registerTxid.value = reg.txid;
+    registerConfirmed.value = false;
+    startPolling(reg.txid, () => {
+      registerConfirmed.value = true;
+      clearBitnamesRegistration();
+      reservation.value = null;
+      reservationConfirmed.value = false;
+    });
+    return;
+  }
+  const res = getStoredBitnamesReservation();
+  if (res) {
+    reservation.value = {
+      txid: res.txid,
+      name: res.name,
+      keyIndex: res.keyIndex,
+    };
+    reservationConfirmed.value = res.confirmed;
+    if (!res.confirmed) {
+      startPolling(res.txid, () => {
+        reservationConfirmed.value = true;
+        storeBitnamesReservation({ ...res, confirmed: true });
+      });
+    }
+  }
 }
 
 /** Read the keystore: pick up the unlocked wallet's mnemonic (or drop to
@@ -193,8 +235,20 @@ async function reserve(): Promise<void> {
     setBitnamesNextIndex(keyIndex + 1);
     reservation.value = { txid, name: nameInput.value, keyIndex };
     reservationConfirmed.value = false;
+    storeBitnamesReservation({
+      name: nameInput.value,
+      txid,
+      keyIndex,
+      confirmed: false,
+    });
     startPolling(txid, () => {
       reservationConfirmed.value = true;
+      storeBitnamesReservation({
+        name: nameInput.value,
+        txid,
+        keyIndex,
+        confirmed: true,
+      });
     });
   } catch (err) {
     actionError.value =
@@ -234,8 +288,14 @@ async function register(): Promise<void> {
     const txid = await submitBitnamesTransaction(authorized);
     registerTxid.value = txid;
     registerConfirmed.value = false;
+    // The reservation is consumed — the registration is now the in-flight
+    // record (it clears for good once the reveal confirms and the name
+    // appears in the public chain list).
+    clearBitnamesReservation();
+    storeBitnamesRegistration({ name, txid });
     startPolling(txid, () => {
       registerConfirmed.value = true;
+      clearBitnamesRegistration();
       reservation.value = null;
       reservationConfirmed.value = false;
     });

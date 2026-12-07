@@ -87,6 +87,86 @@ export function setBitnamesNextIndex(index: number): void {
   localStorage.setItem(NEXT_INDEX_STORAGE_KEY, String(index));
 }
 
+// ---- in-flight claim persistence (owner report 2026-12-07 evening:
+// a reservation SURVIVED on-chain but the UI forgot it after a screen
+// switch — commit-reveal means only the CLIENT knows which name a
+// commitment hides, so the client must remember it across unmounts) ----
+
+/** The in-flight reservation: which name we committed to, under which
+ *  txid, derived at which key index, and whether the anchor has
+ *  confirmed on the sidechain yet. */
+export interface StoredBitnamesReservation {
+  name: string;
+  txid: string;
+  keyIndex: number;
+  confirmed: boolean;
+}
+
+/** The in-flight registration (revealed, waiting for confirmation). */
+export interface StoredBitnamesRegistration {
+  name: string;
+  txid: string;
+}
+
+const RESERVATION_STORAGE_KEY = "sidecoin.bitnamesReservation.v1";
+const REGISTRATION_STORAGE_KEY = "sidecoin.bitnamesRegistration.v1";
+
+export function getStoredBitnamesReservation(): StoredBitnamesReservation | null {
+  try {
+    const raw = localStorage.getItem(RESERVATION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredBitnamesReservation;
+    if (
+      typeof parsed.name !== "string" ||
+      typeof parsed.txid !== "string" ||
+      typeof parsed.keyIndex !== "number" ||
+      typeof parsed.confirmed !== "boolean"
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function storeBitnamesReservation(
+  reservation: StoredBitnamesReservation,
+): void {
+  localStorage.setItem(
+    RESERVATION_STORAGE_KEY,
+    JSON.stringify(reservation),
+  );
+}
+
+export function clearBitnamesReservation(): void {
+  localStorage.removeItem(RESERVATION_STORAGE_KEY);
+}
+
+export function getStoredBitnamesRegistration(): StoredBitnamesRegistration | null {
+  try {
+    const raw = localStorage.getItem(REGISTRATION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredBitnamesRegistration;
+    if (typeof parsed.name !== "string" || typeof parsed.txid !== "string") {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function storeBitnamesRegistration(
+  registration: StoredBitnamesRegistration,
+): void {
+  localStorage.setItem(REGISTRATION_STORAGE_KEY, JSON.stringify(registration));
+}
+
+export function clearBitnamesRegistration(): void {
+  localStorage.removeItem(REGISTRATION_STORAGE_KEY);
+}
+
 async function bitnamesRpc<T>(
   method: string,
   params: unknown[] = [],
