@@ -12,16 +12,22 @@
 // private RPC split keeps wallet APIs on the unpublished container-local
 // socket).
 //
-// The node RPC itself sends no CORS headers (verified against v0.14.0 and
-// v0.17.2 sources — the tower stack carries only request-id + tracing
-// layers), so the wallet NEVER calls it cross-origin: the default base is
-// the SAME-ORIGIN /bitnames-rpc path — the vite dev server proxies it to
-// the local ssh forward (127.0.0.1:6012), which reaches the Caddy CORS
-// sidecar on orch-1. A same-origin request has no CORS surface at all,
-// which removes the entire class of browser-side "Failed to fetch"
-// failures (observed live 2026-12-07 even with the CORS sidecar healthy
-// and the forward answering). Production deployments put their own
-// reverse proxy (e.g. a Cloudflare tunnel) behind the same path.
+// The default base is the PUBLIC ORCHESTRATED endpoint (owner GO
+// 2026-12-07): https://sidecoin.app/v1/bitnames — the sidecoin-api Worker
+// proxies the JSON-RPC envelope to the BitNames node on orch-1 through the
+// cloudflared tunnel (bitnames.sidecoin.app), so EVERY client, anywhere,
+// reaches our own infra through one CORS-open origin with no ssh forward,
+// no dev proxy, and no node-IP exposure. The node's wallet RPC
+// (container-local :6003) is unreachable through the tunnel, and the
+// envelope carries only fully-signed transactions — client ownership is
+// preserved end to end.
+//
+// The dev/offline path still exists: bring the ssh forward up
+// (127.0.0.1:6012 -> orch-1) and set the endpoint to the same-origin
+// /bitnames-rpc path — the vite dev server proxies it to the forward. That
+// was the 2026-12-07 pre-tunnel default (same-origin by design: it removed
+// the browser-side "Failed to fetch" failure class observed live that
+// day, even with the CORS sidecar healthy and the forward answering).
 //
 // Names are BYTE-CASE-SENSITIVE on-chain (identity = blake3 of the exact
 // UTF-8 bytes — "sidecoin" and "Sidecoin" are different names).
@@ -29,10 +35,11 @@
 import type { BitnamesAuthorizedTransaction } from "@sidecoin/shared";
 import { bitnames } from "@sidecoin/shared";
 
-// The pre-proxy default pointed straight at the local forward; browsers
-// that saved it (or load it from a stale page) are migrated on read.
-const DEFAULT_RPC_BASE = "/bitnames-rpc";
-const LEGACY_DEFAULT_RPC_BASE = "http://localhost:6012";
+// The pre-tunnel defaults pointed at the dev-proxy path / the local
+// forward; browsers that saved either (or load it from a stale page) are
+// migrated on read to the public endpoint.
+const DEFAULT_RPC_BASE = "https://sidecoin.app/v1/bitnames";
+const LEGACY_DEFAULT_RPC_BASES = ["/bitnames-rpc", "http://localhost:6012"];
 const RPC_BASE_STORAGE_KEY = "sidecoin.bitnamesRpcBase.v1";
 const SEED_STORAGE_KEY = "sidecoin.bitnamesSeed.v1";
 const NEXT_INDEX_STORAGE_KEY = "sidecoin.bitnamesNextIndex.v1";
@@ -52,9 +59,10 @@ export class BitnamesRpcError extends Error {
 
 export function getBitnamesRpcBase(): string {
   const stored = localStorage.getItem(RPC_BASE_STORAGE_KEY);
-  // Legacy migration: the old default (direct localhost fetch) is treated
-  // as unset so every stored browser moves to the same-origin path.
-  if (stored === null || stored === LEGACY_DEFAULT_RPC_BASE) {
+  // Legacy migration: the dev-proxy default and the direct-localhost
+  // default are treated as unset so every stored browser moves to the
+  // public orchestrated endpoint.
+  if (stored === null || LEGACY_DEFAULT_RPC_BASES.includes(stored)) {
     return DEFAULT_RPC_BASE;
   }
   return stored;
