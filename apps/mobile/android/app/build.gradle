@@ -159,8 +159,8 @@ android {
         applicationId "app.sidecoin"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 20261207
-        versionName "26.12.7"
+        versionCode 2026120701
+        versionName "26.12.7.1"
     }
 
     signingConfigs {
