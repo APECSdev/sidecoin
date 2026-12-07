@@ -176,24 +176,46 @@ suggests `ssh -L`, which the owner does not want to do).
    → "Node unreachable — is the forward up?" (the UI/UX pass should make
    the connection card self-explanatory).
 
-## 3. BitNames UI/UX pass — known rough edges (owner's next mission)
+## 3. BitNames UI/UX pass — owner direction (session end, 2026-12-07)
 
-Current view: `apps/wallet/src/views/BitnamesView.vue` (client-ownership
-model). Structure: connection card → seed card (restore/addresses/balance)
-→ reserve/register card → names-on-chain card. Known edges to walk:
-- Connection UX per §2 (proxy default, clear unreachable state).
-- The derived-address list hides behind a <details> — the owner should see
-  their known addresses (4TRMQeHu…, R6dtbf9…, mYXLrVJ…) without a click;
-  balance/name-output counts are in one line, could split into cards.
-- Reserve→register is one flow card; a per-name status/history view (which
-  names the wallet owns, their BitName output addresses, pending claims)
-  does not exist yet — `bitnames()` + owned-outputs comparison would
-  support it.
-- No name-data management UI yet (BitNameUpdate txs: commitment,
-  socket addrs, pubkeys, paymail fee — the chain supports updates; the
-  shared module doesn't yet build update txs).
-- No mobile/desktop parity (mobile has no console at all; the tab-strip
-  order was web-wallet-only).
+**THE CONSOLE DIES (owner order).** The separate /bitnames console was an
+interim shortcut — the owner rejected it: the Register TAB of the BitNames
+platform window is the product surface, and it currently renders scaffold
+copy that DOES NOTHING while the real flow hides behind a console pill.
+Integration shape for next session:
+
+- Fold the client-ownership flow INTO the platform detail: the Register
+tab becomes the live flow (seed restore, derived addresses visible,
+reserve → confirm → register, statuses inline). The /bitnames route + the
+header CTA pill get removed; everything lives at
+Platforms → BitNames.
+- The four overview metric cards (PlatformDetailView metricCards, id
+  === "bitnames") are hardcoded placeholders — partly FALSE captions:
+  - Registered Names: "not indexed yet" is a LIE — the chain IS the
+    index (`bitnames()` public RPC + client-side plain-name resolution for
+    owned names). Wire live in the integration pass.
+  - Records: needs the BitNameUpdate tx builder in shared
+    (TransactionData::BitNameUpdate(Box<BitNameDataUpdates>) — borsh
+    shape NOT yet read) + a set-record form + display via public
+    `bitname_data`. All client-signed. NOTE: both names currently carry
+    ALL-NULL records — nothing to display until an update tx publishes
+    data; the first Records action is setting sidecoin's record (owner
+    decides what to publish: commitment, socket addrs, pubkeys, paymail
+    fee).
+  - Contacts: resolves FROM records (a contact = a name whose record
+    carries its owner's signing/encryption pubkeys + socket endpoint).
+    Depends on Records; read-only once records exist.
+  - Messages: the deepest — the protocol has x25519 ECIES
+    encrypt/decrypt (wallet encrypt_msg/decrypt_msg), a separate
+    message-signing key path (m/2'), socket + paymail fee fields, but the
+    DELIVERY TRANSPORT is unstudied (direct-to-socket? fee-relayed
+    paymail?). Source-study pass BEFORE promising scope.
+- Other rough edges from the session: the derived-address list hides
+  behind a <details> — the owner should see their known addresses
+  (4TRMQeHu…, R6dtbf9…, mYXLrVJ…) without a click; a per-name ownership
+  view (which names the wallet owns + their BitName output addresses)
+  does not exist yet — `bitnames()` + owned-outputs comparison supports
+  it; no mobile/desktop parity (mobile has no console at all).
 
 ## 4. Gotchas (each cost debugging time this session)
 
