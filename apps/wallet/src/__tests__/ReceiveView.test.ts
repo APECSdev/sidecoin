@@ -24,9 +24,15 @@ vi.mock("@sidecoin/shared", () => ({
   deriveReceiveAddress: vi.fn(),
 }));
 
+vi.mock("../api/faucet", () => ({
+  getFaucetStatus: vi.fn(),
+  requestFaucetCoins: vi.fn(),
+}));
+
 import ReceiveView from "../views/ReceiveView.vue";
 import { loadWallet, setWalletNetwork } from "../keystore";
 import { deriveReceiveAddress } from "@sidecoin/shared";
+import { getFaucetStatus, requestFaucetCoins } from "../api/faucet";
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -213,6 +219,97 @@ describe("ReceiveView.vue", () => {
   // -------------------------------------------------------------------------
   // Network selector + address index cycling (persisted to the keystore)
   // -------------------------------------------------------------------------
+
+  it("shows the one-click signet faucet on the signet network", async () => {
+    vi.mocked(loadWallet).mockReturnValue({
+      version: 1,
+      network: "signet",
+      mnemonic: VALID_12,
+      createdAt: 0,
+    });
+    vi.mocked(getFaucetStatus).mockResolvedValue({
+      available: 99263.92,
+      pending: 5000.01,
+      healthy: true,
+    });
+
+    const wrapper = mountReceive();
+    await flushPromises();
+
+    expect(getFaucetStatus).toHaveBeenCalled();
+    expect(wrapper.find('[data-test="signet-faucet"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="signet-faucet-status"]').text()).toContain(
+      "Faucet is healthy",
+    );
+  });
+
+  it("dispenses to the derived address on click and shows the L1 txid", async () => {
+    vi.mocked(loadWallet).mockReturnValue({
+      version: 1,
+      network: "signet",
+      mnemonic: VALID_12,
+      createdAt: 0,
+    });
+    vi.mocked(getFaucetStatus).mockResolvedValue({
+      available: 99263.92,
+      pending: 5000.01,
+      healthy: true,
+    });
+    vi.mocked(requestFaucetCoins).mockResolvedValue("a".repeat(64));
+
+    const wrapper = mountReceive();
+    await flushPromises();
+
+    await wrapper.find('[data-test="signet-faucet-btn"]').trigger("click");
+    await flushPromises();
+
+    expect(requestFaucetCoins).toHaveBeenCalledWith(DERIVED_ADDRESS, 0.01);
+    expect(wrapper.find('[data-test="signet-faucet-txid"]').text()).toContain(
+      "a".repeat(64),
+    );
+  });
+
+  it("surfaces a faucet failure honestly", async () => {
+    vi.mocked(loadWallet).mockReturnValue({
+      version: 1,
+      network: "signet",
+      mnemonic: VALID_12,
+      createdAt: 0,
+    });
+    vi.mocked(getFaucetStatus).mockResolvedValue({
+      available: 1,
+      pending: 0,
+      healthy: true,
+    });
+    vi.mocked(requestFaucetCoins).mockRejectedValue(
+      new Error("Faucet: you have exceeded the rate limit"),
+    );
+
+    const wrapper = mountReceive();
+    await flushPromises();
+
+    await wrapper.find('[data-test="signet-faucet-btn"]').trigger("click");
+    await flushPromises();
+
+    expect(
+      wrapper.find('[data-test="signet-faucet-error"]').text(),
+    ).toContain("rate limit");
+  });
+
+  it("hides the faucet on mainnet (real money — no faucet exists)", async () => {
+    vi.mocked(loadWallet).mockReturnValue({
+      version: 1,
+      network: "mainnet",
+      mnemonic: VALID_12,
+      createdAt: 0,
+    });
+
+    const wrapper = mountReceive();
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="signet-faucet"]').exists()).toBe(false);
+    expect(getFaucetStatus).not.toHaveBeenCalled();
+  });
 
   it("should render the Mainnet + Signet network selector when a wallet exists", async () => {
     vi.mocked(loadWallet).mockReturnValue({

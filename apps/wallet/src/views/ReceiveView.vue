@@ -6,6 +6,11 @@ import QrcodeVue from "qrcode.vue";
 import { deriveReceiveAddress } from "@sidecoin/shared";
 import { loadWallet, setWalletNetwork, WALLET_NETWORK_EVENT } from "../keystore";
 import type { WalletNetwork } from "../keystore";
+import {
+  getFaucetStatus,
+  requestFaucetCoins,
+  type FaucetStatus,
+} from "../api/faucet";
 
 type ReceiveTab = "address" | "payment-code" | "history";
 
@@ -115,6 +120,49 @@ function handleWalletNetworkChanged() {
     addressIndex.value = 0;
   }
 }
+
+// ---- Signet faucet (owner order 2026-12-07: one-click test coins in the
+// product, wired to the community Drivechain faucet — signet coins are
+// worthless by design) ----
+
+/** Modest fixed request per click — the faucet server rate-limits anyway. */
+const FAUCET_DISPENSE_ECX = 0.01;
+
+const faucetStatus = ref<FaucetStatus | null>(null);
+const faucetBusy = ref(false);
+const faucetTxid = ref("");
+const faucetError = ref("");
+
+async function refreshFaucetStatus(): Promise<void> {
+  if (selectedNetwork.value !== "signet") return;
+  faucetStatus.value = null;
+  try {
+    faucetStatus.value = await getFaucetStatus();
+  } catch {
+    // The status line is advisory — the dispense button still tries and
+    // surfaces the faucet's own error honestly.
+  }
+}
+
+async function dispenseFromFaucet(): Promise<void> {
+  if (!address.value || faucetBusy.value) return;
+  faucetBusy.value = true;
+  faucetError.value = "";
+  faucetTxid.value = "";
+  try {
+    faucetTxid.value = await requestFaucetCoins(
+      address.value,
+      FAUCET_DISPENSE_ECX,
+    );
+  } catch (e) {
+    faucetError.value =
+      e instanceof Error ? e.message : "Faucet request failed";
+  } finally {
+    faucetBusy.value = false;
+  }
+}
+
+watch(selectedNetwork, refreshFaucetStatus, { immediate: true });
 
 watch([selectedNetwork, addressIndex], updateAddress);
 
@@ -276,6 +324,71 @@ async function copyPaymentCode() {
                 Generate New Address
               </button>
             </div>
+          </div>
+
+          <!-- Signet faucet (owner order 2026-12-07): one-click free test
+               coins straight from the community Drivechain faucet. -->
+          <div
+            v-if="selectedNetwork === 'signet'"
+            class="rounded-xl border border-gray-800 bg-gray-950 p-6"
+            data-test="signet-faucet"
+          >
+            <p class="text-xs uppercase tracking-widest text-gray-500">
+              Signet faucet
+            </p>
+            <p class="mt-2 text-sm text-gray-400">
+              Free signet coins (worthless by design), sent straight to this
+              address by the community Drivechain faucet.
+              <span
+                v-if="faucetStatus"
+                class="text-gray-300"
+                data-test="signet-faucet-status"
+              >
+                {{
+                  faucetStatus.healthy
+                    ? "Faucet is healthy ·"
+                    : "Faucet is degraded ·"
+                }}
+                {{
+                  faucetStatus.available.toLocaleString(undefined, {
+                    maximumFractionDigits: 2,
+                  })
+                }}
+                ECX available
+              </span>
+            </p>
+            <div class="mt-4 flex flex-wrap items-center gap-3">
+              <button
+                class="rounded-lg bg-ecash-600 px-4 py-2 text-sm font-bold text-white hover:bg-ecash-500 disabled:opacity-50"
+                :disabled="faucetBusy || !address"
+                data-test="signet-faucet-btn"
+                @click="dispenseFromFaucet"
+              >
+                {{ faucetBusy ? "Requesting…" : `Get ${FAUCET_DISPENSE_ECX} ECX` }}
+              </button>
+              <a
+                href="https://node.signet.drivechain.info/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-sm text-gray-500 underline decoration-dotted hover:text-gray-300"
+              >
+                Open the faucet ↗
+              </a>
+            </div>
+            <p
+              v-if="faucetTxid"
+              class="mt-3 break-all font-mono text-xs text-ecash-400"
+              data-test="signet-faucet-txid"
+            >
+              Sent — L1 txid {{ faucetTxid }}
+            </p>
+            <p
+              v-if="faucetError"
+              class="mt-3 text-sm text-red-400"
+              data-test="signet-faucet-error"
+            >
+              {{ faucetError }}
+            </p>
           </div>
 
           <div class="rounded-xl border border-gray-800 bg-gray-950 p-6">
