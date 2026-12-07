@@ -8,6 +8,13 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import PlatformDetailView from "../views/PlatformDetailView.vue";
 import SidechainsView from "../views/SidechainsView.vue";
 
+vi.mock("../api/ecash-exchange", () => ({
+  getExchangeMarket: vi.fn(),
+  getExchangeWallet: vi.fn(),
+  getExchangeSwap: vi.fn(),
+  createExchangeSwap: vi.fn(),
+}));
+
 vi.mock("../api", async () => {
   const actual = await vi.importActual<typeof import("../api")>("../api");
   return {
@@ -25,6 +32,8 @@ vi.mock("../api", async () => {
   };
 });
 
+import { setWalletNetwork } from "../keystore";
+import { getExchangeMarket, getExchangeWallet } from "../api/ecash-exchange";
 import {
   getCoinNewsFeeds,
   getCoinNewsPosts,
@@ -327,6 +336,51 @@ describe("PlatformDetailView.vue", () => {
     expect(wrapper.text()).toContain("Platform wallet");
     expect(wrapper.text()).toContain("Historical analysis across platforms");
     expect(wrapper.text()).toContain("Early access to proposed platforms like RISCy");
+  });
+
+  it("embeds the fast-exit exchange card on the thunder MAIN screen, mainnet only", async () => {
+    vi.mocked(getExchangeMarket).mockResolvedValue({
+      network: "ecash-mainnet",
+      chains: [{ id: "ecx", kind: "main" }, { id: "thunder", kind: "sidechain", slot: 9 }],
+      pairs: [
+        {
+          id: "thunder-ecx",
+          from: "thunder",
+          to: "ecx",
+          feeBps: 500,
+          minAmount: "0.01",
+          maxAmount: "10",
+          enabled: true,
+        },
+      ],
+    });
+    vi.mocked(getExchangeWallet).mockResolvedValue({
+      availableSats: 1_500_000_000,
+      reservedSats: 0,
+      depositConfirmations: 2,
+    });
+
+    // MAINNET (the seeded wallet's network): the card renders on main.
+    await seedTestWallet();
+    const wrapper = await mountPlatform("/platforms/thunder");
+    await flushPromises();
+    expect(
+      wrapper.find('[data-test="ecash-exchange-exit"]').exists(),
+    ).toBe(true);
+    wrapper.unmount();
+
+    // SIGNET: the operator is mainnet-only — the card must disappear,
+    // live, through the keystore network event.
+    setWalletNetwork("signet");
+    const signetWrapper = await mountPlatform("/platforms/thunder");
+    await flushPromises();
+    expect(
+      signetWrapper.find('[data-test="ecash-exchange-exit"]').exists(),
+    ).toBe(false);
+    signetWrapper.unmount();
+
+    // Restore the suite's mainnet fixture for every later test.
+    setWalletNetwork("mainnet");
   });
 
   it("can switch feature tabs", async () => {

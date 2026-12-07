@@ -31,12 +31,14 @@ import {
   type SignedDepositTransaction,
 } from "@sidecoin/shared";
 import { parseCoinsToSats, toSpendableUtxo } from "../send";
-import { loadWallet } from "../keystore";
+import { loadWallet, WALLET_NETWORK_EVENT } from "../keystore";
 import { canAccessPlatform, isProPlatform, platformFeatureId } from "../entitlements";
 import { beginProSession, endProSession, isAlphaMetered } from "../alpha";
 import ProBadge from "../components/pro/ProBadge.vue";
 import BitnamesRegister from "../components/bitnames/BitnamesRegister.vue";
 import BitnamesSearch from "../components/bitnames/BitnamesSearch.vue";
+import EcashExchangeExit from "../components/ecash-exchange/EcashExchangeExit.vue";
+import type { ExchangeSidechainId } from "../api/ecash-exchange";
 import { listBitnames } from "../api/bitnames";
 import ProGate from "../components/pro/ProGate.vue";
 import BitMessagesPreview from "../components/bitnames/BitMessagesPreview.vue";
@@ -108,6 +110,7 @@ const selectedTabId = ref("main");
 // 2026-12-07: no more fake "not indexed yet" placeholders).
 const bitnamesChainNames = ref<number | null>(null);
 onMounted(async () => {
+  window.addEventListener(WALLET_NETWORK_EVENT, handleWalletNetworkChanged);
   if (platform.value?.id !== "bitnames") return;
   try {
     bitnamesChainNames.value = (await listBitnames()).length;
@@ -191,6 +194,32 @@ const platform = computed(() => {
   return getPlatformById(id);
 });
 
+// Reactive wallet network (mirrors DashboardView's pattern — the
+// keystore fires WALLET_NETWORK_EVENT on setWalletNetwork).
+const walletNetwork = ref(loadWallet()?.network ?? null);
+
+function handleWalletNetworkChanged(): void {
+  const wallet = loadWallet();
+  if (wallet) {
+    walletNetwork.value = wallet.network;
+  }
+}
+
+// The fast-exit withdrawal card lives on the MAIN screen of the four
+// platforms the ecash.exchange operator supports, MAINNET ONLY (their
+// service is mainnet-only — verified live; see
+// docs/HANDOFF-SIDECOIN-20261208-WITHDRAWALS-PREP.md).
+const EXCHANGE_SIDECHAINS: Record<string, ExchangeSidechainId> = {
+  thunder: "thunder",
+  flush: "flush",
+  sidepot: "sidepot",
+  zside: "zside",
+};
+const exchangeChainForPlatform = computed<ExchangeSidechainId | null>(() => {
+  const id = platform.value?.id;
+  return id ? (EXCHANGE_SIDECHAINS[id] ?? null) : null;
+});
+
 const locked = computed(() => {
   return platform.value ? !canAccessPlatform(platform.value.id) : false;
 });
@@ -211,7 +240,10 @@ watch(meteredProScreen, (active) => {
     endProSession();
   }
 });
-onBeforeUnmount(() => endProSession());
+onBeforeUnmount(() => {
+  window.removeEventListener(WALLET_NETWORK_EVENT, handleWalletNetworkChanged);
+  endProSession();
+});
 
 function resetThunderData() {
   thunderHasWallet.value = false;
@@ -1350,6 +1382,21 @@ function openBitNamesMessages(contactName: string) {
           </div>
         </div>
       </div>
+
+      <!-- Fast exit to the eCash mainchain via the ecash.exchange
+           operator — third-party, custodial, 5% flat, mainnet only.
+           The native BIP-300 withdrawal remains the primary build of
+           the withdrawals session. -->
+      <EcashExchangeExit
+        v-if="
+          exchangeChainForPlatform &&
+          walletNetwork === 'mainnet' &&
+          selectedTabId === 'main'
+        "
+        :chain-id="exchangeChainForPlatform"
+        :chain-name="platform.displayName"
+        class="mt-6"
+      />
 
       <div v-if="platform.id === 'thunder' && selectedTabId === 'main'" class="mt-6 grid gap-6 xl:grid-cols-[1fr_0.8fr]">
         <div class="space-y-6">
