@@ -158,7 +158,6 @@ async function mountPlatform(path: string) {
     routes: [
       { path: "/platforms", name: "platforms", component: SidechainsView },
       { path: "/platforms/:platformId", name: "platform-detail", component: PlatformDetailView },
-      { path: "/bitnames", name: "bitnames", component: { template: "<div />" } },
       { path: "/pro", name: "pro", component: { template: "<div />" } },
     ],
   });
@@ -340,25 +339,32 @@ describe("PlatformDetailView.vue", () => {
     expect(wrapper.text()).toContain("Manage records");
   });
 
-  it("links to the BitNames console from the bitnames platform header", async () => {
+  it("renders the live register flow in the BitNames Register tab", async () => {
     const wrapper = await mountPlatform("/platforms/bitnames");
-    const cta = wrapper.find('[data-test="bitnames-console-cta"]');
-    expect(cta.exists()).toBe(true);
-    expect(cta.attributes("href")).toBe("#/bitnames");
-  });
-
-  it("does not show the BitNames console CTA on other platforms", async () => {
-    const wrapper = await mountPlatform("/platforms/thunder");
+    // The console CTA is gone (owner order 2026-12-07: the console died);
+    // the flow lives in the Register tab instead.
     expect(
       wrapper.find('[data-test="bitnames-console-cta"]').exists(),
     ).toBe(false);
+    const registerTab = wrapper
+      .findAll("button")
+      .find((b) => b.text() === "Register");
+    expect(registerTab).toBeDefined();
+    await registerTab!.trigger("click");
+    await flushPromises();
+    expect(
+      wrapper.find('[data-test="bitnames-seed-input"]').exists(),
+    ).toBe(true);
   });
 
   it("renders BitNames Contacts and Messages tabs", async () => {
     const wrapper = await mountPlatform("/platforms/bitnames");
     expect(wrapper.text()).toContain("Contacts");
     expect(wrapper.text()).toContain("Messages");
-    expect(wrapper.text()).toContain("Live message data not indexed yet");
+    // The fake "not indexed yet" placeholder captions are gone (owner
+    // order 2026-12-07) — the messages card states the real state.
+    expect(wrapper.text()).toContain("Delivery transport not wired yet");
+    expect(wrapper.text()).not.toContain("Live message data not indexed yet");
     expect(wrapper.text()).not.toContain("demo conversation events");
   });
 

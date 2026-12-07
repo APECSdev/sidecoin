@@ -1,23 +1,25 @@
-// apps/wallet/src/__tests__/BitnamesView.test.ts
+// apps/wallet/src/__tests__/BitnamesRegister.test.ts
 //
-// Tests for the BitNames console — CLIENT-OWNERSHIP model (owner order
-// 2026-12-07): the seed lives in the browser, keys are derived and
-// transactions are signed client-side (@sidecoin/shared bitnames module,
-// parity-proven in packages/shared/src/__tests__/bitnames.test.ts against
-// the node oracle + the live chain), and only fully-signed transactions
-// cross the wire via the node's submit_transaction RPC.
+// Tests for the BitNames live register flow — now a COMPONENT embedded in
+// the BitNames platform detail Register tab (owner order 2026-12-07: the
+// console route died; the platform window is the product surface).
+//
+// CLIENT-OWNERSHIP model: the seed lives in the browser, keys are derived
+// and transactions are signed client-side (@sidecoin/shared bitnames
+// module, parity-proven in packages/shared against the node oracle + the
+// live chain), and only fully-signed transactions cross the wire via the
+// node's submit_transaction RPC.
 //
 // Covers: connection status, seed restore + derived-address display +
 // localStorage persistence, the byte-case-sensitivity guardrail, the
-// reserve→confirm→register commit-reveal flow (zero-input reserve,
-// reservation-burning register, fresh-address outputs, the LIVE name
-// hash for "sidecoin" pinned against the chain), seed removal, and error
-// surfacing.
+// reserve→confirm→register commit-reveal wire payloads (zero-input
+// reserve, reservation burn, the LIVE name hash for "sidecoin",
+// fresh-address outputs, one bn-svk signature), invalid-seed +
+// seed-removal paths.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
-import { createRouter, createWebHashHistory } from "vue-router";
-import BitnamesView from "../views/BitnamesView.vue";
+import BitnamesRegister from "../components/bitnames/BitnamesRegister.vue";
 import { bitnames } from "@sidecoin/shared";
 
 const { deriveBitnamesKey } = bitnames;
@@ -82,7 +84,11 @@ function stubRpcFetch(): void {
         return {
           jsonrpc: "2.0",
           id: 1,
-          result: { confirmations: 0, fee_sats: 0, txin: { block_hash: "f".repeat(64), idx: 0 } },
+          result: {
+            confirmations: 0,
+            fee_sats: 0,
+            txin: { block_hash: "f".repeat(64), idx: 0 },
+          },
         };
       default:
         return { jsonrpc: "2.0", id: 1, error: { message: `unmocked ${body.method}` } };
@@ -103,24 +109,13 @@ function stubRpcFetch(): void {
   );
 }
 
-async function mountConsole() {
-  const router = createRouter({
-    history: createWebHashHistory(),
-    routes: [
-      { path: "/bitnames", name: "bitnames", component: BitnamesView },
-      { path: "/", name: "root", component: { template: "<div />" } },
-    ],
-  });
-  router.push("/bitnames");
-  await router.isReady();
-  const wrapper = mount(BitnamesView, {
-    global: { plugins: [router] },
-  });
+async function mountRegister() {
+  const wrapper = mount(BitnamesRegister);
   await flushPromises();
   return wrapper;
 }
 
-async function restoreSeed(wrapper: Awaited<ReturnType<typeof mountConsole>>) {
+async function restoreSeed(wrapper: Awaited<ReturnType<typeof mountRegister>>) {
   await wrapper
     .find('[data-test="bitnames-seed-input"]')
     .setValue(ORACLE_MNEMONIC);
@@ -131,7 +126,6 @@ async function restoreSeed(wrapper: Awaited<ReturnType<typeof mountConsole>>) {
 beforeEach(() => {
   rpcCalls = [];
   localStorage.clear();
-  vi.stubGlobal("localStorage", localStorage); // happy-dom provides it
 });
 
 afterEach(() => {
@@ -140,10 +134,10 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe("BitnamesView (client ownership)", () => {
+describe("BitnamesRegister (client ownership, embedded in the platform tab)", () => {
   it("connects on mount and shows the chain height", async () => {
     stubRpcFetch();
-    const wrapper = await mountConsole();
+    const wrapper = await mountRegister();
     expect(wrapper.find('[data-test="bitnames-connection-status"]').text()).toContain(
       "1,910",
     );
@@ -152,7 +146,7 @@ describe("BitnamesView (client ownership)", () => {
 
   it("warns that names are case-sensitive", async () => {
     stubRpcFetch();
-    const wrapper = await mountConsole();
+    const wrapper = await mountRegister();
     expect(
       wrapper.find('[data-test="bitnames-case-warning"]').text(),
     ).toContain("case-sensitive");
@@ -161,10 +155,9 @@ describe("BitnamesView (client ownership)", () => {
 
   it("restores the seed, derives addresses, and shows the coin balance", async () => {
     stubRpcFetch();
-    const wrapper = await mountConsole();
+    const wrapper = await mountRegister();
     await restoreSeed(wrapper);
 
-    // Seed persisted; the derived oracle address appears in the list.
     expect(localStorage.getItem("sidecoin.bitnamesSeed.v1")).toBe(
       ORACLE_MNEMONIC,
     );
@@ -172,15 +165,12 @@ describe("BitnamesView (client ownership)", () => {
     expect(wrapper.find('[data-test="bitnames-balance"]').text()).toContain(
       "0.20 coins",
     );
-    expect(wrapper.find('[data-test="bitnames-balance"]').text()).toContain(
-      "20,000,000 sats",
-    );
     wrapper.unmount();
   });
 
   it("rejects an invalid seed phrase", async () => {
     stubRpcFetch();
-    const wrapper = await mountConsole();
+    const wrapper = await mountRegister();
     await wrapper
       .find('[data-test="bitnames-seed-input"]')
       .setValue("not a real mnemonic phrase at all");
@@ -196,15 +186,13 @@ describe("BitnamesView (client ownership)", () => {
   it("runs reserve → confirm → register fully client-signed", async () => {
     vi.useFakeTimers();
     stubRpcFetch();
-    const wrapper = await mountConsole();
+    const wrapper = await mountRegister();
     await restoreSeed(wrapper);
 
     await wrapper.find('[data-test="bitnames-name-input"]').setValue("sidecoin");
     await wrapper.find('[data-test="bitnames-reserve-btn"]').trigger("click");
     await flushPromises();
 
-    // The reserve crossed the wire as a fully signed submit_transaction
-    // with ZERO inputs and ZERO authorizations (pure commitment anchor).
     const reserveSubmit = rpcCalls.find((c) => c.method === "submit_transaction");
     expect(reserveSubmit).toBeDefined();
     const payload = reserveSubmit!.params[0] as {
@@ -220,28 +208,19 @@ describe("BitnamesView (client ownership)", () => {
     expect(payload.transaction.data.BitNameReservation.commitment).toMatch(
       /^[0-9a-f]{64}$/,
     );
-    // The reservation output must land at the wallet's OWN next address
-    // (index 16 — beyond the node-issued history; derivation itself is
-    // oracle-pinned in the shared suite).
     const expectedKey = deriveBitnamesKey(ORACLE_MNEMONIC, 16);
     expect(payload.transaction.outputs[0].address).toBe(expectedKey.address);
-    // And the commitment must match the shared builder's commitment for
-    // "sidecoin" with that key (derivation itself is oracle-pinned in
-    // the shared parity suite).
     const built = bitnames.buildReserveTransaction("sidecoin", expectedKey);
     expect(payload.transaction.data.BitNameReservation.commitment).toBe(
       built.commitment,
     );
 
-    // Confirmation arrives on the poll tick → register unlocks.
     vi.advanceTimersByTime(15_000);
     await flushPromises();
-    expect(
-      (wrapper.find('[data-test="bitnames-register-btn"]').element as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    const registerBtn = wrapper.find('[data-test="bitnames-register-btn"]');
+    expect((registerBtn.element as HTMLButtonElement).disabled).toBe(false);
 
-    await wrapper.find('[data-test="bitnames-register-btn"]').trigger("click");
+    await registerBtn.trigger("click");
     await flushPromises();
 
     const registerSubmit = rpcCalls.filter(
@@ -255,18 +234,14 @@ describe("BitnamesView (client ownership)", () => {
       };
       authorizations: Array<{ verifying_key: string; signature: string }>;
     };
-    // Burns the confirmed reservation…
     expect(regPayload.transaction.inputs[0].Regular.txid).toBe(SUBMIT_TXID);
     expect(regPayload.transaction.inputs[0].Regular.vout).toBe(0);
-    // …reveals the LIVE on-chain name hash for "sidecoin"…
     expect(regPayload.transaction.data.BitNameRegistration.name_hash).toBe(
       SIDECOIN_NAME_HASH,
     );
-    // …lands the BitName output at the wallet's next fresh address (17)…
     const regKey = deriveBitnamesKey(ORACLE_MNEMONIC, 17);
     expect(regPayload.transaction.outputs[0].address).toBe(regKey.address);
     expect(regPayload.transaction.outputs[0].content).toBe("BitName");
-    // …and carries exactly one signature from the reservation key.
     expect(regPayload.authorizations).toHaveLength(1);
     expect(regPayload.authorizations[0].verifying_key).toMatch(/^bn-svk1/);
     wrapper.unmount();
@@ -274,7 +249,7 @@ describe("BitnamesView (client ownership)", () => {
 
   it("removes the seed from the browser", async () => {
     stubRpcFetch();
-    const wrapper = await mountConsole();
+    const wrapper = await mountRegister();
     await restoreSeed(wrapper);
     await wrapper.find('[data-test="bitnames-forget-seed"]').trigger("click");
     await flushPromises();

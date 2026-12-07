@@ -1,7 +1,7 @@
 <!-- apps/wallet/src/views/PlatformDetailView.vue -->
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch, watchEffect } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { getPlatformById } from "../data/platforms";
 import type { PlatformFeatureTab } from "../data/platforms";
@@ -35,6 +35,8 @@ import { loadWallet } from "../keystore";
 import { canAccessPlatform, isProPlatform, platformFeatureId } from "../entitlements";
 import { beginProSession, endProSession, isAlphaMetered } from "../alpha";
 import ProBadge from "../components/pro/ProBadge.vue";
+import BitnamesRegister from "../components/bitnames/BitnamesRegister.vue";
+import { listBitnames } from "../api/bitnames";
 import ProGate from "../components/pro/ProGate.vue";
 import BitMessagesPreview from "../components/bitnames/BitMessagesPreview.vue";
 
@@ -100,6 +102,18 @@ const route = useRoute();
 // render directly as an always-visible tab strip — no hamburger menu.
 // "main" remains the pseudo-section id for the money-actions screen.
 const selectedTabId = ref("main");
+// Live registered-name count on the BitNames chain — the chain IS the
+// index (bitnames() lists every name); read once on mount (owner order
+// 2026-12-07: no more fake "not indexed yet" placeholders).
+const bitnamesChainNames = ref<number | null>(null);
+onMounted(async () => {
+  if (platform.value?.id !== "bitnames") return;
+  try {
+    bitnamesChainNames.value = (await listBitnames()).length;
+  } catch {
+    bitnamesChainNames.value = null;
+  }
+});
 const router = useRouter();
 
 /** Navigate to the live ECX swap (SideShift rates via the adapter). */
@@ -893,11 +907,17 @@ const metricCards = computed<MetricCard[]>(() => {
   }
 
   if (id === "bitnames") {
+    const namesValue =
+      bitnamesChainNames.value === null ? "—" : String(bitnamesChainNames.value);
+    const namesCaption =
+      bitnamesChainNames.value === null
+        ? "chain read unavailable right now"
+        : "live from the chain — it is the index";
     return [
-      { label: "Registered Names", value: "—", caption: "Live name data not indexed yet" },
-      { label: "Records", value: "—", caption: "Live record data not indexed yet" },
-      { label: "Contacts", value: "—", caption: "Live contact data not indexed yet" },
-      { label: "Messages", value: "—", caption: "Live message data not indexed yet" },
+      { label: "Registered Names", value: namesValue, caption: namesCaption },
+      { label: "Records", value: "—", caption: "No record data published on this chain yet — set one via an update tx" },
+      { label: "Contacts", value: "—", caption: "Contacts resolve from published records — none yet" },
+      { label: "Messages", value: "—", caption: "Delivery transport not wired yet" },
     ];
   }
 
@@ -1083,16 +1103,6 @@ function openBitNamesMessages(contactName: string) {
         </div>
 
         <div class="flex flex-wrap gap-2">
-          <!-- BitNames console lives UNDER Platforms (owner order 2026-12-07):
-               no sidechain surface at the top level of the nav. -->
-          <router-link
-            v-if="platform.id === 'bitnames'"
-            to="/bitnames"
-            class="rounded-full bg-ecash-500 px-3 py-1 text-xs font-bold text-gray-950 hover:bg-ecash-400"
-            data-test="bitnames-console-cta"
-          >
-            Open BitNames console →
-          </router-link>
           <span
             class="rounded-full px-3 py-1 text-xs font-semibold"
             :class="platform.status === 'active' ? 'bg-ecash-900 text-ecash-400' : 'bg-gray-800 text-gray-400'"
@@ -2252,6 +2262,13 @@ function openBitNamesMessages(contactName: string) {
           <p class="mt-3 text-sm leading-6 text-gray-400">
             {{ selectedTab.body }}
           </p>
+
+          <!-- The live name-claim flow lives IN the Register tab (owner
+               order 2026-12-07 — the console route is dead). -->
+          <BitnamesRegister
+            v-if="platform.id === 'bitnames' && selectedTabId === 'register'"
+            class="mt-6"
+          />
 
           <div class="mt-6 rounded-xl border border-gray-800 bg-gray-950 p-5">
             <label class="block">

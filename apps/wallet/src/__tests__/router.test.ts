@@ -27,9 +27,9 @@ describe("Router Configuration", () => {
     await router.push("/markets");
   });
 
-  it("should have exactly 15 routes", () => {
+  it("should have exactly 14 routes", () => {
     const routes = router.getRoutes();
-    expect(routes).toHaveLength(15);
+    expect(routes).toHaveLength(14);
   });
 
   it.each([
@@ -41,7 +41,6 @@ describe("Router Configuration", () => {
     ["/shuffle", "shuffle"],
     ["/swap", "swap"],
     ["/platforms", "platforms"],
-    ["/bitnames", "bitnames"],
     ["/platforms/:platformId", "platform-detail"],
     ["/hardware", "hardware"],
     ["/toolbox", "toolbox"],

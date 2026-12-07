@@ -9,7 +9,6 @@ import ShuffleView from "../views/ShuffleView.vue";
 import AssetSwapView from "../views/AssetSwapView.vue";
 import MarketsView from "../views/MarketsView.vue";
 import SidechainsView from "../views/SidechainsView.vue";
-import BitnamesView from "../views/BitnamesView.vue";
 import PlatformDetailView from "../views/PlatformDetailView.vue";
 import HardwareWalletView from "../views/HardwareWalletView.vue";
 import ToolboxView from "../views/ToolboxView.vue";
@@ -32,7 +31,6 @@ const router = createRouter({
     { path: "/swap", name: "swap", component: AssetSwapView },
     { path: "/markets", name: "markets", component: MarketsView },
     { path: "/platforms", name: "platforms", component: SidechainsView },
-    { path: "/bitnames", name: "bitnames", component: BitnamesView },
     {
       path: "/platforms/:platformId",
       name: "platform-detail",

@@ -1,13 +1,15 @@
-// apps/wallet/src/views/BitnamesView.vue
+// apps/wallet/src/components/bitnames/BitnamesRegister.vue
 //
-// BitNames console — CLIENT-OWNERSHIP model (owner order 2026-12-07).
+// The live name-claim flow, embedded in the BitNames platform detail
+// Register tab (owner order 2026-12-07: the console route DIED — the
+// platform window is the product surface).
 //
-// The seed lives in the BROWSER (localStorage, house keystore convention
-// for test funds), keys are derived locally (@sidecoin/shared bitnames
-// module), reserve/register transactions are built and signed CLIENT-SIDE,
-// and only the fully-signed transaction crosses the wire to the node via
-// its submit_transaction RPC. The node never sees a seed — ours on orch-1
-// runs an empty wallet.
+// CLIENT-OWNERSHIP model: the seed lives in the BROWSER (localStorage,
+// house keystore convention for test funds), keys are derived locally
+// (@sidecoin/shared bitnames module), reserve/register transactions are
+// built and signed CLIENT-SIDE, and only the fully-signed transaction
+// crosses the wire to the node via its submit_transaction RPC. The node
+// never sees a seed — ours on orch-1 runs an empty wallet.
 //
 // Claiming is commit-reveal: Reserve (hidden commitment, zero inputs — a
 // pure anchor), wait for confirmation, then Register (reveals the name,
@@ -37,8 +39,8 @@ import {
   authorizeTransaction,
   type BitnamesUtxo,
   type BitnameRecord,
-} from "../api/bitnames";
-import { satsToBtc } from "../api";
+} from "../../api/bitnames";
+import { satsToBtc } from "../../api";
 
 const POLL_INTERVAL_MS = 15_000;
 const SCAN_RANGE = 16; // node-issued address history is 0..8; scan 0..15.
@@ -247,7 +249,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="mx-auto max-w-3xl space-y-6">
+  <div class="space-y-6">
     <header class="space-y-2">
       <p class="text-sm font-semibold text-ecash-400">BitNames console</p>
       <h1 class="text-3xl font-bold text-white">Names on the chain</h1>
@@ -520,5 +522,5 @@ onBeforeUnmount(() => {
         </li>
       </ul>
     </div>
-  </section>
+  </div>
 </template>
