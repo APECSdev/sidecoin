@@ -880,7 +880,7 @@ function DebugInfo({ usingDefault }: { usingDefault: boolean }): React.JSX.Eleme
           </Mono>
           <Mono style={styles.debugLine}>
             Platforms: Thunder · zSide · BitNames · BitAssets · Photon ·
-            Truthcoin · CoinShift
+            Hivemind · CoinShift
           </Mono>
           <Mono style={styles.debugLine}>BIPs: 300, 301</Mono>
         </View>

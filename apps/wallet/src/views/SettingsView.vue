@@ -520,7 +520,7 @@ onBeforeUnmount(() => {
         <p>Product: Drivechains Financial Hub</p>
         <p>Platform: Web</p>
         <p>Adapter: {{ usingDefault ? "Default" : "Custom" }}</p>
-        <p>Platforms: Thunder · zSide · BitNames · BitAssets · Photon · Truthcoin · CoinShift</p>
+        <p>Platforms: Thunder · zSide · BitNames · BitAssets · Photon · Hivemind · CoinShift</p>
         <p>BIPs: 300, 301</p>
       </div>
     </details>

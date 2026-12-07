@@ -303,7 +303,7 @@ describe("SettingsView.vue", () => {
     expect(wrapper.text()).toContain("BitNames");
     expect(wrapper.text()).toContain("BitAssets");
     expect(wrapper.text()).toContain("Photon");
-    expect(wrapper.text()).toContain("Truthcoin");
+    expect(wrapper.text()).toContain("Hivemind");
     expect(wrapper.text()).toContain("CoinShift");
   });
 

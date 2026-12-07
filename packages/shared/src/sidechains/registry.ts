@@ -246,9 +246,9 @@ export const SIDECHAIN_BITASSETS: SidechainDescriptor = {
 export const SIDECHAIN_TRUTHCOIN: SidechainDescriptor = {
   slot: 13,
   id: "truthcoin",
-  displayName: "Truthcoin",
-  shortName: "Truthcoin",
-  description: "Paul Sztorc's prediction market sidechain. Decentralized oracle system using peer-to-peer outcome resolution.",
+  displayName: "Hivemind",
+  shortName: "Hivemind",
+  description: "Hivemind (informally Truthcoin) — Paul Sztorc's prediction-market sidechain. Decentralized oracle system using peer-to-peer outcome resolution.",
   status: "proposed",
   keyHash: "",  // CONFIRM PRE-FORK
   supportsBmm: true,

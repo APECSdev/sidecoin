@@ -25,7 +25,7 @@ import { Body, Button, Card, Eyebrow, Muted } from "../components/ui";
 import { IS_FDROID_BUILD } from "../buildFlavor";
 
 const platformBenefits = [
-  "Unlock zSide, BitAssets, Photon, Truthcoin, CoinShift, and RISCy",
+  "Unlock zSide, BitAssets, Photon, Hivemind, CoinShift, and RISCy",
   "Early access to proposed platforms like RISCy",
   "Premium platform dashboards and guided workflows",
   "Advanced platform-specific safety checks",

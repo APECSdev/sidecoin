@@ -212,13 +212,13 @@ export const PLATFORMS: PlatformScaffold[] = [
   {
     id: "truthcoin",
     slot: 13,
-    displayName: "Truthcoin",
-    shortName: "Truthcoin",
+    displayName: "Hivemind",
+    shortName: "Hivemind",
     status: "proposed",
     tagline: "Prediction markets and oracle-driven outcomes.",
     primaryUseCase: "Markets",
     description:
-      "Truthcoin is the prediction-market platform. The wallet UI will focus on markets, positions, decisions, and settlement states.",
+      "Hivemind (informally Truthcoin) is the prediction-market platform. The wallet UI will focus on markets, positions, decisions, and settlement states.",
     featureTabs: [
       {
         id: "markets",

@@ -2,7 +2,7 @@
 
 <script setup lang="ts">
 const platformBenefits = [
-  "Unlock zSide, BitAssets, Photon, Truthcoin, CoinShift, and RISCy",
+  "Unlock zSide, BitAssets, Photon, Hivemind, CoinShift, and RISCy",
   "Early access to proposed platforms like RISCy",
   "Premium platform dashboards and guided workflows",
   "Advanced platform-specific safety checks",

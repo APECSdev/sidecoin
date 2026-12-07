@@ -40,6 +40,9 @@ const PLATFORM_DISPLAY_PRIORITY: Record<string, number> = {
   bitnames: 1,
   flush: 2,
   zside: 3,
+  // Owner order 2026-12-07: bring Truthcoin (Hivemind) up from "More
+  // platforms" into the featured grid, slot 5.
+  truthcoin: 4,
 };
 
 const sidechains = ref<WalletSidechainSummary[]>([]);

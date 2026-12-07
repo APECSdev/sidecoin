@@ -19,7 +19,7 @@ import SidechainsView from "../views/SidechainsView.vue";
 import { LAUNCH_SIDECHAINS } from "@sidecoin/shared";
 
 // The featured platforms (PLATFORM_DISPLAY_PRIORITY in the view).
-const FEATURED_IDS = new Set(["thunder", "flush", "zside", "bitnames"]);
+const FEATURED_IDS = new Set(["thunder", "flush", "zside", "bitnames", "truthcoin"]);
 
 /** Expand the "More platforms" toggle so every card is mounted. */
 async function expandMore(wrapper: Awaited<ReturnType<typeof mountPlatforms>>) {
@@ -87,6 +87,7 @@ describe("Platforms view", () => {
       "BitNames",
       "Flush",
       "zSide",
+      "Hivemind",
     ]);
   });
 
@@ -126,7 +127,7 @@ describe("Platforms view", () => {
     expect(wrapper.text()).toContain("Slot 2");    // BitNames
     expect(wrapper.text()).toContain("Slot 3");    // RISCy
     expect(wrapper.text()).toContain("Slot 4");    // BitAssets
-    expect(wrapper.text()).toContain("Slot 13");   // Truthcoin
+    expect(wrapper.text()).toContain("Slot 13");   // Hivemind (informally Truthcoin)
     expect(wrapper.text()).toContain("Slot 99");   // Photon
     expect(wrapper.text()).toContain("Slot 255");  // CoinShift
   });
