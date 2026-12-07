@@ -1,23 +1,33 @@
 // apps/wallet/src/api/bitnames.ts
 //
-// BitNames (slot 2, L2L drivechain signet) node RPC client.
+// BitNames (slot 2, L2L drivechain signet) node RPC client — CLIENT-OWNERSHIP
+// model (owner order 2026-12-07: the seed lives in the CLIENT, not the
+// server).
 //
-// Architecture: NODE-WALLET model — the same model L2L's own official GUI
-// uses. The browser speaks JSON-RPC 2.0 to a plain-bitnames node; the write
-// methods (reserve_bitname / register_bitname) sign SERVER-SIDE with the
-// wallet already loaded on that node. The seed never enters the browser.
+// The browser derives its own keys (@sidecoin/shared bitnames module),
+// builds and signs reserve/register transactions locally, and submits the
+// FULLY SIGNED tx via the node's `submit_transaction` RPC (added v0.17.2).
+// The node NEVER sees a seed — our orch-1 node runs with an empty wallet,
+// and its public RPC exposes no wallet methods at all (v0.17.2's public/
+// private RPC split keeps wallet APIs on the unpublished container-local
+// socket).
 //
-// The node RPC itself sends no CORS headers (verified against the v0.14.0
-// server source — its tower stack carries only request-id + tracing layers),
-// so the default base URL points at the Caddy CORS sidecar that fronts our
-// orch-1 signet-stack node (127.0.0.1:6012, reached over an ssh tunnel),
-// not at the node's own 127.0.0.1:6002.
+// The node RPC itself sends no CORS headers (verified against v0.14.0 and
+// v0.17.2 sources — the tower stack carries only request-id + tracing
+// layers), so the default base URL points at the Caddy CORS sidecar on
+// orch-1 (127.0.0.1:6012 over an ssh tunnel).
 //
-// Names are BYTE-CASE-SENSITIVE on-chain: name identity is blake3 of the
-// exact UTF-8 bytes ("sidecoin" and "Sidecoin" are two different names).
+// Names are BYTE-CASE-SENSITIVE on-chain (identity = blake3 of the exact
+// UTF-8 bytes — "sidecoin" and "Sidecoin" are different names).
+
+import type { BitnamesAuthorizedTransaction } from "@sidecoin/shared";
+import { bitnames } from "@sidecoin/shared";
 
 const DEFAULT_RPC_BASE = "http://localhost:6012";
 const RPC_BASE_STORAGE_KEY = "sidecoin.bitnamesRpcBase.v1";
+const SEED_STORAGE_KEY = "sidecoin.bitnamesSeed.v1";
+const NEXT_INDEX_STORAGE_KEY = "sidecoin.bitnamesNextIndex.v1";
+const NEXT_INDEX_DEFAULT = 16;
 
 export const BITNAMES_DEFAULT_RPC_BASE = DEFAULT_RPC_BASE;
 
@@ -37,6 +47,34 @@ export function getBitnamesRpcBase(): string {
 
 export function setBitnamesRpcBase(base: string): void {
   localStorage.setItem(RPC_BASE_STORAGE_KEY, base);
+}
+
+/** The BitNames seed — stored in localStorage (plaintext, house browser
+ *  keystore convention; acceptable for test funds, same as the L1 seed).
+ *  NEVER sent to the node: it exists only for local key derivation. */
+export function getBitnamesSeed(): string | null {
+  return localStorage.getItem(SEED_STORAGE_KEY);
+}
+
+export function setBitnamesSeed(mnemonic: string): void {
+  localStorage.setItem(SEED_STORAGE_KEY, mnemonic);
+}
+
+export function clearBitnamesSeed(): void {
+  localStorage.removeItem(SEED_STORAGE_KEY);
+}
+
+/** The client's own address index counter for NEW outputs — starts ABOVE
+ *  the range the old node wallet ever issued (0..15 covers node history;
+ *  fresh client outputs begin at 16 and count up). */
+export function getBitnamesNextIndex(): number {
+  const raw = localStorage.getItem(NEXT_INDEX_STORAGE_KEY);
+  const parsed = raw === null ? NaN : Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) ? parsed : NEXT_INDEX_DEFAULT;
+}
+
+export function setBitnamesNextIndex(index: number): void {
+  localStorage.setItem(NEXT_INDEX_STORAGE_KEY, String(index));
 }
 
 async function bitnamesRpc<T>(
@@ -62,11 +100,18 @@ async function bitnamesRpc<T>(
   return payload.result as T;
 }
 
-// ---- read methods ----
+// ---- read methods (public RPC surface of the v0.17.2 node) ----
 
-export interface BitnamesBalance {
-  total_sats: number;
-  available_sats: number;
+export interface BitnamesUtxo {
+  outpoint:
+    | { Regular: { txid: string; vout: number } }
+    | { Coinbase: { merkle_root: string; vout: number } }
+    | { Deposit: `${string}:${number}` };
+  output: {
+    address: string;
+    content: { BitcoinSats: number } | "BitName" | "BitNameReservation";
+    memo: string;
+  };
 }
 
 export interface BitnamesTxInfo {
@@ -89,19 +134,11 @@ export async function getBitnamesBlockCount(): Promise<number> {
   return bitnamesRpc<number>("getblockcount");
 }
 
-export async function getBitnamesBalance(): Promise<BitnamesBalance> {
-  return bitnamesRpc<BitnamesBalance>("balance");
-}
-
-export async function getBitnamesWalletAddresses(): Promise<string[]> {
-  return bitnamesRpc<string[]>("get_wallet_addresses");
-}
-
-/** `s<slot>_<address>_<checksum>` deposit wrapper for a node wallet address. */
-export async function formatBitnamesDepositAddress(
-  address: string,
-): Promise<string> {
-  return bitnamesRpc<string>("format_deposit_address", [address]);
+/** UTXOs for the given addresses — the node-side filter. */
+export async function getBitnamesUtxos(
+  addresses: string[],
+): Promise<BitnamesUtxo[]> {
+  return bitnamesRpc<BitnamesUtxo[]>("get_utxos", [addresses]);
 }
 
 export async function listBitnames(): Promise<
@@ -114,21 +151,24 @@ export async function getBitnamesTxInfo(txid: string): Promise<BitnamesTxInfo> {
   return bitnamesRpc<BitnamesTxInfo>("get_transaction_info", [txid]);
 }
 
-// ---- write methods (signed server-side by the node wallet) ----
+// ---- write path: client-side build + sign + submit ----
 
-/**
- * Commit phase of the commit-reveal name claim. The name itself is hidden
- * on-chain (blake3-keyed commitment); only the wallet that made the
- * reservation can later register the name it committed to.
- */
-export async function reserveBitname(plainName: string): Promise<string> {
-  return bitnamesRpc<string>("reserve_bitname", [plainName]);
+/** Submit a fully client-signed transaction. Returns the txid. */
+export async function submitBitnamesTransaction(
+  authorized: BitnamesAuthorizedTransaction,
+): Promise<string> {
+  return bitnamesRpc<string>("submit_transaction", [
+    bitnames.authorizedTransactionJson(authorized),
+  ]);
 }
 
-/**
- * Reveal phase: burns the matching reservation and registers the name.
- * Requires a prior (confirmed) reservation of the EXACT byte string.
- */
-export async function registerBitname(plainName: string): Promise<string> {
-  return bitnamesRpc<string>("register_bitname", [plainName, null]);
-}
+// ---- re-exports of the shared crypto for the views ----
+// The shared package exposes BitNames values through its `bitnames`
+// namespace (Metro-safe pattern, same as thunder); re-export explicitly.
+
+export const deriveBitnamesWalletKey = bitnames.deriveBitnamesKey;
+export const buildReserveTransaction = bitnames.buildReserveTransaction;
+export const buildRegisterTransaction = bitnames.buildRegisterTransaction;
+export const authorizeTransaction = bitnames.authorizeTransaction;
+export const bitnameHashHex = bitnames.bitnameHashHex;
+export const bitnamesTransactionId = bitnames.transactionId;

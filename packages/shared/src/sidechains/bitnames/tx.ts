@@ -36,7 +36,7 @@
 
 import { blake3 } from "@noble/hashes/blake3";
 import { hexToBytes, bytesToHex } from "@noble/hashes/utils";
-import { base58 } from "@scure/base";
+import { base58, bech32m } from "@scure/base";
 import {
   BITNAMES_DST,
   signExpanded,
@@ -267,6 +267,78 @@ export function authorizeTransaction(
     authorizations: keys.map((key) => ({
       verifyingKey: key.verifyingKey,
       signature: signExpanded(message, key.scalar, key.nonce),
+    })),
+  };
+}
+
+// ---- RPC serde (human-readable JSON) form ----
+
+/**
+ * The serde JSON payload the node's `submit_transaction` RPC expects —
+ * mirrors the shapes observed on live chain data (get_transaction):
+ * OutPoint Regular {txid, vout} / Deposit "txid:vout", Content as plain
+ * strings ("BitName" / "BitNameReservation") or {BitcoinSats: n}, memo
+ * as hex, verifying keys as bn-svk bech32m (types/keys.rs).
+ */
+export function authorizedTransactionJson(
+  authorized: BitnamesAuthorizedTransaction,
+): {
+  transaction: {
+    inputs: unknown[];
+    outputs: Array<{ address: string; content: unknown; memo: string }>;
+    memo: string;
+    data: unknown;
+  };
+  authorizations: Array<{ verifying_key: string; signature: string }>;
+} {
+  const tx = authorized.transaction;
+  const contentToSerde = (
+    content: BitnamesContent,
+  ): string | { BitcoinSats: number } => {
+    if (content.kind === "bitcoin") {
+      // Sats serialize as a JSON number on the wire (observed live);
+      // realistic values are far below 2^53 so Number() is exact.
+      return { BitcoinSats: Number(content.sats) };
+    }
+    if (content.kind === "bitname") return "BitName";
+    return "BitNameReservation";
+  };
+  return {
+    transaction: {
+      inputs: tx.inputs.map((out) =>
+        out.kind === "regular"
+          ? { Regular: { txid: out.txid, vout: out.vout } }
+          : { Deposit: `${out.txid}:${out.vout}` },
+      ),
+      outputs: tx.outputs.map((o) => ({
+        address: o.address,
+        content: contentToSerde(o.content),
+        memo: bytesToHex(o.memo ?? new Uint8Array(0)),
+      })),
+      memo: bytesToHex(tx.memo ?? new Uint8Array(0)),
+      data:
+        tx.data === null
+          ? null
+          : tx.data.kind === "reservation"
+            ? { BitNameReservation: { commitment: tx.data.commitment } }
+            : {
+                BitNameRegistration: {
+                  name_hash: tx.data.nameHash,
+                  revealed_nonce: tx.data.revealedNonce,
+                  bitname_data: {
+                    commitment: null,
+                    socket_addr_v4: null,
+                    socket_addr_v6: null,
+                    encryption_pubkey: null,
+                    signing_pubkey: null,
+                    paymail_fee_sats: null,
+                  },
+                },
+              },
+    },
+    authorizations: authorized.authorizations.map((a) => ({
+      verifying_key: bech32m.encode("bn-svk", bech32m.toWords(a.verifyingKey)),
+      signature: bytesToHex(a.signature),
     })),
   };
 }

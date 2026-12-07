@@ -180,7 +180,7 @@ async function mountPlatform(path: string) {
  * stay untouched; it simply settles pending renders.
  */
 async function openMenu(
-  wrapper: Awaited<ReturnType<typeof mountPlatform>>,
+  _wrapper: Awaited<ReturnType<typeof mountPlatform>>,
 ): Promise<void> {
   await flushPromises();
 }

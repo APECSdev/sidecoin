@@ -1,88 +1,90 @@
 // apps/wallet/src/views/BitnamesView.vue
 //
-// BitNames console — name reservation + registration on the BitNames
-// sidechain (slot 2) of the L2L drivechain signet.
+// BitNames console — CLIENT-OWNERSHIP model (owner order 2026-12-07).
 //
-// Model: NODE-WALLET. The connected plain-bitnames node holds the wallet
-// (seed imported on the node itself) and signs reserve/register
-// transactions server-side; the browser never handles a seed. Reads
-// (height, balance, addresses, registered names) and write triggers all
-// flow through its JSON-RPC 2.0 interface via the CORS sidecar.
+// The seed lives in the BROWSER (localStorage, house keystore convention
+// for test funds), keys are derived locally (@sidecoin/shared bitnames
+// module), reserve/register transactions are built and signed CLIENT-SIDE,
+// and only the fully-signed transaction crosses the wire to the node via
+// its submit_transaction RPC. The node never sees a seed — ours on orch-1
+// runs an empty wallet.
 //
-// Names are BYTE-CASE-SENSITIVE on-chain (identity = blake3 of the exact
-// UTF-8 bytes), and claiming is commit-reveal: Reserve first (hidden
-// commitment), then Register (reveals + burns the reservation). Under the
-// v0.14.0 rules the chain runs, there is no wait between the two phases.
+// Claiming is commit-reveal: Reserve (hidden commitment, zero inputs — a
+// pure anchor), wait for confirmation, then Register (reveals the name,
+// burns the reservation, creates the BitName output at a fresh address of
+// YOUR wallet). Names are BYTE-CASE-SENSITIVE on-chain: "sidecoin" and
+// "Sidecoin" are different names. Register the exact string you want.
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import {
   BITNAMES_DEFAULT_RPC_BASE,
   getBitnamesRpcBase,
   setBitnamesRpcBase,
+  getBitnamesSeed,
+  setBitnamesSeed,
+  clearBitnamesSeed,
+  getBitnamesNextIndex,
+  setBitnamesNextIndex,
   getBitnamesBlockCount,
-  getBitnamesBalance,
-  getBitnamesWalletAddresses,
-  formatBitnamesDepositAddress,
+  getBitnamesUtxos,
   listBitnames,
-  reserveBitname,
-  registerBitname,
   getBitnamesTxInfo,
-  type BitnamesBalance,
+  submitBitnamesTransaction,
+  deriveBitnamesWalletKey,
+  buildReserveTransaction,
+  buildRegisterTransaction,
+  authorizeTransaction,
+  type BitnamesUtxo,
   type BitnameRecord,
 } from "../api/bitnames";
 import { satsToBtc } from "../api";
 
 const POLL_INTERVAL_MS = 15_000;
+const SCAN_RANGE = 16; // node-issued address history is 0..8; scan 0..15.
 
 const rpcBaseInput = ref(getBitnamesRpcBase());
 const connected = ref(false);
 const connecting = ref(false);
 const connectionError = ref("");
 const height = ref<number | null>(null);
-const balance = ref<BitnamesBalance | null>(null);
-const addresses = ref<Array<{ address: string; deposit: string }>>([]);
 const names = ref<Array<[string, BitnameRecord]>>([]);
 
-const nameInput = ref("");
-const reserveBusy = ref(false);
-const registerBusy = ref(false);
-const actionError = ref("");
-const reserveTx = ref<{ txid: string; confirmations: number | null } | null>(
-  null,
+// ---- the client's own wallet ----
+
+const seedInput = ref("");
+const seedError = ref("");
+const walletReady = ref(false);
+const derivedAddresses = ref<string[]>([]);
+const ownedUtxos = ref<BitnamesUtxo[]>([]);
+const walletError = ref("");
+
+const seed = ref<string | null>(getBitnamesSeed());
+
+const coinBalanceSats = computed(() =>
+  ownedUtxos.value.reduce((sum, u) => {
+    const c = u.output.content;
+    return typeof c === "object" && "BitcoinSats" in c ? sum + c.BitcoinSats : sum;
+  }, 0),
 );
-const registerTx = ref<{ txid: string; confirmations: number | null } | null>(
-  null,
+
+const nameOutputs = computed(() =>
+  ownedUtxos.value.filter((u) => u.output.content === "BitName"),
 );
 
-const pollTimers = new Map<string, ReturnType<typeof setInterval>>();
-
-function displayBalance(): string {
-  if (!balance.value) return "—";
-  const sats = BigInt(balance.value.available_sats);
-  return `${satsToBtc(sats)} ECX (${balance.value.available_sats.toLocaleString()} sats)`;
-}
-
-async function refresh(): Promise<void> {
-  height.value = await getBitnamesBlockCount();
-  balance.value = await getBitnamesBalance();
-  const walletAddresses = await getBitnamesWalletAddresses();
-  addresses.value = await Promise.all(
-    walletAddresses.map(async (address) => ({
-      address,
-      deposit: await formatBitnamesDepositAddress(address),
-    })),
-  );
-  names.value = await listBitnames();
-}
+const reservationOutputs = computed(() =>
+  ownedUtxos.value.filter((u) => u.output.content === "BitNameReservation"),
+);
 
 async function connect(): Promise<void> {
   connecting.value = true;
   connectionError.value = "";
   connected.value = false;
   try {
-    await refresh();
+    height.value = await getBitnamesBlockCount();
+    names.value = await listBitnames();
     connected.value = true;
+    if (seed.value) await loadWallet();
   } catch (err) {
     connectionError.value =
       err instanceof Error ? err.message : "Failed to reach the BitNames node";
@@ -96,6 +98,60 @@ function saveRpcBase(): void {
   void connect();
 }
 
+async function restoreSeed(): Promise<void> {
+  seedError.value = "";
+  try {
+    // Validation happens inside derivation — an invalid phrase throws.
+    deriveBitnamesWalletKey(seedInput.value.trim(), 0);
+    seed.value = seedInput.value.trim();
+    setBitnamesSeed(seed.value);
+    await loadWallet();
+  } catch (err) {
+    seedError.value =
+      err instanceof Error ? err.message : "Invalid BIP-39 mnemonic";
+  }
+}
+
+async function loadWallet(): Promise<void> {
+  if (!seed.value) return;
+  walletError.value = "";
+  try {
+    const keys = Array.from({ length: SCAN_RANGE }, (_, i) =>
+      deriveBitnamesWalletKey(seed.value!, i),
+    );
+    derivedAddresses.value = keys.map((k) => k.address);
+    ownedUtxos.value = await getBitnamesUtxos(derivedAddresses.value);
+    walletReady.value = true;
+  } catch (err) {
+    walletReady.value = false;
+    walletError.value =
+      err instanceof Error ? err.message : "Failed to load the BitNames wallet";
+  }
+}
+
+function forgetSeed(): void {
+  clearBitnamesSeed();
+  seed.value = null;
+  seedInput.value = "";
+  walletReady.value = false;
+  derivedAddresses.value = [];
+  ownedUtxos.value = [];
+}
+
+// ---- reserve / register ----
+
+const nameInput = ref("");
+const actionError = ref("");
+const busy = ref(false);
+const reservation = ref<{ txid: string; name: string; keyIndex: number } | null>(
+  null,
+);
+const reservationConfirmed = ref(false);
+const registerTxid = ref("");
+const registerConfirmed = ref(false);
+
+const pollTimers = new Map<string, ReturnType<typeof setInterval>>();
+
 function stopPolling(txid: string): void {
   const timer = pollTimers.get(txid);
   if (timer) {
@@ -104,17 +160,14 @@ function stopPolling(txid: string): void {
   }
 }
 
-function startPolling(
-  txid: string,
-  target: typeof reserveTx | typeof registerTx,
-): void {
+function startPolling(txid: string, onConfirmed: () => void): void {
   const tick = async () => {
     try {
       const info = await getBitnamesTxInfo(txid);
-      if (info.confirmations !== null && target.value) {
-        target.value = { txid, confirmations: info.confirmations };
+      if (info.confirmations !== null) {
         stopPolling(txid);
-        void refresh();
+        onConfirmed();
+        void connect();
       }
     } catch {
       // transient RPC failure — keep polling until unmount
@@ -125,32 +178,61 @@ function startPolling(
 }
 
 async function reserve(): Promise<void> {
+  if (!seed.value || !walletReady.value) return;
   actionError.value = "";
-  reserveBusy.value = true;
+  busy.value = true;
   try {
-    const txid = await reserveBitname(nameInput.value);
-    reserveTx.value = { txid, confirmations: null };
-    startPolling(txid, reserveTx);
+    const keyIndex = getBitnamesNextIndex();
+    const reservationKey = deriveBitnamesWalletKey(seed.value, keyIndex);
+    const { tx } = buildReserveTransaction(nameInput.value, reservationKey);
+    const authorized = authorizeTransaction(tx, []); // zero inputs → zero sigs
+    const txid = await submitBitnamesTransaction(authorized);
+    setBitnamesNextIndex(keyIndex + 1);
+    reservation.value = { txid, name: nameInput.value, keyIndex };
+    reservationConfirmed.value = false;
+    startPolling(txid, () => {
+      reservationConfirmed.value = true;
+    });
   } catch (err) {
     actionError.value =
       err instanceof Error ? err.message : "Reserve failed";
   } finally {
-    reserveBusy.value = false;
+    busy.value = false;
   }
 }
 
 async function register(): Promise<void> {
+  if (!seed.value || !reservation.value || !reservationConfirmed.value) return;
   actionError.value = "";
-  registerBusy.value = true;
+  busy.value = true;
   try {
-    const txid = await registerBitname(nameInput.value);
-    registerTx.value = { txid, confirmations: null };
-    startPolling(txid, registerTx);
+    const { txid: reservationTxid, name, keyIndex } = reservation.value;
+    const reservationKey = deriveBitnamesWalletKey(seed.value, keyIndex);
+    const registrationKey = deriveBitnamesWalletKey(
+      seed.value,
+      getBitnamesNextIndex(),
+    );
+    const tx = buildRegisterTransaction(
+      name,
+      reservationKey,
+      reservationTxid,
+      registrationKey.address,
+    );
+    const authorized = authorizeTransaction(tx, [reservationKey]);
+    setBitnamesNextIndex(getBitnamesNextIndex() + 1);
+    const txid = await submitBitnamesTransaction(authorized);
+    registerTxid.value = txid;
+    registerConfirmed.value = false;
+    startPolling(txid, () => {
+      registerConfirmed.value = true;
+      reservation.value = null;
+      reservationConfirmed.value = false;
+    });
   } catch (err) {
     actionError.value =
       err instanceof Error ? err.message : "Register failed";
   } finally {
-    registerBusy.value = false;
+    busy.value = false;
   }
 }
 
@@ -171,8 +253,8 @@ onBeforeUnmount(() => {
       <h1 class="text-3xl font-bold text-white">Names on the chain</h1>
       <p class="text-sm text-gray-400">
         Reserve and register names on the BitNames sidechain (slot 2) of the
-        L2L drivechain signet. Signing happens on the connected node's wallet
-        — the seed never enters the browser.
+        L2L drivechain signet. Your keys stay in this browser — the node
+        never sees your seed; it only receives fully signed transactions.
       </p>
     </header>
 
@@ -224,7 +306,7 @@ onBeforeUnmount(() => {
           >How to connect</summary
         >
         <p class="mt-2">
-          The BitNames node RPC sends no CORS headers, so the wallet reaches it
+          The node RPC sends no CORS headers, so the wallet reaches it
           through a tiny CORS sidecar that only listens on the orchestrator
           box's loopback. From your machine, forward it once:
         </p>
@@ -240,34 +322,86 @@ onBeforeUnmount(() => {
       </details>
     </div>
 
-    <!-- Node wallet -->
+    <!-- The client's own BitNames wallet -->
     <div
-      v-if="connected"
       class="space-y-4 rounded-xl border border-gray-800 bg-gray-900 p-5"
       data-test="bitnames-wallet"
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-lg font-bold text-white">Node wallet</h2>
-        <span class="font-mono text-sm text-ecash-400" data-test="bitnames-balance">{{
-          displayBalance()
-        }}</span>
-      </div>
-      <ul class="space-y-3">
-        <li
-          v-for="entry in addresses"
-          :key="entry.address"
-          class="space-y-1 rounded-lg bg-gray-950 p-3"
+        <h2 class="text-lg font-bold text-white">Your BitNames wallet</h2>
+        <button
+          v-if="seed"
+          type="button"
+          class="rounded-lg border border-red-900 px-3 py-1 text-sm font-semibold text-red-400 hover:bg-red-950/40"
+          data-test="bitnames-forget-seed"
+          @click="forgetSeed"
         >
-          <p class="font-mono text-sm text-white">{{ entry.address }}</p>
-          <p class="break-all font-mono text-sm text-gray-400"
-            >deposit: {{ entry.deposit }}</p
+          Remove seed from this browser
+        </button>
+      </div>
+
+      <div v-if="!seed" class="space-y-3">
+        <p class="text-sm text-gray-400">
+          Restore your BitNames seed phrase to claim names with keys that
+          never leave this browser. The seed is stored in this browser's
+          localStorage only (same convention as the wallet's L1 seed — fine
+          for test funds).
+        </p>
+        <textarea
+          v-model="seedInput"
+          rows="2"
+          class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 font-mono text-sm text-white placeholder:text-gray-600 focus:border-ecash-500 focus:outline-none"
+          placeholder="12-word BIP-39 mnemonic"
+          data-test="bitnames-seed-input"
+        />
+        <button
+          type="button"
+          class="rounded-lg bg-ecash-500 px-4 py-2 text-sm font-bold text-gray-950 hover:bg-ecash-400"
+          data-test="bitnames-restore-seed"
+          @click="restoreSeed"
+        >
+          Restore seed
+        </button>
+        <p
+          v-if="seedError"
+          class="text-sm text-red-400"
+          data-test="bitnames-seed-error"
+        >
+          {{ seedError }}
+        </p>
+      </div>
+
+      <template v-else>
+        <p
+          v-if="walletReady"
+          class="font-mono text-sm text-ecash-400"
+          data-test="bitnames-balance"
+        >
+          {{ satsToBtc(BigInt(coinBalanceSats)) }} coins ({{
+            coinBalanceSats.toLocaleString()
+          }}
+          sats) · {{ nameOutputs.length }} name output(s) ·
+          {{ reservationOutputs.length }} reservation(s)
+        </p>
+        <p v-if="walletError" class="text-sm text-red-400">
+          {{ walletError }}
+        </p>
+        <details class="text-sm text-gray-400">
+          <summary class="cursor-pointer select-none hover:text-gray-200"
+            >Derived addresses (verify they match your records)</summary
           >
-        </li>
-      </ul>
-      <p class="text-sm text-gray-500">
-        Addresses prove which wallet you are signing with — match them against
-        your records before registering.
-      </p>
+          <ul class="mt-2 space-y-1">
+            <li
+              v-for="(address, i) in derivedAddresses"
+              :key="address"
+              class="font-mono text-sm text-gray-300"
+            >
+              <span class="text-gray-500">{{ i }}</span>
+              {{ address }}
+            </li>
+          </ul>
+        </details>
+      </template>
     </div>
 
     <!-- Reserve / register -->
@@ -292,27 +426,34 @@ onBeforeUnmount(() => {
       </p>
       <p class="text-sm text-gray-400">
         Claiming is commit-reveal: Reserve first (the name stays hidden
-        on-chain), then Register to reveal and burn the reservation. On the
-        current chain rules there is no wait between the two.
+        on-chain), wait for the confirmation, then Register to reveal and
+        burn the reservation. Both steps are signed in this browser.
       </p>
       <div class="flex flex-wrap gap-3">
         <button
           type="button"
           class="rounded-lg bg-ecash-500 px-4 py-2 text-sm font-bold text-gray-950 hover:bg-ecash-400 disabled:opacity-50"
-          :disabled="!connected || nameInput.length === 0 || reserveBusy"
+          :disabled="
+            !connected || !walletReady || nameInput.length === 0 || busy
+          "
           data-test="bitnames-reserve-btn"
           @click="reserve"
         >
-          {{ reserveBusy ? "Reserving…" : "Reserve name" }}
+          Reserve name
         </button>
         <button
           type="button"
           class="rounded-lg border border-ecash-500 px-4 py-2 text-sm font-bold text-ecash-400 hover:bg-ecash-500 hover:text-gray-950 disabled:opacity-50"
-          :disabled="!connected || nameInput.length === 0 || registerBusy"
+          :disabled="
+            !connected ||
+            !walletReady ||
+            !reservationConfirmed ||
+            busy
+          "
           data-test="bitnames-register-btn"
           @click="register"
         >
-          {{ registerBusy ? "Registering…" : "Register name" }}
+          Register name
         </button>
       </div>
       <p
@@ -322,34 +463,38 @@ onBeforeUnmount(() => {
       >
         {{ actionError }}
       </p>
-      <div v-if="reserveTx" class="space-y-1 rounded-lg bg-gray-950 p-3">
+      <div
+        v-if="reservation && !registerTxid"
+        class="space-y-1 rounded-lg bg-gray-950 p-3"
+        data-test="bitnames-reserve-status"
+      >
         <p class="text-sm text-gray-400">
-          Reserve tx
+          Reserve tx for “{{ reservation.name }}”
           <span class="text-gray-200">
             {{
-              reserveTx.confirmations === null
-                ? "— pending confirmation"
-                : `— confirmed in block (+${reserveTx.confirmations})`
+              reservationConfirmed
+                ? "— confirmed — now register"
+                : "— pending confirmation"
             }}
           </span>
         </p>
         <p class="break-all font-mono text-sm text-ecash-400">{{
-          reserveTx.txid
+          reservation.txid
         }}</p>
       </div>
-      <div v-if="registerTx" class="space-y-1 rounded-lg bg-gray-950 p-3">
+      <div v-if="registerTxid" class="space-y-1 rounded-lg bg-gray-950 p-3">
         <p class="text-sm text-gray-400">
           Register tx
           <span class="text-gray-200">
             {{
-              registerTx.confirmations === null
-                ? "— pending confirmation"
-                : `— confirmed in block (+${registerTx.confirmations})`
+              registerConfirmed
+                ? "— confirmed. The name is yours."
+                : "— pending confirmation"
             }}
           </span>
         </p>
         <p class="break-all font-mono text-sm text-ecash-400">{{
-          registerTx.txid
+          registerTxid
         }}</p>
       </div>
     </div>
