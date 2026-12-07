@@ -108,8 +108,8 @@ export const PLATFORMS: PlatformScaffold[] = [
         id: "register",
         label: "Register",
         title: "Register a name",
-        body: "Planned UI for searching and registering names directly from the wallet.",
-        bullets: ["Name search", "Availability state", "Registration fee", "Renewal reminders"],
+        body: "Live on the L2L drivechain signet — open the BitNames console in the sidebar to reserve and register names with the node wallet.",
+        bullets: ["Name reservation (commit)", "Registration (reveal)", "Case-sensitivity guardrails", "On-chain name list"],
       },
       {
         id: "records",
