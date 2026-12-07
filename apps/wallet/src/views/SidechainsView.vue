@@ -39,6 +39,7 @@ const PLATFORM_DISPLAY_PRIORITY: Record<string, number> = {
   thunder: 0,
   flush: 1,
   zside: 2,
+  bitnames: 3,
 };
 
 const sidechains = ref<WalletSidechainSummary[]>([]);

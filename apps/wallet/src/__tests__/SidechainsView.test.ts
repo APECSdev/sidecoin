@@ -18,8 +18,8 @@ import { saveWallet } from "../keystore";
 import SidechainsView from "../views/SidechainsView.vue";
 import { LAUNCH_SIDECHAINS } from "@sidecoin/shared";
 
-// The featured trio (PLATFORM_DISPLAY_PRIORITY in the view).
-const FEATURED_IDS = new Set(["thunder", "flush", "zside"]);
+// The featured platforms (PLATFORM_DISPLAY_PRIORITY in the view).
+const FEATURED_IDS = new Set(["thunder", "flush", "zside", "bitnames"]);
 
 /** Expand the "More platforms" toggle so every card is mounted. */
 async function expandMore(wrapper: Awaited<ReturnType<typeof mountPlatforms>>) {
@@ -86,6 +86,7 @@ describe("Platforms view", () => {
       "Thunder Network",
       "Flush",
       "zSide",
+      "BitNames",
     ]);
   });
 
