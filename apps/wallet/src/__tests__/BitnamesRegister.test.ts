@@ -268,7 +268,15 @@ describe("BitnamesRegister (one-seed client ownership, embedded in the platform 
     wrapper.unmount();
   });
 
-  it("remembers the in-flight reservation across remounts (owner report: it vanished)", async () => {
+  // Real BIP-39 seed derivation runs per mount (the component derives
+  // BitNames keys from the unlocked mnemonic) and this test mounts the
+  // register flow TWICE — ~1s on the build box, but >5s on a loaded CI
+  // runner (guardian run 47945467095 timed out at 5.4s). Explicit
+  // timeout, not a shorter test: the realism is the point.
+  it(
+    "remembers the in-flight reservation across remounts (owner report: it vanished)",
+    { timeout: 30_000 },
+    async () => {
     vi.useFakeTimers();
     stubRpcFetch();
     const wrapper = await mountRegister();
