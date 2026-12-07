@@ -137,7 +137,29 @@ RPC via `https://sidecoin.app/v1/bitnames`) is ours end-to-end.
 - The `BitNameUpdate` (records) study remains queued ahead of/alongside this
   per owner priority.
 
-## 4. Standing facts that matter for this work
+## 3b. SHIPPED the same evening: the wallet ↔ ecash.exchange wiring
+
+Owner GO 2026-12-07 evening; owner tests it TOMORROW (no mainnet ECX on
+hand today). Both halves are live:
+
+- sidecoin-api `1d15b7b` (deployed Worker version 4df32cff, live-probed):
+  /v1/ecash-exchange/{market,wallet,swaps,swaps/{id}} — the four fixed
+  proxy paths, CORS-open under our origin (their API has none).
+- sidecoin wallet `82d54da`: the "Fast exit to eCash mainchain" card on
+  the MAIN screen of thunder/flush/sidepot/zside, MAINNET ONLY (reactive
+  gate via the keystore network event). api/ecash-exchange.ts +
+  components/ecash-exchange/EcashExchangeExit.vue + 8 component tests +
+  the embed test; full wallet suite 625/625.
+- Live probe order `f82b25018b0b266a` (created to capture the order
+  contract — no deposit ever sent, expires harmlessly): the exact shape
+  is pinned in the tests (depositAddress per order, 15-minute window,
+  amountInSats/feeSats/amountOutSats, status state machine mirrored from
+  the operator's own client: awaiting_deposit/credited/paid/failed/
+  expired + deposit-detected + window-passed sub-states).
+- REMAINING before the owner test counts as the full E2E: (1) the
+  operator-contact decision (terms/rate-limits — still recommended),
+  (2) the owner needs mainnet ECX AND coins on one of the four
+  sidechains to ride the card end to end.
 
 - The BitNames deposit flow shipped 2026-12-07 (commit ce20f6f): in-wallet
   L1→s2_ build/sign/broadcast through the public esplora + live CTIP.
