@@ -56,7 +56,10 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:2026.10.3
     restart: unless-stopped
-    command: tunnel --no-autoupdate run
+    # --protocol http2: QUIC registration stalls on the apecsdev-namecheap
+    # host (prechecks pass, zero connections, silent retries); http2
+    # registers 4 connections in seconds. Mirrors orch-1's cloudflared unit.
+    command: tunnel --no-autoupdate --protocol http2 run
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN}
     depends_on:

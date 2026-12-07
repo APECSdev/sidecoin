@@ -7,8 +7,10 @@ products**. Namespacing: one GlitchTip **organization per product** — the
 Sidecoin monorepo uses org `sidecoin` with projects `web` / `api` / `wallet` /
 `mobile`; other products get their own orgs. The service lives on the
 product-neutral `glitchtip.apecs.dev` so no product's domain appears in
-another's crash payloads. Hosted on the dedicated `glitchtip` LunaNode VPS
-(m.4, Toronto, `172.81.177.158`). Error data stays on
+another's crash payloads. Hosted on the `apecsdev-namecheap` VPS (the
+APECS build box, deploy root `~/glitchtip`) since the 2026-12-07 re-provision
+below — the original 2026-10-23 LunaNode instance was LOST with its box.
+Error data stays on
 infrastructure we control — critical for a crypto wallet, where a crash payload
 can accidentally contain a mnemonic, xprv, or address. The SDKs are pointed at
 this server; the privacy scrubber (`@sidecoin/observability`) is the first line
@@ -87,27 +89,39 @@ Then browse to `https://glitchtip.apecs.dev`, create an organization, and
 create one project per app (`web`, `api`, `wallet`, `mobile`). Copy each
 project's DSN into the corresponding env var (see "App wiring" below).
 
-### Provisioned 2026-10-23 — live instance
+### Re-provisioned 2026-12-07 — live instance (the 2026-10-23 LunaNode original is GONE)
 
-- VPS: LunaNode `glitchtip` (m.4 / plan 88, Toronto, `172.81.177.158`,
-  vm_id `c70c547d-f55b-4716-b915-1e03dc18548a`), deploy root `/opt/glitchtip`.
-- Cloudflare tunnel `glitchtip` (id `8112ecfe-134d-4ac9-aaee-2b42fe8d2bf2`),
-  remotely-managed; ingress `glitchtip.apecs.dev → http://web:8000`.
-- Admin UI login: `admin@apecs.dev` (password issued to the operator).
-- Org `sidecoin`, team `sidecoin`, projects (DSN public keys are **not**
-  secrets — they only permit event submission and are embedded in clients):
+- The original LunaNode box was LOST (owner, 2026-12-07) — its tunnel id no
+  longer exists at the edge, and the 2026-10-23 DSNs + event history died
+  with it. This is a FRESH instance; every consumer had to re-register.
+- VPS: `apecsdev-namecheap` (the APECS build box), deploy root `~/glitchtip`
+  (compose + `.env`, 600).
+- Cloudflare tunnel (id `f686801e-837b-4904-9d91-a35860329b5d`, owner-created
+  + token manually rotated once), remotely-managed; ingress
+  `glitchtip.apecs.dev → http://web:8000` (the compose-internal service name —
+  host-independent); DNS `glitchtip` CNAME → the new tunnel id (manually
+  updated after the dashboard overwrite prompt didn't take). Connector note:
+  QUIC stalls on this box — the compose pins `--protocol http2` (mirrors
+  orch-1's systemd cloudflared), 4 connections register in seconds.
+- Admin UI login: `owner@apecs.dev` (password issued to the operator 2026-12-07;
+  rotate after first login).
+- Org `sidecoin`, team `sidecoin`, owner-linked to the superuser, projects
+  (DSN public keys are **not** secrets — they only permit event submission
+  and are embedded in clients):
 
 | Project | DSN |
 | --- | --- |
-| `web` (id 1) | `https://d82d1c9b-05ec-49a1-b8e5-341416cdce24@glitchtip.apecs.dev/1` |
-| `api` (id 2) | `https://f2ee588c-43c3-4b76-a44e-053ad1e3cb57@glitchtip.apecs.dev/2` |
-| `wallet` (id 3) | `https://06817167-1ddf-4b30-9f29-196b51e51f5b@glitchtip.apecs.dev/3` |
-| `mobile` (id 4) | `https://c9192428-dec7-4da9-8422-10cdaa506b73@glitchtip.apecs.dev/4` |
+| `web` (id 1) | `https://b6ce8af2c3f74cffa573751a43ca7c77@glitchtip.apecs.dev/1` |
+| `api` (id 2) | `https://e6b3543f872e417db1c3154260995077@glitchtip.apecs.dev/2` |
+| `wallet` (id 3) | `https://7e23427bf21247969a42b2313f268241@glitchtip.apecs.dev/3` |
+| `mobile` (id 4) | `https://ac97247b96d243ed896d8477ffe19492@glitchtip.apecs.dev/4` |
 
 - New product = new org (one per product); add projects under it the same way
-  (`docker compose exec web python manage.py shell`, see git history for the
-  bootstrap script). Ingest verified 2026-10-23 via a live store-endpoint
-  event against project 1.
+  (`docker compose exec web python manage.py shell`; OrganizationUser needs
+  role=3/Owner as a NUMBER, and ProjectKey.public_key is a UUID — use its
+  .hex in DSNs). Ingest verified 2026-12-07 via a live store-endpoint event
+  against project 2; the sidecoin-api Worker's `GLITCHTIP_DSN` secret was
+  re-set to the new api DSN the same day.
 
 ### Optional: gate the login UI with Cloudflare Access
 
