@@ -1,6 +1,6 @@
 {
   "name": "@sidecoin/mobile",
-  "version": "26.12.3",
+  "version": "26.12.7",
   "license": "MIT",
   "scripts": {
     "android": "react-native run-android",

@@ -1,3 +1,4 @@
+• New app icon: a holographic portal linking eCash to the sidechains
 • The eCash fork is live and the wallet now runs against eCash mainnet by
   default — signet remains available for testing
 • Thunder: live platform account — sync, receive address, transaction
