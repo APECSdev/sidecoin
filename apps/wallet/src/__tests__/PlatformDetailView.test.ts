@@ -337,6 +337,11 @@ describe("PlatformDetailView.vue", () => {
 
     await records!.trigger("click");
     expect(wrapper.text()).toContain("Manage records");
+    // The live resolver replaced the disabled placeholder inputs for
+    // BitNames Records (owner order 2026-12-07 evening: search must work).
+    expect(wrapper.find('[data-test="bitnames-search"]').exists()).toBe(
+      true,
+    );
   });
 
   it("renders the live register flow in the BitNames Register tab", async () => {

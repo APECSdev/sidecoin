@@ -36,6 +36,7 @@ import { canAccessPlatform, isProPlatform, platformFeatureId } from "../entitlem
 import { beginProSession, endProSession, isAlphaMetered } from "../alpha";
 import ProBadge from "../components/pro/ProBadge.vue";
 import BitnamesRegister from "../components/bitnames/BitnamesRegister.vue";
+import BitnamesSearch from "../components/bitnames/BitnamesSearch.vue";
 import { listBitnames } from "../api/bitnames";
 import ProGate from "../components/pro/ProGate.vue";
 import BitMessagesPreview from "../components/bitnames/BitMessagesPreview.vue";
@@ -2270,7 +2271,20 @@ function openBitNamesMessages(contactName: string) {
             class="mt-6"
           />
 
-          <div class="mt-6 rounded-xl border border-gray-800 bg-gray-950 p-5">
+          <!-- The live name RESOLVER lives in the Records tab (owner order
+               2026-12-07 evening: search must work — it replaces the
+               disabled placeholder inputs for this platform). -->
+          <BitnamesSearch
+            v-if="platform.id === 'bitnames' && selectedTabId === 'records'"
+            class="mt-6"
+          />
+
+          <!-- The generic placeholder card is REPLACED by the live resolver
+               for BitNames Records; every other platform keeps it. -->
+          <div
+            v-if="!(platform.id === 'bitnames' && selectedTabId === 'records')"
+            class="mt-6 rounded-xl border border-gray-800 bg-gray-950 p-5"
+          >
             <label class="block">
               <span class="text-xs uppercase tracking-widest text-gray-500">{{ primaryFieldLabel() }}</span>
               <input
