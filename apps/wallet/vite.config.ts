@@ -49,6 +49,19 @@ export default defineConfig({
   server: {
     port: 5174,
     strictPort: false,
+    proxy: {
+      // Same-origin bridge to the BitNames node (owner order 2026-12-07).
+      // The browser only ever talks to /bitnames-rpc on ITS OWN origin —
+      // no CORS, no cross-origin fetch failure class at all. Dev requests
+      // are proxied here to the local ssh forward to orch-1
+      // (ssh -N -L 127.0.0.1:6012:127.0.0.1:6012 orch-1 -> the Caddy
+      // sidecar -> the v0.17.2 node's public RPC on :6002).
+      "/bitnames-rpc": {
+        target: "http://127.0.0.1:6012",
+        changeOrigin: false,
+        rewrite: (path) => path.replace(/^\/bitnames-rpc/, ""),
+      },
+    },
   },
 
   build: {

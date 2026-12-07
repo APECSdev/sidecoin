@@ -308,18 +308,21 @@ onBeforeUnmount(() => {
           >How to connect</summary
         >
         <p class="mt-2">
-          The node RPC sends no CORS headers, so the wallet reaches it
-          through a tiny CORS sidecar that only listens on the orchestrator
-          box's loopback. From your machine, forward it once:
+          The default endpoint is same-origin
+          (<span class="font-mono">{{ BITNAMES_DEFAULT_RPC_BASE }}</span>)
+          — the dev server proxies it to the node, so the browser never
+          makes a cross-origin call. The proxy targets the local ssh
+          forward to the orchestrator box (the node's CORS sidecar
+          listens on its loopback only). Bring the forward up once:
         </p>
         <p
           class="mt-2 break-all rounded-lg bg-gray-950 p-2 font-mono text-sm text-ecash-400"
         >
-          ssh -L 6012:localhost:6012 &lt;your-orch-1-login&gt;
+          ssh -N -L 127.0.0.1:6012:127.0.0.1:6012 &lt;your-orch-1-login&gt;
         </p>
         <p class="mt-2">
-          then keep the default endpoint
-          <span class="font-mono">{{ BITNAMES_DEFAULT_RPC_BASE }}</span>.
+          then Connect. A custom endpoint can still be entered (a tunnel
+          URL, for instance) — it is stored in this browser only.
         </p>
       </details>
     </div>

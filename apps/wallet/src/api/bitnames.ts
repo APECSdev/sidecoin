@@ -14,8 +14,14 @@
 //
 // The node RPC itself sends no CORS headers (verified against v0.14.0 and
 // v0.17.2 sources — the tower stack carries only request-id + tracing
-// layers), so the default base URL points at the Caddy CORS sidecar on
-// orch-1 (127.0.0.1:6012 over an ssh tunnel).
+// layers), so the wallet NEVER calls it cross-origin: the default base is
+// the SAME-ORIGIN /bitnames-rpc path — the vite dev server proxies it to
+// the local ssh forward (127.0.0.1:6012), which reaches the Caddy CORS
+// sidecar on orch-1. A same-origin request has no CORS surface at all,
+// which removes the entire class of browser-side "Failed to fetch"
+// failures (observed live 2026-12-07 even with the CORS sidecar healthy
+// and the forward answering). Production deployments put their own
+// reverse proxy (e.g. a Cloudflare tunnel) behind the same path.
 //
 // Names are BYTE-CASE-SENSITIVE on-chain (identity = blake3 of the exact
 // UTF-8 bytes — "sidecoin" and "Sidecoin" are different names).
@@ -23,7 +29,10 @@
 import type { BitnamesAuthorizedTransaction } from "@sidecoin/shared";
 import { bitnames } from "@sidecoin/shared";
 
-const DEFAULT_RPC_BASE = "http://localhost:6012";
+// The pre-proxy default pointed straight at the local forward; browsers
+// that saved it (or load it from a stale page) are migrated on read.
+const DEFAULT_RPC_BASE = "/bitnames-rpc";
+const LEGACY_DEFAULT_RPC_BASE = "http://localhost:6012";
 const RPC_BASE_STORAGE_KEY = "sidecoin.bitnamesRpcBase.v1";
 const SEED_STORAGE_KEY = "sidecoin.bitnamesSeed.v1";
 const NEXT_INDEX_STORAGE_KEY = "sidecoin.bitnamesNextIndex.v1";
@@ -42,7 +51,13 @@ export class BitnamesRpcError extends Error {
 }
 
 export function getBitnamesRpcBase(): string {
-  return localStorage.getItem(RPC_BASE_STORAGE_KEY) ?? DEFAULT_RPC_BASE;
+  const stored = localStorage.getItem(RPC_BASE_STORAGE_KEY);
+  // Legacy migration: the old default (direct localhost fetch) is treated
+  // as unset so every stored browser moves to the same-origin path.
+  if (stored === null || stored === LEGACY_DEFAULT_RPC_BASE) {
+    return DEFAULT_RPC_BASE;
+  }
+  return stored;
 }
 
 export function setBitnamesRpcBase(base: string): void {
