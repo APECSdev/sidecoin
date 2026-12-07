@@ -190,6 +190,14 @@ afterEach(() => {
   localStorage.clear();
 });
 
+// The whole suite runs REAL BIP-39 seed derivation (the component
+// derives BitNames keys from the unlocked mnemonic on every mount, and
+// several tests mount the full flow twice). ~1-4s per test on the build
+// box, but a loaded CI runner can exceed vitest's 5s default (guardian
+// runs 47945467095 + 47947470777 each timed out on a different test in
+// this file). File-scoped timeout raise — the realism is the point.
+vi.setConfig({ testTimeout: 30_000 });
+
 describe("BitnamesRegister (one-seed client ownership, embedded in the platform tab)", () => {
   it("connects on mount and shows the chain height", async () => {
     stubRpcFetch();
@@ -268,15 +276,7 @@ describe("BitnamesRegister (one-seed client ownership, embedded in the platform 
     wrapper.unmount();
   });
 
-  // Real BIP-39 seed derivation runs per mount (the component derives
-  // BitNames keys from the unlocked mnemonic) and this test mounts the
-  // register flow TWICE — ~1s on the build box, but >5s on a loaded CI
-  // runner (guardian run 47945467095 timed out at 5.4s). Explicit
-  // timeout, not a shorter test: the realism is the point.
-  it(
-    "remembers the in-flight reservation across remounts (owner report: it vanished)",
-    { timeout: 30_000 },
-    async () => {
+  it("remembers the in-flight reservation across remounts (owner report: it vanished)", async () => {
     vi.useFakeTimers();
     stubRpcFetch();
     const wrapper = await mountRegister();
