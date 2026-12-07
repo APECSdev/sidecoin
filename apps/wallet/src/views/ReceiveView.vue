@@ -126,7 +126,11 @@ function handleWalletNetworkChanged() {
 // worthless by design) ----
 
 /** Modest fixed request per click — the faucet server rate-limits anyway. */
-const FAUCET_DISPENSE_ECX = 0.01;
+// 3.00 ECX per request (owner order 2026-12-07 evening). The faucet
+// server enforces 0 < amount ≤ 5 ECX per dispense — live-verified the
+// same evening: amount=3 passes validation, amount=1000 returns
+// "amount must be less than or equal to 5, and greater than zero".
+const FAUCET_DISPENSE_ECX = 3;
 
 const faucetStatus = ref<FaucetStatus | null>(null);
 const faucetBusy = ref(false);
@@ -364,7 +368,7 @@ async function copyPaymentCode() {
                 data-test="signet-faucet-btn"
                 @click="dispenseFromFaucet"
               >
-                {{ faucetBusy ? "Requesting…" : `Get ${FAUCET_DISPENSE_ECX} ECX` }}
+                {{ faucetBusy ? "Requesting…" : `Get ${FAUCET_DISPENSE_ECX.toFixed(2)} ECX` }}
               </button>
               <a
                 href="https://node.signet.drivechain.info/"

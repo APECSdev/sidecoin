@@ -263,7 +263,7 @@ describe("ReceiveView.vue", () => {
     await wrapper.find('[data-test="signet-faucet-btn"]').trigger("click");
     await flushPromises();
 
-    expect(requestFaucetCoins).toHaveBeenCalledWith(DERIVED_ADDRESS, 0.01);
+    expect(requestFaucetCoins).toHaveBeenCalledWith(DERIVED_ADDRESS, 3);
     expect(wrapper.find('[data-test="signet-faucet-txid"]').text()).toContain(
       "a".repeat(64),
     );
