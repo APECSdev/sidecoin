@@ -48,7 +48,21 @@ import {
   type BitnamesUtxo,
   type BitnameRecord,
 } from "../../api/bitnames";
-import { satsToBtc } from "../../api";
+import {
+  satsToBtc,
+  getL1Utxos,
+  getCtip,
+  broadcastTransaction,
+  L1_CHAIN_ID,
+  type Utxo,
+} from "../../api";
+import { parseCoinsToSats, toSpendableUtxo } from "../../send";
+import {
+  buildAndSignDepositTransaction,
+  estimateDepositVsize,
+  deriveSigningKey,
+  type SignedDepositTransaction,
+} from "@sidecoin/shared";
 import { loadWallet, hasWallet, WALLET_UNLOCK_EVENT } from "../../keystore";
 
 const POLL_INTERVAL_MS = 15_000;
@@ -66,6 +80,9 @@ const names = ref<Array<[string, BitnameRecord]>>([]);
 /** The unlocked wallet's mnemonic — in-memory only, from the keystore.
  *  Null whenever the wallet is locked or absent. */
 const walletMnemonic = ref<string | null>(null);
+/** The unlocked wallet's L1 network — BitNames is signet-only, so the
+ *  in-app deposit gates on "signet" and says so honestly on mainnet. */
+const walletNetwork = ref<"signet" | "mainnet" | null>(null);
 /** Keystore status "none" — no wallet has been created in this browser. */
 const noWallet = ref(false);
 const walletReady = ref(false);
@@ -154,6 +171,7 @@ function refreshWallet(): void {
   noWallet.value = !hasWallet();
   const wallet = loadWallet();
   walletMnemonic.value = wallet ? wallet.mnemonic : null;
+  walletNetwork.value = wallet ? wallet.network : null;
   if (walletMnemonic.value) {
     void scanBitnamesWallet();
   } else {
@@ -177,6 +195,137 @@ async function scanBitnamesWallet(): Promise<void> {
     walletReady.value = false;
     walletError.value =
       err instanceof Error ? err.message : "Failed to load the BitNames wallet";
+  }
+}
+
+// ---- fund the BitNames address: the L1→s2_ deposit, fully in-app ----
+// (owner order 2026-12-07 evening: the funding step must live in the
+// product UI — the whole flow is an end-to-end test before community
+// sharing. Mirrors the Thunder deposit flow in PlatformDetailView: an L1
+// transaction built and signed in this wallet, paying the slot-2 deposit
+// wrapper; the sidechain credits the BitNames address when it follows the
+// L1 chain past the deposit block.)
+
+const BITNAMES_SLOT = 2;
+const FEE_RATE_SAT_PER_VB = 2;
+
+const bitnamesDepositAmountInput = ref("");
+const bitnamesDepositReview = ref<SignedDepositTransaction | null>(null);
+const bitnamesDepositAmountSatoshis = ref(0n);
+const bitnamesDepositBusy = ref(false);
+const bitnamesDepositReceiptTxid = ref("");
+const bitnamesDepositFlowError = ref("");
+
+function resetBitnamesDepositFlow(): void {
+  bitnamesDepositReview.value = null;
+  bitnamesDepositAmountSatoshis.value = 0n;
+  bitnamesDepositReceiptTxid.value = "";
+  bitnamesDepositFlowError.value = "";
+}
+
+async function reviewBitnamesDeposit(): Promise<void> {
+  resetBitnamesDepositFlow();
+  if (!walletMnemonic.value) return;
+  if (walletNetwork.value !== "signet") {
+    bitnamesDepositFlowError.value =
+      "Switch the wallet to Signet first — BitNames lives on the signet chain.";
+    return;
+  }
+
+  let depositSats: bigint;
+  try {
+    depositSats = parseCoinsToSats(bitnamesDepositAmountInput.value);
+  } catch (e) {
+    bitnamesDepositFlowError.value = String(e);
+    return;
+  }
+  if (depositSats <= 0n) {
+    bitnamesDepositFlowError.value = "Enter a deposit amount greater than zero.";
+    return;
+  }
+  if (derivedAddresses.value.length === 0) {
+    bitnamesDepositFlowError.value =
+      "BitNames address not derived yet — try again in a moment.";
+    return;
+  }
+
+  bitnamesDepositBusy.value = true;
+  try {
+    const l2Address = derivedAddresses.value[0];
+    const key = deriveSigningKey(walletMnemonic.value, "signet", 0);
+
+    // CTIP fetched immediately before build — the builder's output 0 must
+    // match the CURRENT treasury UTXO at confirmation (same race note as
+    // the Thunder deposit flow).
+    const ctip = await getCtip("signet", BITNAMES_SLOT);
+    const utxoSet = await getL1Utxos(key.address, {}, "signet");
+    const spendable = utxoSet.utxos.filter(
+      (u) => u.confirmations >= 1 && !u.isCoinbase,
+    );
+
+    // Greedy largest-first selection; the fee is re-estimated as inputs are
+    // added so the final selection actually covers deposit + fee(count).
+    const vsizeFor = (n: number) =>
+      estimateDepositVsize({
+        numUserInputs: n,
+        l2Address,
+        hasChange: true,
+      });
+    const sorted = [...spendable].sort((a, b) =>
+      b.valueSats > a.valueSats ? 1 : b.valueSats < a.valueSats ? -1 : 0,
+    );
+    const chosen: Utxo[] = [];
+    let userTotal = 0n;
+    let fee = 0n;
+    for (const utxo of sorted) {
+      chosen.push(utxo);
+      userTotal += utxo.valueSats;
+      fee = BigInt(Math.ceil(vsizeFor(chosen.length) * FEE_RATE_SAT_PER_VB));
+      if (userTotal >= depositSats + fee) break;
+    }
+    if (userTotal < depositSats + fee) {
+      throw new Error(
+        `Not enough L1 signet balance: ${satsToBtc(userTotal)} available, need ` +
+          `${satsToBtc(depositSats + fee)} (deposit + fee).`,
+      );
+    }
+
+    const signed = buildAndSignDepositTransaction({
+      network: "signet",
+      sidechainSlot: BITNAMES_SLOT,
+      ctip,
+      l2Address,
+      depositSatoshis: depositSats,
+      feeSatoshis: fee,
+      selectedUtxos: chosen.map(toSpendableUtxo),
+      changeScriptPubKey: key.scriptPubKey,
+      signingKeys: [key],
+    });
+    bitnamesDepositAmountSatoshis.value = depositSats;
+    bitnamesDepositReview.value = signed;
+  } catch (e) {
+    console.error("[BitnamesRegister] Deposit build failed:", e);
+    bitnamesDepositFlowError.value = String(e);
+  } finally {
+    bitnamesDepositBusy.value = false;
+  }
+}
+
+async function broadcastBitnamesDeposit(): Promise<void> {
+  const built = bitnamesDepositReview.value;
+  if (!built) return;
+
+  bitnamesDepositBusy.value = true;
+  try {
+    const receipt = await broadcastTransaction(L1_CHAIN_ID, built.hex, "signet");
+    bitnamesDepositReceiptTxid.value = receipt.txid;
+    bitnamesDepositReview.value = null;
+    bitnamesDepositAmountInput.value = "";
+  } catch (e) {
+    console.error("[BitnamesRegister] Deposit broadcast failed:", e);
+    bitnamesDepositFlowError.value = String(e);
+  } finally {
+    bitnamesDepositBusy.value = false;
   }
 }
 
@@ -450,6 +599,82 @@ onBeforeUnmount(() => {
             </li>
           </ul>
         </details>
+
+        <!-- Fund the BitNames address — the L1→s2_ deposit, fully in-app
+             (owner order 2026-12-07: the end-to-end test happens through
+             the product UI, nothing funded out-of-band). -->
+        <div
+          class="space-y-3 rounded-lg bg-gray-950 p-4"
+          data-test="bitnames-deposit"
+        >
+          <h3 class="text-sm font-bold text-white">Fund your BitNames address</h3>
+          <p class="text-sm text-gray-400">
+            Sends an L1 signet transaction from this wallet's balance to the
+            slot-2 deposit wrapper — the sidechain credits your first BitNames
+            address (index 0 above) once it follows the L1 chain past the
+            deposit. Signet coins are worthless; fund freely.
+          </p>
+          <div class="flex flex-wrap items-end gap-3">
+            <label class="flex-1 space-y-1">
+              <span class="text-sm font-semibold text-gray-200"
+                >Amount (ECX)</span
+              >
+              <input
+                v-model="bitnamesDepositAmountInput"
+                type="text"
+                class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 font-mono text-sm text-white placeholder:text-gray-600 focus:border-ecash-500 focus:outline-none"
+                placeholder="0.01"
+                data-test="bitnames-deposit-amount"
+              />
+            </label>
+            <button
+              type="button"
+              class="rounded-lg bg-ecash-500 px-4 py-2 text-sm font-bold text-gray-950 hover:bg-ecash-400 disabled:opacity-50"
+              :disabled="bitnamesDepositBusy"
+              data-test="bitnames-deposit-review-btn"
+              @click="reviewBitnamesDeposit"
+            >
+              Review deposit
+            </button>
+          </div>
+          <div
+            v-if="bitnamesDepositReview"
+            class="space-y-1 rounded-lg bg-gray-900 p-3"
+            data-test="bitnames-deposit-review"
+          >
+            <p class="text-sm text-gray-300">
+              Deposit {{ satsToBtc(bitnamesDepositAmountSatoshis) }} ECX · fee
+              included in the total below · credited to
+              <span class="font-mono text-ecash-400">{{
+                derivedAddresses[0]
+              }}</span>
+              after the sidechain ingests the L1 block.
+            </p>
+            <button
+              type="button"
+              class="rounded-lg bg-ecash-500 px-4 py-2 text-sm font-bold text-gray-950 hover:bg-ecash-400 disabled:opacity-50"
+              :disabled="bitnamesDepositBusy"
+              data-test="bitnames-deposit-broadcast-btn"
+              @click="broadcastBitnamesDeposit"
+            >
+              Broadcast deposit
+            </button>
+          </div>
+          <p
+            v-if="bitnamesDepositReceiptTxid"
+            class="break-all font-mono text-sm text-ecash-400"
+            data-test="bitnames-deposit-receipt"
+          >
+            Deposit broadcast — L1 txid {{ bitnamesDepositReceiptTxid }}
+          </p>
+          <p
+            v-if="bitnamesDepositFlowError"
+            class="text-sm text-red-400"
+            data-test="bitnames-deposit-error"
+          >
+            {{ bitnamesDepositFlowError }}
+          </p>
+        </div>
       </template>
     </div>
 

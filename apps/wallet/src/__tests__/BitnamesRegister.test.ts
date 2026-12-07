@@ -26,7 +26,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import BitnamesRegister from "../components/bitnames/BitnamesRegister.vue";
-import { bitnames } from "@sidecoin/shared";
+import {
+  bitnames,
+  deriveSigningKey,
+  scriptPubKeyFromAddress,
+} from "@sidecoin/shared";
 
 const { deriveBitnamesKey } = bitnames;
 
@@ -54,6 +58,25 @@ vi.mock("../keystore", () => ({
   hasWallet: hasWalletMock,
   WALLET_UNLOCK_EVENT: "sidecoin:wallet-unlocked",
 }));
+
+// L1 legs of the in-app deposit are mocked at the api-module level (the
+// pure shared builders run REAL); satsToBtc and everything else stay
+// actual via importOriginal.
+const { getL1UtxosMock, getCtipMock, broadcastMock } = vi.hoisted(() => ({
+  getL1UtxosMock: vi.fn(),
+  getCtipMock: vi.fn(),
+  broadcastMock: vi.fn(),
+}));
+
+vi.mock("../api", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getL1Utxos: getL1UtxosMock,
+    getCtip: getCtipMock,
+    broadcastTransaction: broadcastMock,
+  };
+});
 
 function mockUnlockedWallet(): void {
   hasWalletMock.mockReturnValue(true);
@@ -154,6 +177,11 @@ beforeEach(() => {
   rpcCalls = [];
   localStorage.clear();
   mockUnlockedWallet();
+  // The L1 deposit mocks carry per-test responses — reset so one test's
+  // calls never leak into the next test's assertions.
+  getL1UtxosMock.mockReset();
+  getCtipMock.mockReset();
+  broadcastMock.mockReset();
 });
 
 afterEach(() => {
@@ -278,6 +306,85 @@ describe("BitnamesRegister (one-seed client ownership, embedded in the platform 
     await flushPromises();
     expect(localStorage.getItem("sidecoin.bitnamesRegistration.v1")).toBeNull();
     wrapper2.unmount();
+  });
+
+  it("runs the in-app L1→s2_ deposit: review → broadcast → receipt", async () => {
+    stubRpcFetch();
+    const key = deriveSigningKey(ORACLE_MNEMONIC, "signet", 0);
+    getL1UtxosMock.mockResolvedValue({
+      utxos: [
+        {
+          txid: "d".repeat(64),
+          vout: 0,
+          valueSats: 50_000_000n,
+          scriptPubKey: scriptPubKeyFromAddress(key.address),
+          address: key.address,
+          confirmations: 6,
+          blockHeight: 250_000,
+          isCoinbase: false,
+        },
+      ],
+    });
+    getCtipMock.mockResolvedValue({
+      txid: "e".repeat(64),
+      vout: 0,
+      valueSats: 1000n,
+    });
+    broadcastMock.mockResolvedValue({ txid: "f".repeat(64) });
+
+    const wrapper = await mountRegister();
+    await wrapper
+      .find('[data-test="bitnames-deposit-amount"]')
+      .setValue("0.01");
+    await wrapper
+      .find('[data-test="bitnames-deposit-review-btn"]')
+      .trigger("click");
+    await flushPromises();
+
+    // Slot-2 CTIP + the L1 utxo set were consulted; the review panel shows.
+    expect(getCtipMock).toHaveBeenCalledWith("signet", 2);
+    expect(getL1UtxosMock).toHaveBeenCalled();
+    expect(
+      wrapper.find('[data-test="bitnames-deposit-review"]').exists(),
+    ).toBe(true);
+
+    await wrapper
+      .find('[data-test="bitnames-deposit-broadcast-btn"]')
+      .trigger("click");
+    await flushPromises();
+
+    // The broadcast carries the fully signed L1 hex to the signet chain.
+    expect(broadcastMock).toHaveBeenCalledTimes(1);
+    expect(broadcastMock.mock.calls[0][0]).toBe("signet");
+    expect(typeof broadcastMock.mock.calls[0][1]).toBe("string");
+    expect(broadcastMock.mock.calls[0][1].length).toBeGreaterThan(0);
+    expect(broadcastMock.mock.calls[0][2]).toBe("signet");
+    expect(
+      wrapper.find('[data-test="bitnames-deposit-receipt"]').text(),
+    ).toContain("f".repeat(64));
+    wrapper.unmount();
+  });
+
+  it("tells mainnet users to switch networks before funding BitNames", async () => {
+    stubRpcFetch();
+    loadWalletMock.mockReturnValue({
+      version: 2 as const,
+      network: "mainnet" as const,
+      mnemonic: ORACLE_MNEMONIC,
+      createdAt: 0,
+    });
+    const wrapper = await mountRegister();
+
+    await wrapper
+      .find('[data-test="bitnames-deposit-review-btn"]')
+      .trigger("click");
+    await flushPromises();
+
+    expect(
+      wrapper.find('[data-test="bitnames-deposit-error"]').text(),
+    ).toContain("Switch the wallet to Signet");
+    expect(getCtipMock).not.toHaveBeenCalled();
+    wrapper.unmount();
   });
 
   it("runs reserve → confirm → register fully client-signed", async () => {
