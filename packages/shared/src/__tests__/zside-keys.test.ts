@@ -26,6 +26,7 @@ import {
   deriveZsideSigningKey,
   zsideAddress,
   zsideAddressBytes,
+  zsideDepositString,
   zsideDerivationPath,
   zsideMasterKey,
 } from "../sidechains/zside";
@@ -158,5 +159,13 @@ describe("zSide transparent derivation (parity with the node's own crates)", () 
     expect(a.address).toBe(b.address);
     expect(a.scalar).toBe(b.scalar);
     expect(hexToBytes(bytesToHex(a.publicKey))).toEqual(b.publicKey);
+  });
+
+  it("wraps the address in the shared s98_ deposit-string convention", () => {
+    // sha256("s98_47BsK9aoQ1B4ReTroohww7iKrPu4_")[0..3] hex — the same
+    // BIP-300 wrapper convention as Thunder's s9_ and Flush's s46_.
+    expect(zsideDepositString(V.addresses[0].address58)).toBe(
+      "s98_47BsK9aoQ1B4ReTroohww7iKrPu4_a52e46",
+    );
   });
 });

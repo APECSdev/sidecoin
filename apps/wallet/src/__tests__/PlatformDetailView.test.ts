@@ -938,6 +938,102 @@ describe("PlatformDetailView.vue", () => {
     expect(wrapper.text()).not.toContain("Deposit ready — review before broadcast");
   });
 
+  it("builds, reviews, and broadcasts a zSide deposit end-to-end (mocked)", async () => {
+    // zSide is L2L/Basic — the default entitlement state suffices.
+    await seedTestWallet();
+    const keyScript = bytesToHex(deriveSigningKey(TEST_MNEMONIC, "mainnet", 0).scriptPubKey);
+    mockGetL1Utxos.mockResolvedValue({
+      chainId: "mainnet",
+      address: "tb1qtest",
+      utxos: [
+        {
+          chainId: "mainnet",
+          address: "tb1qtest",
+          txid: "7d10f8714839cf6f840792348ba0b3dbbaabdf9ae28b8c58df0ec306496b6fcc",
+          vout: 1,
+          valueSats: 900000n,
+          scriptPubKey: keyScript,
+          isCoinbase: false,
+          confirmations: 10,
+          blockHeight: 1000,
+        },
+      ],
+      truncated: false,
+    });
+    mockBroadcastTransaction.mockResolvedValue({
+      chainId: "mainnet",
+      txid: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      accepted: true,
+      broadcastAt: 1,
+    });
+
+    const wrapper = await mountPlatform("/platforms/zside");
+    await openMenu(wrapper);
+    const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
+    await parentChain!.trigger("click");
+    await flushPromises();
+
+    // The transparent address is the PARITY VECTOR for the seeded test
+    // mnemonic at index 0 (zside-keys.test.ts pins the derivation):
+    // base58 47BsK9aoQ1B4ReTroohww7iKrPu4, s98_ wrapper with checksum.
+    // The wrapper renders in a DISABLED input (not in wrapper.text()).
+    expect(wrapper.text()).toContain("47BsK9aoQ1B4ReTroohww7iKrPu4");
+    const wrapperInput = wrapper.findAll("input").find(
+      (i) => (i.element as HTMLInputElement).value ===
+        "s98_47BsK9aoQ1B4ReTroohww7iKrPu4_a52e46",
+    );
+    expect(wrapperInput).toBeDefined();
+
+    const amountInput = wrapper.findAll("input").find(
+      (i) => (i.element as HTMLInputElement).placeholder === "0.00000000" && !i.attributes().disabled,
+    );
+    expect(amountInput).toBeDefined();
+    await amountInput!.setValue("0.001");
+
+    const reviewBtn = wrapper.findAll("button").find((b) => b.text() === "Review deposit");
+    await reviewBtn!.trigger("click");
+    await flushPromises();
+
+    // The CTIP comes from the CORS-open drivechain index proxy (slot 98).
+    expect(mockGetDrivechainSlot).toHaveBeenCalledWith(98);
+    expect(mockGetCtip).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("Deposit ready — review before broadcast");
+    expect(wrapper.text()).toContain("Deposit0.001");
+
+    const broadcastBtn = wrapper.findAll("button").find((b) => b.text() === "Broadcast deposit");
+    await broadcastBtn!.trigger("click");
+    await flushPromises();
+
+    expect(mockBroadcastTransaction).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain(
+      "Deposit broadcast: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    );
+    expect(wrapper.text()).not.toContain("Deposit ready — review before broadcast");
+  });
+
+  it("tells signet wallets that zSide is mainnet-only", async () => {
+    await seedTestWallet();
+    setWalletNetwork("signet");
+    const wrapper = await mountPlatform("/platforms/zside");
+    await openMenu(wrapper);
+    const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
+    await parentChain!.trigger("click");
+    await flushPromises();
+
+    const amountInput = wrapper.findAll("input").find(
+      (i) => (i.element as HTMLInputElement).placeholder === "0.00000000" && !i.attributes().disabled,
+    );
+    await amountInput!.setValue("0.001");
+    const reviewBtn = wrapper.findAll("button").find((b) => b.text() === "Review deposit");
+    await reviewBtn!.trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("zSide is mainnet-only");
+    expect(mockBroadcastTransaction).not.toHaveBeenCalled();
+    // Restore the suite's mainnet fixture.
+    setWalletNetwork("mainnet");
+  });
+
   it("surfaces a drivechain-index failure as a flow error, not a crash", async () => {
     // Flush is community/PRO now (owner order 2026-11-30): unlock for this test.
     setEntitlementsForTests(ALL_UNLOCKED_ENTITLEMENTS);

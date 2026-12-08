@@ -27,6 +27,7 @@ import {
   deriveFlushReceiveAddress,
   flushDepositString,
   FLUSH_SLOT,
+  zside,
   type Ctip,
   type SignedDepositTransaction,
 } from "@sidecoin/shared";
@@ -494,6 +495,214 @@ const flushDepositBusy = ref(false);
 const flushDepositReceiptTxid = ref("");
 const flushDepositFlowError = ref("");
 
+// ── zSide (slot 98, mainnet) — transparent Phase 1 deposit flow. The
+// address comes from the node-convention ristretto derivation
+// (packages/shared zside module, parity-pinned to the node's own crates);
+// unlike Thunder's wallet-internal SLIP-0010 convention, an ed25519 key
+// cannot spend zSide coins, so the node's derivation is the only honest
+// choice. MAINNET ONLY — there is no signet zSide (verified: the signet
+// enforcer reports an empty CTIP for slot 98).
+const zsideAddress = ref("");
+const zsideDepositAddress = ref("");
+const zsideReceiveError = ref("");
+const zsideDepositAmountInput = ref("");
+const zsideDepositReview = ref<SignedDepositTransaction | null>(null);
+const zsideDepositAmountSatoshis = ref(0n);
+const zsideDepositBusy = ref(false);
+const zsideDepositReceiptTxid = ref("");
+const zsideDepositFlowError = ref("");
+const zsideHasWallet = ref(false);
+
+function resetZsideDepositFlow() {
+  zsideDepositReview.value = null;
+  zsideDepositAmountSatoshis.value = 0n;
+  zsideDepositReceiptTxid.value = "";
+  zsideDepositFlowError.value = "";
+}
+
+function resetZsideData() {
+  zsideHasWallet.value = false;
+  zsideAddress.value = "";
+  zsideDepositAddress.value = "";
+  zsideReceiveError.value = "";
+  zsideDepositBusy.value = false;
+  resetZsideDepositFlow();
+}
+
+function loadZsideData() {
+  const wallet = loadWallet();
+  if (platform.value?.id !== "zside" || locked.value || !wallet) {
+    resetZsideData();
+    return;
+  }
+  zsideHasWallet.value = true;
+  try {
+    // Phase 1 derives the transparent address at index 0 — the shielded
+    // (Orchard ZIP-32) arc is later and gets its own flow.
+    const key = zside.deriveZsideSigningKey(wallet.mnemonic, 0);
+    zsideAddress.value = key.address;
+    zsideDepositAddress.value = zside.zsideDepositString(key.address);
+    zsideReceiveError.value = "";
+  } catch (e) {
+    console.error("[PlatformDetailView] Failed to derive zSide address:", e);
+    zsideAddress.value = "";
+    zsideDepositAddress.value = "";
+    zsideReceiveError.value = String(e);
+  }
+}
+
+/** The slot-98 CTIP via the adapter's CORS-open drivechain index route
+ * (same path as the Flush flow — the enforcer's GetCtip is not
+ * browser-readable). Read immediately before build: the deposit spends
+ * it, so a stale CTIP makes the tx invalid. */
+async function zsideCtip(): Promise<Ctip> {
+  const row = await getDrivechainSlot(zside.ZSIDE_SLOT);
+  const treasury = row.treasury;
+  if (
+    !treasury ||
+    typeof treasury.value_sats !== "number" ||
+    !Number.isFinite(treasury.value_sats) ||
+    treasury.value_sats <= 0
+  ) {
+    throw new Error(
+      "zSide: the mainnet index reports no funded treasury for slot 98.",
+    );
+  }
+  return {
+    txid: treasury.txid,
+    vout: treasury.vout,
+    valueSats: BigInt(treasury.value_sats),
+  };
+}
+
+async function reviewZsideDeposit() {
+  resetZsideDepositFlow();
+
+  const wallet = loadWallet();
+  if (!wallet) {
+    zsideDepositFlowError.value =
+      "Wallet setup required — create a wallet key before depositing.";
+    return;
+  }
+
+  let depositSats: bigint;
+  try {
+    depositSats = parseCoinsToSats(zsideDepositAmountInput.value);
+  } catch (e) {
+    zsideDepositFlowError.value = String(e);
+    return;
+  }
+  if (depositSats <= 0n) {
+    zsideDepositFlowError.value =
+      "Enter a deposit amount greater than zero.";
+    return;
+  }
+  if (wallet.network !== "mainnet") {
+    zsideDepositFlowError.value =
+      `zSide is mainnet-only (no signet chain exists); the wallet is on "${wallet.network}" — switch networks in Settings first.`;
+    return;
+  }
+  if (!zsideAddress.value || !zsideDepositAddress.value) {
+    zsideDepositFlowError.value =
+      "zSide address not derived yet — try again in a moment.";
+    return;
+  }
+
+  zsideDepositBusy.value = true;
+  try {
+    const network = wallet.network;
+    const key = deriveSigningKey(wallet.mnemonic, network, 0);
+
+    // CTIP fetched immediately before build — see the race note above.
+    const ctip = await zsideCtip();
+    const utxoSet = await getL1Utxos(key.address, {}, network);
+    if (utxoSet.truncated) {
+      throw new Error(
+        "The L1 UTXO set was truncated upstream; refusing to build from an incomplete set. Please try again shortly.",
+      );
+    }
+    // Funding inputs must be confirmed and non-coinbase (maturity guard).
+    const spendable = utxoSet.utxos.filter(
+      (u) => u.confirmations >= 1 && !u.isCoinbase,
+    );
+
+    // Greedy largest-first selection; the fee is re-estimated as inputs are
+    // added so the final selection actually covers deposit + fee(count).
+    const vsizeFor = (n: number) =>
+      estimateDepositVsize({
+        numUserInputs: n,
+        l2Address: zsideAddress.value,
+        hasChange: true,
+      });
+    const sorted = [...spendable].sort((a, b) =>
+      b.valueSats > a.valueSats ? 1 : b.valueSats < a.valueSats ? -1 : 0,
+    );
+    const chosen: Utxo[] = [];
+    let userTotal = 0n;
+    let fee = 0n;
+    for (const utxo of sorted) {
+      chosen.push(utxo);
+      userTotal += utxo.valueSats;
+      fee = BigInt(Math.ceil(vsizeFor(chosen.length) * FEE_RATE_SAT_PER_VB));
+      if (userTotal >= depositSats + fee) break;
+    }
+    if (chosen.length === 0 || userTotal < depositSats + fee) {
+      throw new Error(
+        `Not enough confirmed L1 balance: ${satsToBtc(userTotal)} available, need ` +
+          `${satsToBtc(depositSats + fee)} (deposit + fee).`,
+      );
+    }
+
+    const signed = buildAndSignDepositTransaction({
+      network,
+      sidechainSlot: zside.ZSIDE_SLOT,
+      ctip,
+      l2Address: zsideAddress.value,
+      depositSatoshis: depositSats,
+      feeSatoshis: fee,
+      selectedUtxos: chosen.map(toSpendableUtxo),
+      changeScriptPubKey: key.scriptPubKey,
+      signingKeys: [key],
+    });
+    zsideDepositAmountSatoshis.value = depositSats;
+    zsideDepositReview.value = signed;
+  } catch (e) {
+    console.error("[PlatformDetailView] zSide deposit build failed:", e);
+    zsideDepositFlowError.value = String(e);
+  } finally {
+    zsideDepositBusy.value = false;
+  }
+}
+
+async function broadcastZsideDeposit() {
+  const built = zsideDepositReview.value;
+  if (!built) return;
+
+  const wallet = loadWallet();
+  if (!wallet) {
+    zsideDepositFlowError.value =
+      "Wallet setup required — create a wallet key before depositing.";
+    return;
+  }
+
+  zsideDepositBusy.value = true;
+  try {
+    const receipt = await broadcastTransaction(
+      L1_CHAIN_ID,
+      built.hex,
+      wallet.network,
+    );
+    zsideDepositReceiptTxid.value = receipt.txid;
+    zsideDepositReview.value = null;
+    zsideDepositAmountInput.value = "";
+  } catch (e) {
+    console.error("[PlatformDetailView] zSide deposit broadcast failed:", e);
+    zsideDepositFlowError.value = String(e);
+  } finally {
+    zsideDepositBusy.value = false;
+  }
+}
+
 function flushStoredIndex(): number {
   try {
     const raw = localStorage.getItem(FLUSH_INDEX_STORAGE_KEY);
@@ -795,6 +1004,7 @@ watch(
   () => {
     void loadThunderData();
     void loadFlushData();
+    loadZsideData();
   },
   { immediate: true },
 );
@@ -1818,6 +2028,12 @@ function openBitNamesMessages(contactName: string) {
               class="mt-2 w-full rounded border border-gray-800 bg-gray-900 px-3 py-2 font-mono text-xs text-ecash-400"
             />
             <input
+              v-else-if="platform.id === 'zside' && zsideDepositAddress"
+              disabled
+              :value="zsideDepositAddress"
+              class="mt-2 w-full rounded border border-gray-800 bg-gray-900 px-3 py-2 font-mono text-xs text-ecash-400"
+            />
+            <input
               v-else
               disabled
               placeholder="Live deposit address not indexed"
@@ -1840,6 +2056,29 @@ function openBitNamesMessages(contactName: string) {
             Send L1 funds to this s46_ address to deposit into Flush — or
             build the deposit in-wallet below.
           </p>
+
+          <p
+            v-if="platform.id === 'zside' && zsideDepositAddress"
+            class="mt-2 text-xs text-gray-500"
+          >
+            Send L1 funds to this s98_ address to deposit into zSide — or
+            build the deposit in-wallet below. zSide is mainnet-only (there
+            is no signet chain).
+          </p>
+
+          <p
+            v-if="platform.id === 'zside' && zsideAddress"
+            class="mt-1 break-all font-mono text-xs text-gray-500"
+          >
+            Transparent receive address (bare, index 0): {{ zsideAddress }}
+          </p>
+
+          <div
+            v-if="platform.id === 'zside' && zsideReceiveError"
+            class="mt-3 rounded bg-red-900/30 p-3 text-xs text-red-400"
+          >
+            {{ zsideReceiveError }}
+          </div>
 
           <p
             v-if="platform.id === 'flush' && flushAddress"
@@ -1872,6 +2111,13 @@ function openBitNamesMessages(contactName: string) {
               class="mt-2 w-full rounded border border-gray-800 bg-gray-900 px-3 py-2 text-sm text-gray-200 placeholder-gray-600"
             />
             <input
+              v-else-if="platform.id === 'zside'"
+              v-model="zsideDepositAmountInput"
+              :disabled="zsideDepositBusy"
+              placeholder="0.00000000"
+              class="mt-2 w-full rounded border border-gray-800 bg-gray-900 px-3 py-2 text-sm text-gray-200 placeholder-gray-600"
+            />
+            <input
               v-else
               disabled
               placeholder="0.00000000"
@@ -1885,6 +2131,14 @@ function openBitNamesMessages(contactName: string) {
           >
             Spends the slot-46 treasury on L1 · flat {{ FEE_RATE_SAT_PER_VB }} szats/vB ·
             credits {{ flushAddress }} when the chain credits it
+          </p>
+
+          <p
+            v-if="platform.id === 'zside' && zsideDepositAddress"
+            class="mt-2 text-xs text-gray-500"
+          >
+            Spends the slot-98 treasury on L1 · flat {{ FEE_RATE_SAT_PER_VB }} szats/vB ·
+            credits {{ zsideAddress }} (transparent) when the chain credits it
           </p>
 
           <button
@@ -1902,6 +2156,14 @@ function openBitNamesMessages(contactName: string) {
             @click="reviewFlushDeposit"
           >
             {{ flushDepositBusy ? "Working…" : "Review deposit" }}
+          </button>
+          <button
+            v-else-if="platform.id === 'zside'"
+            :disabled="zsideDepositBusy || !zsideDepositAddress"
+            class="mt-5 rounded-lg bg-ecash-600 px-4 py-2 text-sm font-bold text-white hover:bg-ecash-500 disabled:bg-gray-800 disabled:text-gray-600"
+            @click="reviewZsideDeposit"
+          >
+            {{ zsideDepositBusy ? "Working…" : "Review deposit" }}
           </button>
           <button
             v-else
@@ -2020,6 +2282,63 @@ function openBitNamesMessages(contactName: string) {
             class="mt-3 break-all rounded bg-ecash-950/40 p-3 font-mono text-xs text-ecash-400"
           >
             Deposit broadcast: {{ flushDepositReceiptTxid }}
+          </p>
+
+          <div
+            v-if="platform.id === 'zside' && zsideDepositFlowError"
+            class="mt-3 rounded bg-red-900/30 p-3 text-xs text-red-400"
+          >
+            {{ zsideDepositFlowError }}
+          </div>
+
+          <div
+            v-if="platform.id === 'zside' && zsideDepositReview"
+            class="mt-4 rounded border border-ecash-800 bg-gray-900 p-3 text-xs text-gray-300"
+          >
+            <p class="font-semibold text-white">Deposit ready — review before broadcast</p>
+            <dl class="mt-2 space-y-1">
+              <div class="flex justify-between gap-4">
+                <dt class="text-gray-500">Deposit</dt>
+                <dd>{{ satsToBtc(zsideDepositAmountSatoshis) }}</dd>
+              </div>
+              <div class="flex justify-between gap-4">
+                <dt class="text-gray-500">Fee</dt>
+                <dd>{{ zsideDepositReview.feeSatoshis }} szats</dd>
+              </div>
+              <div class="flex justify-between gap-4">
+                <dt class="text-gray-500">Change back</dt>
+                <dd>{{ satsToBtc(zsideDepositReview.changeSatoshis) }}</dd>
+              </div>
+            </dl>
+            <p class="mt-2 text-gray-500">
+              CTIP-spending deposit (M5) into slot 98, crediting the transparent
+              address. If another deposit advances the treasury before this
+              confirms, the node rejects the broadcast — re-review to retry with
+              a fresh CTIP.
+            </p>
+            <div class="mt-3 flex gap-2">
+              <button
+                :disabled="zsideDepositBusy"
+                class="rounded-lg bg-ecash-600 px-4 py-2 text-sm font-bold text-white hover:bg-ecash-500 disabled:bg-gray-800 disabled:text-gray-600"
+                @click="broadcastZsideDeposit"
+              >
+                Broadcast deposit
+              </button>
+              <button
+                :disabled="zsideDepositBusy"
+                class="rounded-lg border border-gray-700 px-4 py-2 text-sm font-semibold text-gray-200 hover:bg-gray-800"
+                @click="zsideDepositReview = null"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+
+          <p
+            v-if="platform.id === 'zside' && zsideDepositReceiptTxid"
+            class="mt-3 break-all rounded bg-ecash-950/40 p-3 font-mono text-xs text-ecash-400"
+          >
+            Deposit broadcast: {{ zsideDepositReceiptTxid }}
           </p>
 
           <p

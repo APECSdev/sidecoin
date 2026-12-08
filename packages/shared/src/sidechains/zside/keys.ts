@@ -43,6 +43,7 @@
 // src/__tests__/zside-keys.test.ts.
 
 import { blake3 } from "@noble/hashes/blake3";
+import { sha256 } from "@noble/hashes/sha256";
 import { base58 } from "@scure/base";
 
 import {
@@ -194,6 +195,23 @@ export function zsideAddress(publicKey: PointBytes): string {
 /** Printable derivation path of an address index (display only). */
 export function zsideDerivationPath(index: number): string {
   return `m/${ZSIDE_ACCOUNT_LEVELS.map((l) => `${l}'`).join("/")}/${index}`;
+}
+
+/**
+ * The UI-only s98_ deposit wrapper — the SHARED BIP-300 convention
+ * (byte-identical in Thunder's s9_, Flush's s46_ and both C++ codebases):
+ *   s<slot>_<address>_<checksum>, checksum = hex(sha256("s<slot>_<address>_"))[0..3]
+ * The M5's OP_RETURN carries the BARE address bytes, never this wrapped
+ * form (same rule as Thunder/Flush — the sidechain cannot parse the
+ * wrapper and would credit an unspendable address).
+ */
+export function zsideDepositString(address: string, slot: number = ZSIDE_SLOT): string {
+  const prefix = `s${slot}_${address}_`;
+  const checksum = Array.from(sha256(new TextEncoder().encode(prefix)))
+    .slice(0, 3)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return `${prefix}${checksum}`;
 }
 
 /**
