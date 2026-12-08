@@ -161,15 +161,59 @@ hand today). Both halves are live:
   (2) the owner needs mainnet ECX AND coins on one of the four
   sidechains to ride the card end to end.
 
+## 3c. SHIPPED the same night: DEPOSITS ALL WIRED (owner order 2026-12-08)
+
+The owner's five-platform deposit list — Thunder, BitNames, Flush,
+Hivemind/Truthcoin, zSide — is fully wired in the web wallet; the owner
+tests one-by-one after the whole set completes:
+
+- **Thunder (9)** — already shipped + live-proven (both networks).
+- **BitNames (2)** — shipped 2026-12-07 (ce20f6f). CORRECTED 2026-12-08:
+  its CTIP read was browser-broken (see §3d) — fixed by the enforcer
+  proxy before the owner ever hit it.
+- **Flush (46)** — already shipped (review → broadcast → receipt, s46_).
+- **zSide (98)** — SHIPPED (shared 73f1e44 + wallet f2c1e3d):
+  transparent Phase 1, node-convention ristretto derivation
+  m/43'/1899'/0'/98'/0'/i ("zSide seed" master), parity vectors from
+  the node's OWN crates (~/zside-vector-gen on the apecsdev VM), the
+  s98_ deposit flow on the Parent Chain tab, MAINNET-ONLY (no signet
+  zSide exists — verified: signet GetCtip slot 98 is empty).
+- **Hivemind/Truthcoin (13)** — SHIPPED ON STANDBY (shared 4907e4d +
+  wallet ad6851c): the chain goes live "in the next few days" (owner,
+  2026-12-08, from the chat); the full s13_ signet deposit flow exists
+  NOW with an honest not-live banner (deposits held in the L1 escrow,
+  credited once the chain follows) — zero changes needed when it goes
+  live. Node conventions pinned: context "Truthcoin seed", KeyPurpose
+  TxSigning=0, index 0 = reserved VOTER address, first issued receive
+  index 1. Node source: LayerTwo-Labs/truthcoin-dc (the 2026-11-28
+  push — NOT the stale 2023/2024 hivemind / truthcoin-rs repos).
+
+## 3d. The enforcer CORS fix (load-bearing for EVERY CTIP read)
+
+Both public enforcers serve GetCtip with NO CORS — every web-wallet
+flow that read the CTIP directly was browser-broken at review time
+(Thunder both networks; the BitNames s2 flow as shipped 2026-12-07;
+Truthcoin would have been). Fixed: sidecoin-api `/v1/enforcer/ctip`
+(057d580, deployed 439f2105) forwards POST {network, sidechainNumber}
+to the network-appropriate enforcer, CORS-open, envelope verbatim —
+and the wallet's getCtip now calls it (f2c1e3d). Live-verified: s2
+2.00 ECX / s98 116.50812184 ECX / s13 2.00 ECX (the last is the
+uncredited 1058f9e4 deposit CTIP). Desktop + mobile api copies must
+sync this transport when they pick the deposit flows up.
+
+## 4. Standing facts that matter for this work
+
 - The BitNames deposit flow shipped 2026-12-07 (commit ce20f6f): in-wallet
   L1→s2_ build/sign/broadcast through the public esplora + live CTIP.
 - The faucet button (Receive page, signet): Get 3.00 ECX per tap, server
   cap verified 0 < amount ≤ 5 (commit d202e98).
 - Reservation persistence + the Records-tab name resolver shipped the same
-  evening (e6682e2, c9132ec). Owner E2E in flight at doc time: reservation
-  "MaryPoppins" pending sidechain confirmation (reserve txid
-  f9af014eff7d11cd2023f07cd9a4af3c51a1718d9682b16b56738e4fcb1dcc68),
-  Register click next, then resolve in Records.
+  evening (e6682e2, c9132ec). Owner E2E COMPLETE 2026-12-08: "MaryPoppins"
+  REGISTERED + live on the BitNames chain — register tx 1fae9852… (9
+  confirmations at check), on-chain hash a20affc38a6cd6b1a81f1de0c29f56
+  04057968810c7ab52e584cda3c766ffcf9 = blake3("MaryPoppins")
+  byte-exact, seq 1739-0229 — the third name on the chain (with
+  sidecoin 2b2d… and the unknown cf06…). Resolve it in the Records tab.
 - The on-chain name with hash cf06c550… is NOT the owner's (owner-confirmed
   2026-12-07: "i didn't try to register Sidecoin") — it is someone else's
   name entirely; blake3("Sidecoin") = dc34db9c… ≠ cf06…. No action, never
