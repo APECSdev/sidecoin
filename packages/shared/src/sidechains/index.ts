@@ -53,3 +53,12 @@ export type {
   BitnamesAuthorization,
   BitnamesAuthorizedTransaction,
 } from "./bitnames";
+
+// zSide (slot 98) — namespace export (Metro-safe, same pattern) + the
+// curated flat TYPES. All value names are zside-prefixed.
+import * as zsideNamespace from "./zside";
+export { zsideNamespace as zside };
+export type {
+  ZsidePrivateKey,
+  ZsideSigningKey,
+} from "./zside";
