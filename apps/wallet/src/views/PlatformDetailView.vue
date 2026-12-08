@@ -27,6 +27,7 @@ import {
   deriveFlushReceiveAddress,
   flushDepositString,
   FLUSH_SLOT,
+  truthcoin,
   zside,
   type Ctip,
   type SignedDepositTransaction,
@@ -494,6 +495,193 @@ const flushDepositAmountSatoshis = ref(0n);
 const flushDepositBusy = ref(false);
 const flushDepositReceiptTxid = ref("");
 const flushDepositFlowError = ref("");
+
+// ── Hivemind/Truthcoin (slot 13, SIGNET) — transparent deposit flow,
+// wired IN PREPARATION for the chain going live (owner order 2026-12-08:
+// "it will be added in the next few days" — the signet chain sits at
+// block 0 today; deposits are held safely in the L1 escrow and credit
+// once the chain follows). Address keys follow the node convention
+// (shared truthcoin module, parity-pinned to truthcoin-dc's own crates):
+// index 0 is the reserved VOTER address; the first issued receive
+// address is index 1.
+const truthcoinAddress = ref("");
+const truthcoinDepositAddress = ref("");
+const truthcoinReceiveError = ref("");
+const truthcoinDepositAmountInput = ref("");
+const truthcoinDepositReview = ref<SignedDepositTransaction | null>(null);
+const truthcoinDepositAmountSatoshis = ref(0n);
+const truthcoinDepositBusy = ref(false);
+const truthcoinDepositReceiptTxid = ref("");
+const truthcoinDepositFlowError = ref("");
+const truthcoinHasWallet = ref(false);
+
+function resetTruthcoinDepositFlow() {
+  truthcoinDepositReview.value = null;
+  truthcoinDepositAmountSatoshis.value = 0n;
+  truthcoinDepositReceiptTxid.value = "";
+  truthcoinDepositFlowError.value = "";
+}
+
+function resetTruthcoinData() {
+  truthcoinHasWallet.value = false;
+  truthcoinAddress.value = "";
+  truthcoinDepositAddress.value = "";
+  truthcoinReceiveError.value = "";
+  truthcoinDepositBusy.value = false;
+  resetTruthcoinDepositFlow();
+}
+
+function loadTruthcoinData() {
+  const wallet = loadWallet();
+  if (platform.value?.id !== "truthcoin" || locked.value || !wallet) {
+    resetTruthcoinData();
+    return;
+  }
+  truthcoinHasWallet.value = true;
+  try {
+    // The node convention: index 0 is the reserved voter address; the
+    // first issued receive address is index 1 (TRUTHCOIN_FIRST_ISSUED_INDEX).
+    const key = truthcoin.deriveTruthcoinSigningKey(
+      wallet.mnemonic,
+      truthcoin.TRUTHCOIN_FIRST_ISSUED_INDEX,
+    );
+    truthcoinAddress.value = key.address;
+    truthcoinDepositAddress.value = truthcoin.truthcoinDepositString(key.address);
+    truthcoinReceiveError.value = "";
+  } catch (e) {
+    console.error("[PlatformDetailView] Failed to derive Truthcoin address:", e);
+    truthcoinAddress.value = "";
+    truthcoinDepositAddress.value = "";
+    truthcoinReceiveError.value = String(e);
+  }
+}
+
+async function reviewTruthcoinDeposit() {
+  resetTruthcoinDepositFlow();
+
+  const wallet = loadWallet();
+  if (!wallet) {
+    truthcoinDepositFlowError.value =
+      "Wallet setup required — create a wallet key before depositing.";
+    return;
+  }
+
+  let depositSats: bigint;
+  try {
+    depositSats = parseCoinsToSats(truthcoinDepositAmountInput.value);
+  } catch (e) {
+    truthcoinDepositFlowError.value = String(e);
+    return;
+  }
+  if (depositSats <= 0n) {
+    truthcoinDepositFlowError.value =
+      "Enter a deposit amount greater than zero.";
+    return;
+  }
+  if (wallet.network !== "signet") {
+    truthcoinDepositFlowError.value =
+      `Truthcoin is signet-only (slot 13 is a proposed sidechain — no mainnet slot exists); the wallet is on "${wallet.network}" — switch networks in Settings first.`;
+    return;
+  }
+  if (!truthcoinAddress.value || !truthcoinDepositAddress.value) {
+    truthcoinDepositFlowError.value =
+      "Truthcoin address not derived yet — try again in a moment.";
+    return;
+  }
+
+  truthcoinDepositBusy.value = true;
+  try {
+    const network = wallet.network;
+    const key = deriveSigningKey(wallet.mnemonic, network, 0);
+
+    // CTIP via the adapter's CORS-open enforcer proxy, immediately
+    // before build (signet slots have no drivechain index — the proxy
+    // IS the treasury read; it returned the live 2 ECX slot-13 CTIP).
+    const ctip = await getCtip(network, truthcoin.TRUTHCOIN_SLOT);
+    const utxoSet = await getL1Utxos(key.address, {}, network);
+    if (utxoSet.truncated) {
+      throw new Error(
+        "The L1 UTXO set was truncated upstream; refusing to build from an incomplete set. Please try again shortly.",
+      );
+    }
+    const spendable = utxoSet.utxos.filter(
+      (u) => u.confirmations >= 1 && !u.isCoinbase,
+    );
+
+    const vsizeFor = (n: number) =>
+      estimateDepositVsize({
+        numUserInputs: n,
+        l2Address: truthcoinAddress.value,
+        hasChange: true,
+      });
+    const sorted = [...spendable].sort((a, b) =>
+      b.valueSats > a.valueSats ? 1 : b.valueSats < a.valueSats ? -1 : 0,
+    );
+    const chosen: Utxo[] = [];
+    let userTotal = 0n;
+    let fee = 0n;
+    for (const utxo of sorted) {
+      chosen.push(utxo);
+      userTotal += utxo.valueSats;
+      fee = BigInt(Math.ceil(vsizeFor(chosen.length) * FEE_RATE_SAT_PER_VB));
+      if (userTotal >= depositSats + fee) break;
+    }
+    if (chosen.length === 0 || userTotal < depositSats + fee) {
+      throw new Error(
+        `Not enough confirmed L1 balance: ${satsToBtc(userTotal)} available, need ` +
+          `${satsToBtc(depositSats + fee)} (deposit + fee).`,
+      );
+    }
+
+    const signed = buildAndSignDepositTransaction({
+      network,
+      sidechainSlot: truthcoin.TRUTHCOIN_SLOT,
+      ctip,
+      l2Address: truthcoinAddress.value,
+      depositSatoshis: depositSats,
+      feeSatoshis: fee,
+      selectedUtxos: chosen.map(toSpendableUtxo),
+      changeScriptPubKey: key.scriptPubKey,
+      signingKeys: [key],
+    });
+    truthcoinDepositAmountSatoshis.value = depositSats;
+    truthcoinDepositReview.value = signed;
+  } catch (e) {
+    console.error("[PlatformDetailView] Truthcoin deposit build failed:", e);
+    truthcoinDepositFlowError.value = String(e);
+  } finally {
+    truthcoinDepositBusy.value = false;
+  }
+}
+
+async function broadcastTruthcoinDeposit() {
+  const built = truthcoinDepositReview.value;
+  if (!built) return;
+
+  const wallet = loadWallet();
+  if (!wallet) {
+    truthcoinDepositFlowError.value =
+      "Wallet setup required — create a wallet key before depositing.";
+    return;
+  }
+
+  truthcoinDepositBusy.value = true;
+  try {
+    const receipt = await broadcastTransaction(
+      L1_CHAIN_ID,
+      built.hex,
+      wallet.network,
+    );
+    truthcoinDepositReceiptTxid.value = receipt.txid;
+    truthcoinDepositReview.value = null;
+    truthcoinDepositAmountInput.value = "";
+  } catch (e) {
+    console.error("[PlatformDetailView] Truthcoin deposit broadcast failed:", e);
+    truthcoinDepositFlowError.value = String(e);
+  } finally {
+    truthcoinDepositBusy.value = false;
+  }
+}
 
 // ── zSide (slot 98, mainnet) — transparent Phase 1 deposit flow. The
 // address comes from the node-convention ristretto derivation
@@ -1005,6 +1193,7 @@ watch(
     void loadThunderData();
     void loadFlushData();
     loadZsideData();
+    loadTruthcoinData();
   },
   { immediate: true },
 );
@@ -2034,6 +2223,12 @@ function openBitNamesMessages(contactName: string) {
               class="mt-2 w-full rounded border border-gray-800 bg-gray-900 px-3 py-2 font-mono text-xs text-ecash-400"
             />
             <input
+              v-else-if="platform.id === 'truthcoin' && truthcoinDepositAddress"
+              disabled
+              :value="truthcoinDepositAddress"
+              class="mt-2 w-full rounded border border-gray-800 bg-gray-900 px-3 py-2 font-mono text-xs text-ecash-400"
+            />
+            <input
               v-else
               disabled
               placeholder="Live deposit address not indexed"
@@ -2065,6 +2260,40 @@ function openBitNamesMessages(contactName: string) {
             build the deposit in-wallet below. zSide is mainnet-only (there
             is no signet chain).
           </p>
+
+          <p
+            v-if="platform.id === 'truthcoin' && truthcoinDepositAddress"
+            class="mt-2 text-xs text-gray-500"
+          >
+            Send L1 signet funds to this s13_ address to deposit into
+            Hivemind — or build the deposit in-wallet below.
+          </p>
+
+          <div
+            v-if="platform.id === 'truthcoin' && truthcoinDepositAddress"
+            class="mt-3 rounded border border-yellow-500/40 bg-yellow-500/10 p-3 text-xs leading-5 text-yellow-400"
+            data-test="truthcoin-chain-not-live"
+          >
+            The Hivemind signet chain is not live yet — a deposit is held
+            safely in the L1 escrow and credits once the chain starts
+            following the mainchain. Only fund what you are comfortable
+            waiting for.
+          </div>
+
+          <p
+            v-if="platform.id === 'truthcoin' && truthcoinAddress"
+            class="mt-1 break-all font-mono text-xs text-gray-500"
+          >
+            Transparent receive address (bare, first issued index 1):
+            {{ truthcoinAddress }}
+          </p>
+
+          <div
+            v-if="platform.id === 'truthcoin' && truthcoinReceiveError"
+            class="mt-3 rounded bg-red-900/30 p-3 text-xs text-red-400"
+          >
+            {{ truthcoinReceiveError }}
+          </div>
 
           <p
             v-if="platform.id === 'zside' && zsideAddress"
@@ -2118,6 +2347,13 @@ function openBitNamesMessages(contactName: string) {
               class="mt-2 w-full rounded border border-gray-800 bg-gray-900 px-3 py-2 text-sm text-gray-200 placeholder-gray-600"
             />
             <input
+              v-else-if="platform.id === 'truthcoin'"
+              v-model="truthcoinDepositAmountInput"
+              :disabled="truthcoinDepositBusy"
+              placeholder="0.00000000"
+              class="mt-2 w-full rounded border border-gray-800 bg-gray-900 px-3 py-2 text-sm text-gray-200 placeholder-gray-600"
+            />
+            <input
               v-else
               disabled
               placeholder="0.00000000"
@@ -2139,6 +2375,14 @@ function openBitNamesMessages(contactName: string) {
           >
             Spends the slot-98 treasury on L1 · flat {{ FEE_RATE_SAT_PER_VB }} szats/vB ·
             credits {{ zsideAddress }} (transparent) when the chain credits it
+          </p>
+
+          <p
+            v-if="platform.id === 'truthcoin' && truthcoinDepositAddress"
+            class="mt-2 text-xs text-gray-500"
+          >
+            Spends the slot-13 treasury on L1 signet · flat {{ FEE_RATE_SAT_PER_VB }} szats/vB ·
+            credits {{ truthcoinAddress }} (transparent) once the chain is live and ingests it
           </p>
 
           <button
@@ -2164,6 +2408,14 @@ function openBitNamesMessages(contactName: string) {
             @click="reviewZsideDeposit"
           >
             {{ zsideDepositBusy ? "Working…" : "Review deposit" }}
+          </button>
+          <button
+            v-else-if="platform.id === 'truthcoin'"
+            :disabled="truthcoinDepositBusy || !truthcoinDepositAddress"
+            class="mt-5 rounded-lg bg-ecash-600 px-4 py-2 text-sm font-bold text-white hover:bg-ecash-500 disabled:bg-gray-800 disabled:text-gray-600"
+            @click="reviewTruthcoinDeposit"
+          >
+            {{ truthcoinDepositBusy ? "Working…" : "Review deposit" }}
           </button>
           <button
             v-else
@@ -2290,6 +2542,63 @@ function openBitNamesMessages(contactName: string) {
           >
             {{ zsideDepositFlowError }}
           </div>
+
+          <div
+            v-if="platform.id === 'truthcoin' && truthcoinDepositFlowError"
+            class="mt-3 rounded bg-red-900/30 p-3 text-xs text-red-400"
+          >
+            {{ truthcoinDepositFlowError }}
+          </div>
+
+          <div
+            v-if="platform.id === 'truthcoin' && truthcoinDepositReview"
+            class="mt-4 rounded border border-ecash-800 bg-gray-900 p-3 text-xs text-gray-300"
+          >
+            <p class="font-semibold text-white">Deposit ready — review before broadcast</p>
+            <dl class="mt-2 space-y-1">
+              <div class="flex justify-between gap-4">
+                <dt class="text-gray-500">Deposit</dt>
+                <dd>{{ satsToBtc(truthcoinDepositAmountSatoshis) }}</dd>
+              </div>
+              <div class="flex justify-between gap-4">
+                <dt class="text-gray-500">Fee</dt>
+                <dd>{{ truthcoinDepositReview.feeSatoshis }} szats</dd>
+              </div>
+              <div class="flex justify-between gap-4">
+                <dt class="text-gray-500">Change back</dt>
+                <dd>{{ satsToBtc(truthcoinDepositReview.changeSatoshis) }}</dd>
+              </div>
+            </dl>
+            <p class="mt-2 text-gray-500">
+              CTIP-spending deposit (M5) into slot 13, held in the L1 escrow
+              until the Hivemind chain is live. If another deposit advances
+              the treasury before this confirms, the node rejects the
+              broadcast — re-review to retry with a fresh CTIP.
+            </p>
+            <div class="mt-3 flex gap-2">
+              <button
+                :disabled="truthcoinDepositBusy"
+                class="rounded-lg bg-ecash-600 px-4 py-2 text-sm font-bold text-white hover:bg-ecash-500 disabled:bg-gray-800 disabled:text-gray-600"
+                @click="broadcastTruthcoinDeposit"
+              >
+                Broadcast deposit
+              </button>
+              <button
+                :disabled="truthcoinDepositBusy"
+                class="rounded-lg border border-gray-700 px-4 py-2 text-sm font-semibold text-gray-200 hover:bg-gray-800"
+                @click="truthcoinDepositReview = null"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+
+          <p
+            v-if="platform.id === 'truthcoin' && truthcoinDepositReceiptTxid"
+            class="mt-3 break-all rounded bg-ecash-950/40 p-3 font-mono text-xs text-ecash-400"
+          >
+            Deposit broadcast: {{ truthcoinDepositReceiptTxid }}
+          </p>
 
           <div
             v-if="platform.id === 'zside' && zsideDepositReview"

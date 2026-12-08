@@ -1011,6 +1011,107 @@ describe("PlatformDetailView.vue", () => {
     expect(wrapper.text()).not.toContain("Deposit ready — review before broadcast");
   });
 
+  it("builds, reviews, and broadcasts a Truthcoin deposit end-to-end (mocked, signet)", async () => {
+    await seedTestWallet();
+    setWalletNetwork("signet");
+    // The live slot-13 CTIP shape (the uncredited 2 ECX deposit).
+    mockGetCtip.mockResolvedValue({
+      txid: "1058f9e4a9dc08ee45c63db1df732d537fd45f3b1d6daf11535b34c4b62a831e",
+      vout: 0,
+      valueSats: 200000000n,
+    });
+    const keyScript = bytesToHex(deriveSigningKey(TEST_MNEMONIC, "signet", 0).scriptPubKey);
+    mockGetL1Utxos.mockResolvedValue({
+      chainId: "signet",
+      address: "tb1qtest",
+      utxos: [
+        {
+          chainId: "signet",
+          address: "tb1qtest",
+          txid: "7d10f8714839cf6f840792348ba0b3dbbaabdf9ae28b8c58df0ec306496b6fcc",
+          vout: 1,
+          valueSats: 900000n,
+          scriptPubKey: keyScript,
+          isCoinbase: false,
+          confirmations: 10,
+          blockHeight: 1000,
+        },
+      ],
+      truncated: false,
+    });
+    mockBroadcastTransaction.mockResolvedValue({
+      chainId: "signet",
+      txid: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      accepted: true,
+      broadcastAt: 1,
+    });
+
+    const wrapper = await mountPlatform("/platforms/truthcoin");
+    await openMenu(wrapper);
+    const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
+    await parentChain!.trigger("click");
+    await flushPromises();
+
+    // The transparent address is the PARITY VECTOR for the seeded test
+    // mnemonic at the FIRST ISSUED index 1 (truthcoin-keys.test.ts pins
+    // the derivation; index 0 is the reserved voter address).
+    expect(wrapper.text()).toContain("TMCi4dtasbUgeyxcbAFQ682rUxp");
+    const wrapperInput = wrapper.findAll("input").find(
+      (i) => (i.element as HTMLInputElement).value ===
+        "s13_TMCi4dtasbUgeyxcbAFQ682rUxp_7ef0ed",
+    );
+    expect(wrapperInput).toBeDefined();
+    // The honest not-live banner.
+    expect(
+      wrapper.find('[data-test="truthcoin-chain-not-live"]').text(),
+    ).toContain("not live yet");
+
+    const amountInput = wrapper.findAll("input").find(
+      (i) => (i.element as HTMLInputElement).placeholder === "0.00000000" && !i.attributes().disabled,
+    );
+    expect(amountInput).toBeDefined();
+    await amountInput!.setValue("0.001");
+
+    const reviewBtn = wrapper.findAll("button").find((b) => b.text() === "Review deposit");
+    await reviewBtn!.trigger("click");
+    await flushPromises();
+
+    expect(mockGetCtip).toHaveBeenCalledWith("signet", 13);
+    expect(wrapper.text()).toContain("Deposit ready — review before broadcast");
+    expect(wrapper.text()).toContain("Deposit0.001");
+
+    const broadcastBtn = wrapper.findAll("button").find((b) => b.text() === "Broadcast deposit");
+    await broadcastBtn!.trigger("click");
+    await flushPromises();
+
+    expect(mockBroadcastTransaction).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain(
+      "Deposit broadcast: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    );
+    // Restore the suite's mainnet fixture.
+    setWalletNetwork("mainnet");
+  });
+
+  it("tells mainnet wallets that Truthcoin is signet-only", async () => {
+    await seedTestWallet();
+    const wrapper = await mountPlatform("/platforms/truthcoin");
+    await openMenu(wrapper);
+    const parentChain = wrapper.findAll("button").find((b) => b.text() === "Parent Chain");
+    await parentChain!.trigger("click");
+    await flushPromises();
+
+    const amountInput = wrapper.findAll("input").find(
+      (i) => (i.element as HTMLInputElement).placeholder === "0.00000000" && !i.attributes().disabled,
+    );
+    await amountInput!.setValue("0.001");
+    const reviewBtn = wrapper.findAll("button").find((b) => b.text() === "Review deposit");
+    await reviewBtn!.trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Truthcoin is signet-only");
+    expect(mockBroadcastTransaction).not.toHaveBeenCalled();
+  });
+
   it("tells signet wallets that zSide is mainnet-only", async () => {
     await seedTestWallet();
     setWalletNetwork("signet");
