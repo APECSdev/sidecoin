@@ -19,7 +19,7 @@ import {
   type UtxosResult,
   type GetUtxosParams,
 } from "@sidecoin/api-client";
-import { scriptPubKeyFromAddress } from "@sidecoin/shared";
+import { scriptPubKeyFromAddress, type L1TxStatus } from "@sidecoin/shared";
 import type { Ctip } from "@sidecoin/shared";
 
 export type { Ctip };
@@ -615,6 +615,70 @@ async function esploraBroadcast(
 // `network` defaults to "signet" for back-compat.
 
 /** Fetch raw transaction hex by txid from the L1 block explorer. */
+/** Tier-A deposit tracker: the L1 leg of an M5 deposit (owner GO
+ * 2026-12-01). GET /tx/{txid} — 404 means neither in a block nor in the
+ *  mempool (evicted): the tracker reads "dropped" after a grace. */
+export async function getL1TxStatus(
+  txid: string,
+  network: L1Network = "signet",
+): Promise<L1TxStatus> {
+  const base = esploraBase(network);
+  const res = await globalThis.fetch(`${base}/tx/${txid}`);
+  if (res.status === 404) {
+    return { known: false, confirmed: false, blockHeight: null, blockTime: null };
+  }
+  if (!res.ok) {
+    throw new Error(
+      `Failed to fetch tx status ${txid}: HTTP ${res.status} ${res.statusText}`,
+    );
+  }
+  const tx = (await res.json()) as {
+    status?: { confirmed?: boolean; block_height?: number | null; block_time?: number | null };
+  };
+  const st = tx.status ?? {};
+  return {
+    known: true,
+    confirmed: st.confirmed === true,
+    blockHeight: typeof st.block_height === "number" ? st.block_height : null,
+    blockTime: typeof st.block_time === "number" ? st.block_time : null,
+  };
+}
+
+/** Tier-A deposit tracker: the current L1 tip (the running confirmation
+ *  count). Plain text, e.g. "986045". */
+export async function getL1TipHeight(network: L1Network = "signet"): Promise<number | null> {
+  const base = esploraBase(network);
+  const res = await globalThis.fetch(`${base}/blocks/tip/height`);
+  if (!res.ok) return null;
+  const text = (await res.text()).trim();
+  const height = Number.parseInt(text, 10);
+  return Number.isFinite(height) ? height : null;
+}
+
+/** Tier-A deposit tracker: the L2 leg for THUNDER — the sidechain credit
+ * keyed by the MAINCHAIN txid, read through OUR adapter's
+ * /v1/thunder/deposit/{txid} proxy (CORS-open, live-verified
+ * 2026-12-01: deposit 19e1cbd8… answers its credit at block 431). */
+export async function getThunderDepositCredit(
+  txid: string,
+): Promise<{ credited: boolean; sidechainBlockHeight: number | null }> {
+  const base = `${_apiBaseUrl || DEFAULT_BASE_URL}/thunder`;
+  const res = await globalThis.fetch(`${base}/deposit/${txid}`);
+  if (!res.ok) {
+    return { credited: false, sidechainBlockHeight: null };
+  }
+  const rows = (await res.json()) as unknown;
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return { credited: false, sidechainBlockHeight: null };
+  }
+  const first = rows[0] as { status?: { block_height?: number | null } } | undefined;
+  const height = first?.status?.block_height;
+  return {
+    credited: true,
+    sidechainBlockHeight: typeof height === "number" ? height : null,
+  };
+}
+
 export async function getRawTransaction(
   txid: string,
   network: L1Network = "signet",
@@ -643,18 +707,20 @@ export async function getRawTransaction(
 // enforcer (drivechain.dev/config services.enforcer) over Connect JSON.
 
 /**
- * Public CUSF-enforcer Connect endpoints per L1 network (drivechain.dev/config
- * services.enforcer). Mainnet entry live-verified 2026-11-28
- * (seed.ecash.eu.com/enforcer, drivechain.dev/config ecash network).
+ * The sidecoin-api enforcer CTIP proxy — the ONE CORS-open surface for
+ * the live treasury read. The public CUSF enforcers themselves (signet
+ * enforcer.signet.drivechain.info, mainnet seed.ecash.eu.com/enforcer —
+ * drivechain.dev/config services.enforcer, mainnet entry live-verified
+ * 2026-11-28) serve NO CORS headers, so the browser wallet reads the
+ * CTIP through our Worker (sidecoin-api src/routes/enforcer.ts, deployed
+ * 439f2105): POST {network, sidechainNumber} -> the network-appropriate
+ * enforcer, envelope passed back verbatim.
  */
-const ENFORCER_BASES: Record<L1Network, string> = {
-  signet: "https://enforcer.signet.drivechain.info",
-  mainnet: "https://seed.ecash.eu.com/enforcer",
-};
+const ENFORCER_CTIP_PROXY_URL = "https://sidecoin.app/v1/enforcer/ctip";
 
 /**
- * Fetch the sidechain's current treasury UTXO (CTIP) via the enforcer's
- * GetCtip Connect JSON route.
+ * Fetch the sidechain's current treasury UTXO (CTIP) via the adapter's
+ * enforcer proxy.
  *
  * BYTE ORDER (live-verified 2026-11-28, both live enforcers): the response
  * txid hex IS display order — served as-is, NO reversal (an earlier note
@@ -669,27 +735,22 @@ const ENFORCER_BASES: Record<L1Network, string> = {
  * chain's CURRENT CTIP value at confirmation, so a stale CTIP (another
  * deposit landing in between) makes the transaction invalid.
  *
- * ⚠️ BROWSER GAP: neither live enforcer sends CORS headers, so in the
- * deployed wallet this fetch only succeeds where CORS does not apply
- * (tests/node). A browser deployment needs the CTIP served from a
- * CORS-open surface (proxy) — tracked separately.
+ * The BROWSER GAP (the enforcers' missing CORS) closed 2026-12-08 by the
+ * adapter route — this function now calls it, so the deployed wallet's
+ * deposit flows (Thunder, BitNames, zSide, Truthcoin-prep) read the
+ * treasury from the browser successfully. The desktop/mobile api copies
+ * must be synced to this transport in the same change when they pick it
+ * up.
  *
  * @throws Error with the enforcer's message on failure, or when the chain
  *         reports no CTIP yet (empty treasury).
  */
 export async function getCtip(network: L1Network, slot: number): Promise<Ctip> {
-  const base = ENFORCER_BASES[network];
-  if (!base) {
-    throw new Error(`No enforcer endpoint configured for network "${network}".`);
-  }
-  const res = await globalThis.fetch(
-    `${base}/cusf.mainchain.v1.ValidatorService/GetCtip`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ sidechainNumber: slot }),
-    },
-  );
+  const res = await globalThis.fetch(ENFORCER_CTIP_PROXY_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ network, sidechainNumber: slot }),
+  });
   const text = await res.text();
   let body: unknown = null;
   if (text.trim()) {
