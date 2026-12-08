@@ -62,3 +62,13 @@ export type {
   ZsidePrivateKey,
   ZsideSigningKey,
 } from "./zside";
+
+// Truthcoin (slot 13, signet — Hivemind) — namespace export (Metro-safe,
+// same pattern) + the curated flat TYPES. All value names are
+// truthcoin-prefixed.
+import * as truthcoinNamespace from "./truthcoin";
+export { truthcoinNamespace as truthcoin };
+export type {
+  TruthcoinPrivateKey,
+  TruthcoinSigningKey,
+} from "./truthcoin";
