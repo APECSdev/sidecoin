@@ -299,7 +299,15 @@ jobs:
         run: pnpm --filter @sidecoin/shared build
 
       - name: Test Mobile
-        run: pnpm --filter @sidecoin/mobile test
+        # --maxWorkers=2: the documented mitigation (AGENTS.md) for the
+        # PlatformDetailScreen cold-start flake — its first test can hit
+        # the real-BIP-39 PBKDF2 cold start under parallel workers and
+        # exceed the 5s cap (struck twice consecutively on 2026-12-09;
+        # 462/463 green both times, same test, same 5.3-5.5s timing,
+        # mobile tree untouched by the triggering change). Two workers
+        # keep the cold starts off the critical path; the suite is
+        # serial-friendly (the same rule runs locally under host load).
+        run: pnpm --filter @sidecoin/mobile test -- --maxWorkers=2
 
   # ── Web — Landing Site (standalone, labeled job) ─────────
   #
