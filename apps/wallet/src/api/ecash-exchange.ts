@@ -8,10 +8,19 @@
 // swap operator: the user sends sidechain coins to a per-order deposit
 // address, the exchange credits after N confirmations and pays ECX on
 // the mainchain from its own inventory (5% flat fee at the time of
-// writing). Their API serves NO CORS, so every call goes through our
-// adapter proxy (sidecoin-api src/routes/ecash-exchange.ts, deployed
-// 4df32cff) under our own origin — the four fixed paths below are the
-// wallet's entire surface.
+// writing).
+//
+// TRANSPORT (owner order 2026-12-08): BROWSER-DIRECT. The operator
+// turned CORS on between our 2026-12-07 review and 2026-12-08 — live-
+// verified: every path answers `access-control-allow-origin: *`, and
+// the POST preflight (204) allows exactly our two headers (Content-Type,
+// Accept) + methods GET/POST/OPTIONS, max-age 600. Same treatment as
+// Esplora, eCash Farm, the faucet, and the relays (CORS-open + no
+// secrets -> direct). Our adapter proxy (sidecoin-api
+// src/routes/ecash-exchange.ts, deployed 4df32cff) stays deployed as
+// the fallback: if the operator ever flips CORS back off, re-point this
+// one constant at https://sidecoin.app/v1/ecash-exchange and the four
+// paths work unchanged (the proxy is a verbatim passthrough).
 //
 // Live-verified contracts (probed 2026-12-07):
 //   GET  /market        -> {network:"ecash-mainnet", chains[], pairs[]}
@@ -21,8 +30,8 @@
 //                          awaiting_deposit -> credited -> paid | failed |
 //                          expired)
 
-/** The wallet's adapter proxy (CORS-open under our own origin). */
-export const ECASH_EXCHANGE_BASE = "https://sidecoin.app/v1/ecash-exchange";
+/** The operator's API, browser-direct (CORS-open, verified 2026-12-08). */
+export const ECASH_EXCHANGE_BASE = "https://api.ecash.exchange/api";
 
 /** Sidechain ids the exchange operates on ("ecx" is its mainchain id). */
 export type ExchangeSidechainId = "thunder" | "flush" | "sidepot" | "zside";

@@ -57,9 +57,19 @@ Pairs (all enabled, all one-way sidechain→ECX, all feeBps 500 = 5% flat,
 min 0.01 / max 10 ECX per order): thunder-ecx, flush-ecx, sidepot-ecx,
 zside-ecx. "ECX to sidechain is not offered yet."
 
-**CORS: NONE** — no access-control-allow-origin on the API. Browser-direct
-calls from sidecoin.app are blocked → the integration needs an adapter proxy
-route (sidecoin-api), same pattern as flush.markets. Model file:
+**CORS: NONE at review time (2026-12-07) → FLIPPED ON by the operator within
+~24h, and we went BROWSER-DIRECT (owner order 2026-12-08).** Live re-probe
+2026-12-08: every path answers `access-control-allow-origin: *`, the POST
+preflight (204) allows exactly our two headers (Content-Type, Accept) +
+GET/POST/OPTIONS, max-age 600 — the same treatment as Esplora / eCash Farm /
+the faucet (CORS-open + no secrets → direct). The wallet client base is now
+`https://api.ecash.exchange/api` (pinned by EcashExchangeApi.test.ts); the
+adapter route STAYS DEPLOYED as the documented fallback — if the operator
+flips CORS off again, re-point the one constant at
+`https://sidecoin.app/v1/ecash-exchange` (verbatim passthrough, zero other
+changes). The 2026-12-07-era note said an adapter was needed; that reason has
+evaporated — recorded here because stale transport facts are how regressions
+get re-introduced. Model file:
 `/Workspace/apecsdev/sidecoin-api/src/routes/bitnames.ts` (POST passthrough
 + 405/405 subpath handling) — the market/wallet/swaps routes are plain GETs
 plus one POST.
