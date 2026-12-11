@@ -278,6 +278,12 @@ function onFusionEvent(event: FusionRunnerEvent): void {
     publish({
       status: event.status,
       statusDetail: event.detail ?? null,
+      // A status change is progress — the last cycle's warning is stale
+      // by definition. Without this the "Tier Fits No Coin Set" banner
+      // sat on the screen through a successful join/register/complete
+      // (caught on the 2026-12-11 demo take: the round finished with a
+      // red warning still claiming no coin set fits).
+      error: null,
       // Owner order 2026-12-06: "Done" is terminal — the machine is not
       // running anymore. The running flag + the screen timers follow it
       // (the frozen "Status: Done" panel must not look like a live
@@ -291,6 +297,7 @@ function onFusionEvent(event: FusionRunnerEvent): void {
     publish({
       feed: [{ id: feedCounter, text: event.text, at: Date.now() }, ...state.feed].slice(0, FEED_DEPTH),
       lastEvent: { kind: "fusion-feed", id: feedCounter },
+      error: null,
     });
     return;
   }
@@ -305,6 +312,7 @@ function onFusionEvent(event: FusionRunnerEvent): void {
     publish({
       feed: [entry, ...state.feed].slice(0, FEED_DEPTH),
       lastEvent: { kind: "fusion-complete", id: feedCounter },
+      error: null,
     });
     return;
   }

@@ -184,6 +184,39 @@ describe("incognito controller — fusion first", () => {
     setIncognitoEnabled(false);
   });
 
+  it("clears a stale warning when the machine progresses (status/feed/complete)", async () => {
+    setIncognitoEnabled(true);
+    await until(() => mockRunnerInstances.length === 1);
+    const emit = mockRunnerInstances[0]!.deps.emit as (event: unknown) => void;
+
+    emit({
+      kind: "error",
+      message: "Tier Fits No Coin Set — Oversize Coins Split; Next Cycle Fuses the Fragments",
+    });
+    expect(getIncognitoState().error).toContain("Tier Fits No Coin Set");
+
+    // The next status change is progress — the banner must not linger
+    // over a successful join (the 2026-12-11 demo-take catch).
+    emit({ kind: "status", status: "Joining", detail: "0.02 Pool 0.02 ECX" });
+    expect(getIncognitoState().error).toBeNull();
+
+    emit({ kind: "error", message: "relay unreachable" });
+    expect(getIncognitoState().error).toContain("relay unreachable");
+    emit({ kind: "feed", text: "Received 23 Nonce Points." });
+    expect(getIncognitoState().error).toBeNull();
+
+    emit({ kind: "error", message: "relay unreachable" });
+    emit({
+      kind: "complete",
+      txidHex: "cd".repeat(32),
+      feeSats: 45_225n,
+      explorerUrl: "https://explorer.signet.drivechain.info/tx/cd",
+    });
+    expect(getIncognitoState().error).toBeNull();
+
+    setIncognitoEnabled(false);
+  });
+
   it("resume re-engages the runner when the toggle was left ON", async () => {
     setIncognitoEnabled(true);
     await until(() => mockRunnerInstances.length === 1);
