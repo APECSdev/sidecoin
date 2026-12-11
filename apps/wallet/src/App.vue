@@ -49,6 +49,15 @@ function handleThemeChanged() {
   walletTheme.value = getWalletTheme();
 }
 
+/** The unlock hooks: refresh the sidebar network label (it rendered while
+ *  the wallet was still locked, when loadWallet() returns null — the label
+ *  stayed on the "Mainnet" default for the whole session) and re-arm the
+ *  Incognito machine. */
+function handleWalletUnlock() {
+  refreshWalletNetwork();
+  resumeIncognitoIfEnabled();
+}
+
 onMounted(() => {
   walletTheme.value = getWalletTheme();
   refreshWalletNetwork();
@@ -65,13 +74,13 @@ onMounted(() => {
   window.addEventListener(WALLET_NETWORK_EVENT, refreshWalletNetwork);
   // The unlock re-arm (the web's answer to the mobile's keyguard retry):
   // the fusion machine arms the moment the password opens the wallet.
-  window.addEventListener(WALLET_UNLOCK_EVENT, resumeIncognitoIfEnabled);
+  window.addEventListener(WALLET_UNLOCK_EVENT, handleWalletUnlock);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener(THEME_EVENT, handleThemeChanged);
   window.removeEventListener(WALLET_NETWORK_EVENT, refreshWalletNetwork);
-  window.removeEventListener(WALLET_UNLOCK_EVENT, resumeIncognitoIfEnabled);
+  window.removeEventListener(WALLET_UNLOCK_EVENT, handleWalletUnlock);
 });
 </script>
 

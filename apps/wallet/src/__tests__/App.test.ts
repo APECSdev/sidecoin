@@ -11,7 +11,7 @@ import { createPinia } from "pinia";
 import { defineComponent, h } from "vue";
 import App from "../App.vue";
 import { THEME_STORAGE_KEY } from "../theme";
-import { saveWallet } from "../keystore";
+import { saveWallet, lockWallet, unlockWallet } from "../keystore";
 
 function createStubComponent(name: string) {
   return defineComponent({
@@ -157,6 +157,23 @@ describe("App.vue", () => {
     const wrapper = await mountApp();
     const badge = wrapper.find('[data-test="sidebar-network-badge"]');
     expect(badge.text()).toContain("Mainnet");
+  });
+
+  it("refreshes the sidebar badge to Signet when a signet wallet unlocks", async () => {
+    await saveWallet(
+      "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      "test-password-123",
+      "signet",
+    );
+    lockWallet();
+    const wrapper = await mountApp();
+    const badge = wrapper.find('[data-test="sidebar-network-badge"]');
+    // The badge renders while the wallet is still locked — loadWallet()
+    // returns null, so it shows the Mainnet default until the unlock event.
+    expect(badge.text()).toContain("Mainnet");
+    await unlockWallet("test-password-123");
+    await wrapper.vm.$nextTick();
+    expect(badge.text()).toContain("Signet");
   });
 
   it("renders the mobile network badge in the top bar", async () => {
