@@ -580,12 +580,12 @@ async function reviewTruthcoinDeposit() {
   }
   if (wallet.network !== "signet") {
     truthcoinDepositFlowError.value =
-      `Truthcoin is signet-only (slot 13 is a proposed sidechain — no mainnet slot exists); the wallet is on "${wallet.network}" — switch networks in Settings first.`;
+      `Hivemind is signet-only (slot 13 is a proposed sidechain — no mainnet slot exists); the wallet is on "${wallet.network}" — switch networks in Settings first.`;
     return;
   }
   if (!truthcoinAddress.value || !truthcoinDepositAddress.value) {
     truthcoinDepositFlowError.value =
-      "Truthcoin address not derived yet — try again in a moment.";
+      "Hivemind address not derived yet — try again in a moment.";
     return;
   }
 
@@ -2272,12 +2272,13 @@ function openBitNamesMessages(contactName: string) {
           <div
             v-if="platform.id === 'truthcoin' && truthcoinDepositAddress"
             class="mt-3 rounded border border-yellow-500/40 bg-yellow-500/10 p-3 text-xs leading-5 text-yellow-400"
-            data-test="truthcoin-chain-not-live"
+            data-test="truthcoin-chain-status"
           >
-            The Hivemind signet chain is not live yet — a deposit is held
-            safely in the L1 escrow and credits once the chain starts
-            following the mainchain. Only fund what you are comfortable
-            waiting for.
+            The Hivemind signet chain is LIVE and follows the mainchain. A
+            deposit credits on the chain once it confirms on L1 and Hivemind
+            follows past your deposit block — the chain is caught up, so
+            that is usually within a block or two. It is a young chain:
+            only fund what you are comfortable waiting for.
           </div>
 
           <p
@@ -2570,10 +2571,11 @@ function openBitNamesMessages(contactName: string) {
               </div>
             </dl>
             <p class="mt-2 text-gray-500">
-              CTIP-spending deposit (M5) into slot 13, held in the L1 escrow
-              until the Hivemind chain is live. If another deposit advances
-              the treasury before this confirms, the node rejects the
-              broadcast — re-review to retry with a fresh CTIP.
+              CTIP-spending deposit (M5) into slot 13, credited on the
+              Hivemind chain as it follows the mainchain past your deposit
+              block. If another deposit advances the treasury before this
+              confirms, the node rejects the broadcast — re-review to retry
+              with a fresh CTIP.
             </p>
             <div class="mt-3 flex gap-2">
               <button

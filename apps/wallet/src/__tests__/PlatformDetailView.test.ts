@@ -1011,14 +1011,16 @@ describe("PlatformDetailView.vue", () => {
     expect(wrapper.text()).not.toContain("Deposit ready — review before broadcast");
   });
 
-  it("builds, reviews, and broadcasts a Truthcoin deposit end-to-end (mocked, signet)", async () => {
+  it("builds, reviews, and broadcasts a Hivemind (Truthcoin) deposit end-to-end (mocked, signet)", async () => {
     await seedTestWallet();
     setWalletNetwork("signet");
-    // The live slot-13 CTIP shape (the uncredited 2 ECX deposit).
+    // The LIVE slot-13 CTIP shape (verified 2026-12-15: 21e03dc4…, 1.21
+    // ECX = 121,000,000 sats, seq 2 — the chain went LIVE; receipts in
+    // docs/HANDOFF-SIDECOIN-20261215-TRUTHCOIN-LIVE.md).
     mockGetCtip.mockResolvedValue({
-      txid: "1058f9e4a9dc08ee45c63db1df732d537fd45f3b1d6daf11535b34c4b62a831e",
+      txid: "21e03dc4ab8dffb838b055a6624f10c7658c9663787297ec9cb6e2da18aa2d0f",
       vout: 0,
-      valueSats: 200000000n,
+      valueSats: 121000000n,
     });
     const keyScript = bytesToHex(deriveSigningKey(TEST_MNEMONIC, "signet", 0).scriptPubKey);
     mockGetL1Utxos.mockResolvedValue({
@@ -1061,10 +1063,11 @@ describe("PlatformDetailView.vue", () => {
         "s13_TMCi4dtasbUgeyxcbAFQ682rUxp_7ef0ed",
     );
     expect(wrapperInput).toBeDefined();
-    // The honest not-live banner.
+    // The honest LIVE-status banner (the chain went live 2026-12-15 —
+    // the old not-live/escrow copy was retired with it).
     expect(
-      wrapper.find('[data-test="truthcoin-chain-not-live"]').text(),
-    ).toContain("not live yet");
+      wrapper.find('[data-test="truthcoin-chain-status"]').text(),
+    ).toContain("is LIVE and follows the mainchain");
 
     const amountInput = wrapper.findAll("input").find(
       (i) => (i.element as HTMLInputElement).placeholder === "0.00000000" && !i.attributes().disabled,
@@ -1092,7 +1095,7 @@ describe("PlatformDetailView.vue", () => {
     setWalletNetwork("mainnet");
   });
 
-  it("tells mainnet wallets that Truthcoin is signet-only", async () => {
+  it("tells mainnet wallets that Hivemind is signet-only", async () => {
     await seedTestWallet();
     const wrapper = await mountPlatform("/platforms/truthcoin");
     await openMenu(wrapper);
@@ -1108,7 +1111,7 @@ describe("PlatformDetailView.vue", () => {
     await reviewBtn!.trigger("click");
     await flushPromises();
 
-    expect(wrapper.text()).toContain("Truthcoin is signet-only");
+    expect(wrapper.text()).toContain("Hivemind is signet-only");
     expect(mockBroadcastTransaction).not.toHaveBeenCalled();
   });
 
