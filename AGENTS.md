@@ -496,7 +496,7 @@ adb -s <serial> shell am start -n app.sidecoin/.MainActivity
 ```
 
 - Pixel 5 serial: `0C151FDD400648` (Android 14; ROOTED + wiped 2026-11).
-- `applicationId app.sidecoin`, `versionCode 20261130`, `versionName 26.11.30`,
+- `applicationId app.sidecoin`, `versionCode 20261215`, `versionName 26.12.15`,
   minSdk 24, compileSdk/targetSdk 35, RN 0.81.1 / React 19.1.0, NDK
   `27.1.12297006`, Kotlin 2.0.21, Gradle 8.13. Release APK ~29 MB (26.10.5)
   after dropping quick-crypto/nitro/OpenSSL and NativeWind; earlier: 35 MB in
@@ -1802,3 +1802,53 @@ re-capture the five stills (dashboard, Platforms hub, BitNames, Flush,
 Hivemind) + the Home→Platforms→BitNames clip, re-read the two live numbers
 (the dashboard balance bullet, the Flush escrow bullet), and re-run the
 pipeline: narrate → render → timing → assemble → mux → vtt.
+
+--- OPERATIONAL ADDENDUM — session end 2026-12-15, SECOND session (HIVEMIND balance read + UI/UX pass + versioning rule) ---
+
+FULL HANDOFF: read docs/HANDOFF-SIDECOIN-20261215-HIVEMIND-UI-SESSIONEND.md
+FIRST in every next session. It supersedes the prior 2026-12-15
+session-end doc's NEXT-MISSION (that mission is DONE) and carries all
+receipts: commits, the orch-1 truthcoin plumbing, the card-law orders,
+the golden vectors, and the versioning incident.
+
+STATE (all live-verified):
+- The Hivemind balance-read path is COMPLETE end-to-end: sidecoin-api
+  `POST /v1/truthcoin` (22-method read-only allowlist, wallet methods
+  403 — the single-port node makes the allowlist the security
+  boundary) behind `truthcoin.sidecoin.app` (CF tunnel
+  bc5ecebb-959b-4c59-a322-0b639d1ac983 → orch-1 caddy `truthcoin-cors`
+  :6014 → container :6013); the wallet balance card (published) and
+  the mobile port (balance card + chain metrics + s13_ two-step M5
+  deposit, signet-only, index-1 receive derivation).
+- The mobile Platforms card law (owner orders, FINAL): canonical order
+  BitNames → Thunder → Flush → Hivemind → zSide; per-card accent
+  identity; last-activity sort; CATEGORY top-right on every card;
+  status labels MAINNET-ONLY (registry truth — on Signet NO labels at
+  all); an ACTIVE tag never renders anywhere; slot # bottom-right; the
+  whole card is the tap target (no Open platform button); the detail
+  hero pill is mainnet-only too. Commits c3a1f1a → 5d26baa → f7879a5
+  (the interim app-data "active" flip was REVERTED — registry is the
+  status source, the render gates on network). The wallet/desktop
+  lists were restored to upstream — card-law parity there is an owner
+  decision, not started.
+- The wallet network model on mobile is "signet" | "mainnet" (default
+  mainnet; betanet is retired — stale docs said otherwise).
+- The VERSIONING rule (see the Monotonic-install caveat above, owner
+  order 2026-12-15, binding): 8-digit YYYYMMDD always, never bumped in
+  dev, equal-code `adb install -r` overwrites in place (verified live
+  3×), codes move only at published-release time, 10-digit counter
+  codes are a one-way door and are banned for dev builds. The phone
+  was UNINSTALLED (wallet data wiped — the owner restores the seed)
+  and reinstalled at the clean `20261215` / `26.12.15`.
+- Honest absences: the chain has ZERO real markets (market_list → [];
+  5,250 empty "Created" shells) — no market UI content exists by
+  design; the "Q2 Y2014" voting-period label is the node's
+  period_to_name bookkeeping (genesis anchored in Bitcoin's 2009 era),
+  not a real-world date.
+
+NEXT (in order): owner restores the seed on the phone (the Hivemind
+balance card then reads the real credit; any other seed reads an honest
+0.00) → market UI arc only when real markets exist (adapter already
+allowlists the reads) → zz-* harness drift cleanup → the showcase
+video RE-CAPTURE (this session's card redesign changed the Platforms
+hub + BitNames + Hivemind screens the video features).

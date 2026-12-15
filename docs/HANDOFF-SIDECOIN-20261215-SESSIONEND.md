@@ -1,5 +1,11 @@
 # Handoff — session end 2026-12-15 — READ THIS FIRST in the next session
 
+> STATUS 2026-12-15 (second session): the NEXT-MISSION below (the Hivemind
+> balance-read path) is DONE, live, and superseded by
+> docs/HANDOFF-SIDECOIN-20261215-HIVEMIND-UI-SESSIONEND.md — read THAT one
+> first. This doc's other content (Backbone 0.2.10, ecash.exchange, watch
+> items) remains current.
+
 Owner orders this session, all completed + CI-green: (1) ecash.exchange
 went BROWSER-DIRECT (their operator turned CORS on); (2) the Backbone
 v0.2.10 upgrade shipped ahead of L2L's ASERT DAA hard-fork; (3) the

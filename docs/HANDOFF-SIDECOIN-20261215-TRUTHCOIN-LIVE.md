@@ -1,5 +1,10 @@
 # Handoff — Truthcoin/Hivemind signet is LIVE (2026-12-15): CTIP confirmed, node synced, integration TODO
 
+> STATUS 2026-12-15 (second session): the integration TODO below (balance
+> read path + client surfaces) is COMPLETE — adapter route, dedicated
+> hostname, wallet + mobile surfaces all live. Full receipts in
+> docs/HANDOFF-SIDECOIN-20261215-HIVEMIND-UI-SESSIONEND.md.
+
 Owner ask 2026-12-15: "Hivemind (aka Truthcoin) should be going live soon
 — review and confirm if its CTIP is now available; if so, what do we need
 to do to complete the integration?" Answer: **YES — the CTIP is live and
