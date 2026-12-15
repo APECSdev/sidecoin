@@ -142,9 +142,20 @@ describe("Platforms view", () => {
     expect(activeMatches!.length).toBeGreaterThanOrEqual(9);
   });
 
-  it("should show 'Proposed' badges for the signet-live proposals", async () => {
+  it("does not tag BitNames or Hivemind as Proposed — both are signet-live (owner order 2026-12-15)", async () => {
     const wrapper = await mountPlatforms();
     await expandMore(wrapper);
+    const cards = wrapper.findAll(".rounded-medium");
+    const cardByName = (name: string) => cards.find((c) => c.text().includes(name));
+    const bitnames = cardByName("BitNames");
+    expect(bitnames).toBeTruthy();
+    expect(bitnames!.text()).toContain("Active");
+    expect(bitnames!.text()).not.toContain("Proposed");
+    const hivemind = cardByName("Hivemind");
+    expect(hivemind).toBeTruthy();
+    expect(hivemind!.text()).toContain("Active");
+    expect(hivemind!.text()).not.toContain("Proposed");
+    // The chains that are genuinely not live keep their Proposed tags.
     expect(wrapper.text()).toContain("Proposed");
   });
 });
