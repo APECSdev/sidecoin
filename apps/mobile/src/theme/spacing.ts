@@ -47,13 +47,13 @@ export type SpaceToken = keyof typeof SPACE;
 
 /**
  * Screen side margins — THE owner density knob for the app's first
- * padding level. m3.material.io's compact spec said 16dp ("Margins are
- * 16dp from the leading and trailing edge of the window"); the owner
- * overrode it 2026-12-15 (16 → 12 → "not ENOUGH" → 6). Every surface
- * that adopts it reads this constant — a future retune is a one-line
- * change here.
+ * padding level. m3.material.io's compact spec said 16dp; the owner
+ * overrode it 2026-12-15 (16 → 12 → "not ENOUGH" → 6 → 3). 3 is an
+ * OFF-LADDER value — an explicit owner-stated exception (the ladder
+ * has 2 and 4). Every surface that adopts it reads this constant — a
+ * future retune is a one-line change here.
  */
-export const SCREEN_GUTTER = SPACE[75];
+export const SCREEN_GUTTER = 3;
 
 /** Top padding below the status-bar inset (the shared Screen shell). */
 export const SCREEN_TOP = SPACE[200];
@@ -64,11 +64,12 @@ export const SCREEN_BOTTOM = SPACE[300];
 /**
  * Card content inset — THE owner density knob for the app's second
  * padding level. m3.material.io's cards spec said 16dp (and the
- * dashboard's local override was 24); the owner ordered 8 on
- * 2026-12-15. Every surface that adopts it reads this constant — a
- * future retune is a one-line change here.
+ * dashboard's local override was 24); the owner walked it 24 → 16 →
+ * 8 → 6 on 2026-12-15, and may switch it back to 8 (SPACE[100]) after
+ * the device review. Every surface that adopts it reads this constant
+ * — a future retune is a one-line change here.
  */
-export const CARD_INSET = SPACE[100];
+export const CARD_INSET = SPACE[75];
 
 /** "Padding between cards: 8dp max" (same cards spec table). */
 export const CARD_GAP_MAX = SPACE[100];
