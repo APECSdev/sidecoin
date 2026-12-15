@@ -262,8 +262,13 @@ Platforms → BitNames.
 
 - Production RPC exposure (§2.3) — tunnel+Access vs dev-only.
 - Enforcer L1 wallet custody (~80M sats seed on orch-1).
-- Truthcoin slot-13 sync (registry P2P seed `node.signet.drivechain.info:4013`
-  QUIC untried; deposit `1058f9e4…` confirmed on L1, uncredited on chain).
+- Truthcoin slot-13: RESOLVED 2026-12-15 — the chain IS LIVE (3036+ sidechain
+  blocks, zero mainchain lag; registry seed `node.signet.drivechain.info:4013`
+  works). Our `1058f9e4…` deposit (0.20 ECX, block 2070) is INGESTED (the chain
+  followed far past it); the live CTIP is `21e03dc4…` 1.21 ECX seq 2. The
+  orch-1 node is synced + durable (seed dialer service). Full receipts + the
+  remaining wallet work (banner removal, balance read path):
+  docs/HANDOFF-SIDECOIN-20261215-TRUTHCOIN-LIVE.md.
 - BitNameUpdate builder (name-data management) in shared + UI.
 - Mobile/desktop parity for the console + the tab-strip layout order.
 - AGENTS.md orch-1 hardware note is STALE (says 2 vCPU/1.9G; actual box

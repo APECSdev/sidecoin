@@ -2296,10 +2296,12 @@ names the build box: all compile-class work on apecsdev-namecheap.
 
 UNRESOLVED (owner decisions/missions, none blocking): production RPC
 exposure · enforcer L1 wallet custody (~80M sats seed on orch-1, still
-there) · Truthcoin slot-13 sync (registry QUIC seed untried; deposit
-1058f9e4… confirmed L1, uncredited) · BitNameUpdate builder + name-data
-UI · mobile/desktop console parity · the second team's uncommitted
-apps/wallet/src/api/index.ts (never stage).
+there) · Truthcoin INTEGRATION (chain LIVE 2026-12-15 — CTIP 1.21 ECX
+seq 2, our 0.20 ECX deposit ingested; orch-1 node synced + durable via
+the seed dialer; REMAINING: wallet not-live banner removal + balance
+read path — see docs/HANDOFF-SIDECOIN-20261215-TRUTHCOIN-LIVE.md) ·
+BitNameUpdate builder + name-data UI · mobile/desktop console parity ·
+the second team's uncommitted apps/wallet/src/api/index.ts (never stage).
 
 --- OPERATIONAL ADDENDUM — Backbone v0.2.10 / the eCash ASERT DAA hard-fork (2026-12-15) ---
 

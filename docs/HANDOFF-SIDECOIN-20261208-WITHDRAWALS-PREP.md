@@ -114,11 +114,17 @@ Signet — `POST https://enforcer.signet.drivechain.info/
 cusf.mainchain.v1.ValidatorService/GetCtip` `{"sidechainNumber":N}` (the
 public signet enforcer; same call the wallet's Thunder deposit flow uses):
 
-- slot 2  BitNames   2.00 ECX (CTIP txid e5483234…9865e6ca)
-- slot 13 Truthcoin  2.00 ECX (CTIP txid 1058f9e4…a831e — NOTE: this IS the
-  known uncredited Truthcoin deposit; the deposit became the treasury but
-  the Truthcoin chain never ingested it — still block 0. 2 ECX sits in
-  escrow under a dead chain. Owner decision pending on that chain.)
+- slot 2  BitNames   0.20 ECX (CTIP txid e5483234…9865e6ca — CORRECTED
+  2026-12-15: the earlier "2.00 ECX" was the test-fixture decimal slipped
+  into the docs; the real on-chain output was 20,000,000 sats. That CTIP
+  was spent by the 2026-12-10 seq-2 multi-deposit `21e03dc4…`, which moved
+  slot 2 to a 0.30 ECX CTIP.)
+- slot 13 Truthcoin  LIVE 2026-12-15: CTIP `21e03dc4…` **1.21 ECX**
+  (121,000,000 sats, seq 2). Our `1058f9e4…a831e` deposit was **0.20 ECX**
+  (20,000,000 sats — the "2.00 ECX" above was the same fixture-decimal
+  slip), ingested by the now-LIVE chain (3036+ blocks, zero mainchain
+  lag). The old "block 0 / dead chain / escrow" note is OBSOLETE — see
+  docs/HANDOFF-SIDECOIN-20261215-TRUTHCOIN-LIVE.md.
 
 Exchange-path liquidity: one shared pool, ~15.03 ECX at probe time, 0
 reserved, per-order cap 10 ECX. Refreshed live via `GET /api/wallet`.
