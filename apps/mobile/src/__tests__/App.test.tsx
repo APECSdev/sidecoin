@@ -310,6 +310,17 @@ jest.mock("lottie-react-native", () => {
   return { __esModule: true, default: LottieView };
 });
 
+// react-native-linear-gradient — ExploreScreen imports it at module scope
+// (the chips + nav buttons' gradient backdrop); the native gradient view is
+// absent under Jest.
+jest.mock("react-native-linear-gradient", () => {
+  const React = require("react");
+  const View = require("react-native").View;
+  const LinearGradient = (props: any) => React.createElement(View, props);
+  LinearGradient.displayName = "LinearGradient";
+  return { __esModule: true, default: LinearGradient };
+});
+
 // @react-navigation/bottom-tabs — the real implementation needs the full
 // native navigator tree; render the tab screens inline for assertions.
 // BottomTabBar is real-module API consumed by RootNavigator's tabBar render

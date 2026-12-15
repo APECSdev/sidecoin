@@ -12,8 +12,7 @@
 
 import React from "react";
 import { StyleSheet } from "react-native";
-import { fireEvent, render, screen } from "@testing-library/react-native";
-import { ROLES } from "../theme/colors";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 
 // The Screen primitive reads safe-area insets; the provider is not mounted
 // in these focused unit tests, so return zero insets instead of throwing.
@@ -74,8 +73,29 @@ jest.mock("react-native-webview", () => {
   return { __esModule: true, WebView, default: WebView };
 });
 
-// Vector icons resolve native fonts absent under Jest.
-jest.mock("react-native-vector-icons/MaterialIcons", () => "Icon");
+// Vector icons resolve native fonts absent under Jest. The stub renders
+// the glyph NAME (with an icon-<name> testID) so tests can pin WHICH icon a
+// control shows — the Explore nav arrows' visibility fix rides on the exact
+// glyph (bold arrow-back/arrow-forward, not the thin chevrons).
+jest.mock("react-native-vector-icons/MaterialIcons", () => {
+  const React = require("react");
+  const { Text } = require("react-native");
+  const Icon = (props: any) =>
+    React.createElement(Text, { testID: `icon-${props.name}` }, props.name);
+  return Icon;
+});
+
+// react-native-linear-gradient — a native module absent under Jest. The stub
+// renders a host View so the gradient layer inside the Explore chips + nav
+// buttons is assertable.
+jest.mock("react-native-linear-gradient", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  const LinearGradient = (_props: any) =>
+    React.createElement(View, { testID: "gradient-stub" });
+  LinearGradient.displayName = "LinearGradient";
+  return { __esModule: true, default: LinearGradient };
+});
 
 // lottie-react-native resolves a native module absent under Jest. The stub
 // renders a host View so the Explore empty state (a Lottie animation since
@@ -226,7 +246,8 @@ describe("ExploreScreen (real WebView)", () => {
     expect(typeof pill.props.style).not.toBe("function");
     const style = StyleSheet.flatten(pill.props.style);
     expect(style.borderWidth).toBe(1);
-    expect(style.backgroundColor).toBeTruthy();
+    // The gradient backdrop layer is clipped to the pill by overflow:hidden.
+    expect(style.overflow).toBe("hidden");
   });
 
   it("loads a bookmark into the webview when tapped", () => {
@@ -241,27 +262,29 @@ describe("ExploreScreen (real WebView)", () => {
     expect(screen.queryByTestId("explore-empty-state")).toBeNull();
   });
 
-  it("bookmark pills carry the subtle visible container (owner order 2026-12-15)", () => {
-    // GRAY[900] (#111827) is near-identical to the SC.bg screen surface
-    // (#0D1117) — the chips read as bare text. The container moved to
-    // ROLES.surfaceContainerHigh (GRAY[800], the badge pairing): subtle,
-    // but one clear step above the background.
+  it("bookmark pills carry the gradient background (owner order 2026-12-15)", () => {
+    // GRAY[900] (#111827) was near-identical to the SC.bg screen surface
+    // (#0D1117) — the chips read as bare floating text. The flat tone was
+    // then UPGRADED (owner order) to a gradient backdrop under the label.
     const { getByTestId } = render(<ExploreScreen />);
     const pill = getByTestId("explore-bookmark-eCash");
     const style = StyleSheet.flatten(pill.props.style);
-    expect(style.backgroundColor).toBe(ROLES.surfaceContainerHigh);
+    expect(style.overflow).toBe("hidden");
+    expect(within(pill).getByTestId("gradient-stub")).toBeTruthy();
   });
 
-  it("nav controls carry a visible container in dark mode (owner order 2026-12-15)", () => {
-    // The back/fwd/reload buttons were bare chevrons floating on the dark
-    // screen surface — "too hard to see" on device. Each now carries the
-    // same subtle container as the chips.
-    const { getByLabelText } = render(<ExploreScreen />);
+  it("nav controls carry the gradient container + BOLD arrows (owner orders 2026-12-15)", () => {
+    // Round 2 (owner: "i STILL CANNOT see the arrows"): the thin chevron
+    // glyphs are replaced by the bold filled Android navigation arrows at
+    // 26dp, and every button carries the same gradient container as the
+    // chips.
+    const { getByLabelText, getByTestId } = render(<ExploreScreen />);
     for (const label of ["Back", "Forward", "Reload"]) {
       const button = getByLabelText(label);
-      const style = StyleSheet.flatten(button.props.style);
-      expect(style.backgroundColor).toBe(ROLES.surfaceContainerHigh);
+      expect(within(button).getByTestId("gradient-stub")).toBeTruthy();
     }
+    expect(getByTestId("icon-arrow-back")).toBeTruthy();
+    expect(getByTestId("icon-arrow-forward")).toBeTruthy();
   });
 });
 

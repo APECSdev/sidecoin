@@ -30,13 +30,32 @@ import type { WebViewNavigation } from "react-native-webview";
 import MaterialIcons from "react-native-vector-icons/MaterialIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import LottieView from "lottie-react-native";
+import LinearGradient from "react-native-linear-gradient";
 
 import exploreEmptyAnimation from "../assets/explore-empty.json";
-import { GRAY, ROLES, SC } from "../theme/colors";
+import { ECASH, GRAY, ROLES, SC } from "../theme/colors";
 import { SPACE } from "../theme/spacing";
 import { SHAPE } from "../theme/shape";
 import { TYPE } from "../theme/typography";
 import { ACTIVE_OPACITY, DISABLED_OPACITY } from "../theme/state";
+
+/** The shared control-gradient stops (owner order 2026-12-15: the bookmark
+ * chips carry a gradient background). Neutral-to-ember diagonal, both stops
+ * existing tokens. */
+const CONTROL_GRADIENT_COLORS = [ROLES.surfaceContainerHigh, ECASH[950]];
+
+/** The absolute-filled gradient backdrop shared by the chips and the nav
+ * buttons — rendered UNDER the content (RN paints later siblings on top). */
+function ControlGradient(): React.JSX.Element {
+  return (
+    <LinearGradient
+      colors={CONTROL_GRADIENT_COLORS}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={styles.controlFill}
+    />
+  );
+}
 
 /** A bookmarked destination. Every `url` here was verified to return HTTP 200. */
 interface Bookmark {
@@ -133,9 +152,10 @@ export function ExploreScreen(): React.JSX.Element {
           onPress={() => webRef.current?.goBack()}
           style={[styles.iconButton, !canGoBack ? styles.iconDisabled : null]}
         >
+          <ControlGradient />
           <MaterialIcons
-            name="chevron-left"
-            size={24}
+            name="arrow-back"
+            size={26}
             color={canGoBack ? SC.text : GRAY[600]}
           />
         </Pressable>
@@ -147,9 +167,10 @@ export function ExploreScreen(): React.JSX.Element {
           onPress={() => webRef.current?.goForward()}
           style={[styles.iconButton, !canGoForward ? styles.iconDisabled : null]}
         >
+          <ControlGradient />
           <MaterialIcons
-            name="chevron-right"
-            size={24}
+            name="arrow-forward"
+            size={26}
             color={canGoForward ? SC.text : GRAY[600]}
           />
         </Pressable>
@@ -160,7 +181,8 @@ export function ExploreScreen(): React.JSX.Element {
           onPress={() => webRef.current?.reload()}
           style={styles.iconButton}
         >
-          <MaterialIcons name="refresh" size={24} color={SC.text} />
+          <ControlGradient />
+          <MaterialIcons name="refresh" size={26} color={SC.text} />
         </Pressable>
 
         <TextInput
@@ -212,6 +234,7 @@ export function ExploreScreen(): React.JSX.Element {
             onPress={() => load(bookmark.url)}
             style={styles.chip}
           >
+            <ControlGradient />
             <Text style={styles.chipText}>{bookmark.label}</Text>
           </TouchableOpacity>
         ))}
@@ -250,9 +273,11 @@ export function ExploreScreen(): React.JSX.Element {
             testID="explore-empty-state"
           >
             {/* Owner order (2026-12-15): the plain "No page loaded" text
-                placeholder is replaced by a Lottie animation — a branded
-                "explorer" loop (orbiting satellite + pulsing core, ECASH
-                orange ramp, hand-authored in-repo: no third-party asset). */}
+                placeholder is replaced by a Lottie animation that MEANS
+                "nothing here yet": a cute open-box mascot (bobbing gently,
+                flaps breathing, blinking eyes, dust motes drifting up from
+                the empty opening), ECASH orange ramp, hand-authored in-repo:
+                no third-party asset. */}
             <LottieView
               source={exploreEmptyAnimation}
               autoPlay
@@ -280,18 +305,18 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: GRAY[800],
   },
-  // Nav controls carry a visible container in dark mode (owner order
-  // 2026-12-15: the bare back/fwd chevrons were "too hard to see"). The
-  // container is ROLES.surfaceContainerHigh — the same subtle tone as the
-  // bookmark chips and the app's badge pairing, clearly distinct from the
-  // SC.bg screen surface — and the M3 icon-button shape is full (circle).
+  // Nav controls (owner orders 2026-12-15): the bare back/fwd chevrons
+  // were "too hard to see" in dark mode — the glyphs are now the BOLD filled
+  // Android navigation arrows (arrow-back/arrow-forward) at 26dp, and every
+  // button carries the same gradient container as the chips. overflow:hidden
+  // clips the gradient layer to the fully-rounded shape.
   iconButton: {
     alignItems: "center",
     justifyContent: "center",
     width: SPACE[500],
     height: SPACE[500],
     borderRadius: SHAPE.full,
-    backgroundColor: ROLES.surfaceContainerHigh,
+    overflow: "hidden",
   },
   iconDisabled: {
     opacity: DISABLED_OPACITY,
@@ -322,18 +347,21 @@ const styles = StyleSheet.create({
   // owner's "pills" order (M3's default assist-chip corner is 8dp — the pill
   // overrides the default the same way the 14px floor overrides M3's
   // label-small). Pressed = the 10% state layer.
-  // Owner order (2026-12-15): a SUBTLE but visible background. The previous
-  // GRAY[900] fill (#111827) is near-identical to the SC.bg screen surface
-  // (#0D1117) — the chips read as bare floating text. ROLES.surfaceContainerHigh
-  // (GRAY[800], the badge pairing) is one clear step above the background while
-  // staying quiet.
+  // Owner orders (2026-12-15): a SUBTLE but visible container (the original
+  // GRAY[900] fill #111827 is near-identical to the SC.bg surface #0D1117 —
+  // the chips read as bare floating text), then UPGRADED to a gradient
+  // background. The ControlGradient layer fills the chip under the label;
+  // overflow:hidden clips it to the pill shape.
   chip: {
     borderRadius: SHAPE.full,
     borderWidth: 1,
     borderColor: ROLES.outlineVariant,
-    backgroundColor: ROLES.surfaceContainerHigh,
+    overflow: "hidden",
     paddingHorizontal: SPACE[200],
     paddingVertical: SPACE[75],
+  },
+  controlFill: {
+    ...StyleSheet.absoluteFillObject,
   },
   chipText: {
     color: SC.text,
