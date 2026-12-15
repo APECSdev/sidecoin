@@ -153,11 +153,7 @@ export function ExploreScreen(): React.JSX.Element {
           style={[styles.iconButton, !canGoBack ? styles.iconDisabled : null]}
         >
           <ControlGradient />
-          <MaterialIcons
-            name="arrow-back"
-            size={26}
-            color={canGoBack ? SC.text : GRAY[600]}
-          />
+          <MaterialIcons name="arrow-back" size={26} color={SC.text} />
         </Pressable>
 
         <Pressable
@@ -168,11 +164,7 @@ export function ExploreScreen(): React.JSX.Element {
           style={[styles.iconButton, !canGoForward ? styles.iconDisabled : null]}
         >
           <ControlGradient />
-          <MaterialIcons
-            name="arrow-forward"
-            size={26}
-            color={canGoForward ? SC.text : GRAY[600]}
-          />
+          <MaterialIcons name="arrow-forward" size={26} color={SC.text} />
         </Pressable>
 
         <Pressable
@@ -305,11 +297,16 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: GRAY[800],
   },
-  // Nav controls (owner orders 2026-12-15): the bare back/fwd chevrons
-  // were "too hard to see" in dark mode — the glyphs are now the BOLD filled
-  // Android navigation arrows (arrow-back/arrow-forward) at 26dp, and every
-  // button carries the same gradient container as the chips. overflow:hidden
-  // clips the gradient layer to the fully-rounded shape.
+  // Nav controls (owner orders 2026-12-15, three rounds): the glyphs are the
+  // BOLD filled Android navigation arrows (arrow-back/arrow-forward) at 26dp,
+  // every button carries the same gradient container as the chips, and —
+  // round 3, the missed one — the back/fwd COLOR is now the SAME as refresh
+  // (SC.text) in BOTH states. The old disabled-state GRAY[600] ternary was
+  // the divergence: the webview starts empty (both arrows disabled), so the
+  // owner was shown the near-invisible GRAY[600] variant on every review
+  // while refresh (always enabled, always SC.text) looked fine. Disabled now
+  // reads through the container's 0.38 opacity dim only.
+  // overflow:hidden clips the gradient layer to the fully-rounded shape.
   iconButton: {
     alignItems: "center",
     justifyContent: "center",

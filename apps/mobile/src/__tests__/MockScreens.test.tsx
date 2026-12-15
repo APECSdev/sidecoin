@@ -13,6 +13,7 @@
 import React from "react";
 import { StyleSheet } from "react-native";
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { SC } from "../theme/colors";
 
 // The Screen primitive reads safe-area insets; the provider is not mounted
 // in these focused unit tests, so return zero insets instead of throwing.
@@ -81,7 +82,14 @@ jest.mock("react-native-vector-icons/MaterialIcons", () => {
   const React = require("react");
   const { Text } = require("react-native");
   const Icon = (props: any) =>
-    React.createElement(Text, { testID: `icon-${props.name}` }, props.name);
+    React.createElement(
+      Text,
+      {
+        testID: `icon-${props.name}`,
+        style: { color: props.color, fontSize: props.size },
+      },
+      props.name,
+    );
   return Icon;
 });
 
@@ -277,7 +285,9 @@ describe("ExploreScreen (real WebView)", () => {
     // Round 2 (owner: "i STILL CANNOT see the arrows"): the thin chevron
     // glyphs are replaced by the bold filled Android navigation arrows at
     // 26dp, and every button carries the same gradient container as the
-    // chips.
+    // chips. Round 3: the back/fwd COLOR matches refresh (SC.text) in BOTH
+    // states — the old disabled GRAY[600] ternary was the divergence the
+    // owner kept seeing (the empty webview starts with both arrows disabled).
     const { getByLabelText, getByTestId } = render(<ExploreScreen />);
     for (const label of ["Back", "Forward", "Reload"]) {
       const button = getByLabelText(label);
@@ -285,6 +295,9 @@ describe("ExploreScreen (real WebView)", () => {
     }
     expect(getByTestId("icon-arrow-back")).toBeTruthy();
     expect(getByTestId("icon-arrow-forward")).toBeTruthy();
+    for (const id of ["icon-arrow-back", "icon-arrow-forward", "icon-refresh"]) {
+      expect(getByTestId(id).props.style.color).toBe(SC.text);
+    }
   });
 });
 
