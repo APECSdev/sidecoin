@@ -64,11 +64,11 @@ export const SCREEN_BOTTOM = SPACE[300];
  * Card content inset — THE owner density knob for the app's second
  * padding level. m3.material.io's cards spec said 16dp (and the
  * dashboard's local override was 24); the owner walked it 24 → 16 →
- * 8 → 6 on 2026-12-15, and may switch it back to 8 (SPACE[100]) after
- * the device review. Every surface that adopts it reads this constant
- * — a future retune is a one-line change here.
+ * 8 → 6 → 8 on 2026-12-15, comparing on-device — 8 is the settled
+ * value. Every surface that adopts it reads this constant — a future
+ * retune is a one-line change here.
  */
-export const CARD_INSET = SPACE[75];
+export const CARD_INSET = SPACE[100];
 
 /** "Padding between cards: 8dp max" (same cards spec table). */
 export const CARD_GAP_MAX = SPACE[100];
