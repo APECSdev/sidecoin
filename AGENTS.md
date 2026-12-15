@@ -1897,3 +1897,18 @@ safe copy).
 Phone: `20261215` / `26.12.15`, eight in-place installs today (the
 held-code overwrite rule works at scale); owner seed restore still
 pending after the morning's versioning wipe.
+
+**DENSITY AUDIT COMPLETE (owner verdict "perfect!", commit ea3fd22):**
+the knob wiring now covers screens AND components — the Coin News card
+was double-padded (container 20 + self-padding sections 20; both
+branches unified on container-pads at CARD_INSET), and ~40 more
+card-class surfaces (Receive, Toolbox, PlatformDetail, Send, Settings
+modal, Markets, Onboarding, ProBenefits, CoinNewsComposer,
+BitMessages, Pro* components, AlphaMeter sheet, BatterySheet,
+QrScanner's error overlay, ui.tsx's Alert + statTile) read the
+constants. The audit definition: card-class = page/panel/bordered
+container in the flow; controls (buttons/tabs/pills/inputs), list
+rows, scanner chrome, and internal vertical rhythm are NOT the two
+levels. AUDIT DISCIPLINE: enumerate a style class COMPLETELY (map
+every hit to its style block name) — truncated greps silently skip
+whole files; that truncation is why the first sweep missed components/.

@@ -201,3 +201,37 @@ device was wiped in the versioning recovery this morning).
    relabels + the density law changed every screen the video features.
 4. Market UI arc when real markets exist; zz-* harness cleanup; the
    wallet/desktop card-law + density parity question (owner's call).
+
+### 7a. The density AUDIT (owner verdict: "perfect!")
+
+The owner caught the Coin News card still padded after the app-wide
+adoption — root cause: the first sweep's enumeration greps were
+TRUNCATED (`head -20`), so the components/ tree and several screens'
+stragglers were never classified. LESSON: when auditing a style class
+across a tree, enumerate COMPLETELY and map every hit to its style
+BLOCK NAME before classifying — a truncated grep silently misses whole
+files.
+
+- **The Coin News double-padding root cause**: the hero card padded 20
+  AND the shared feed sections re-padded themselves 20 (the flush
+  feedCard branch relied on those self-paddings) = a stacked 40dp
+  inset. Fix: BOTH branches unified on container-pads — hero and
+  feedCard read CARD_INSET, the sections no longer re-pad.
+- **~40 more card-class surfaces wired** (commit `ea3fd22`, 19 files):
+  Receive (11), Toolbox (9 + the corrected step5 mapping), Platform-
+  Detail (10 + menu overlay), Send (5), Settings modal (2), Markets,
+  Onboarding, ProBenefits, Sidechains hero, Dashboard's error block,
+  CoinNewsComposer, BitMessages, ProGate, ProStatusCard, AlphaMeter
+  sheet + backdrop, BatterySheet, QrScanner's error overlay, and
+  ui.tsx's Alert + statTile.
+- **The classification rule (now the audit's standing definition)**:
+  card-class = page/panel/bordered container in the flow. NOT the two
+  levels: controls (buttons, tabs, pills, inputs), list rows, scanner
+  chrome bars, the QR frame's internal spacing, internal vertical
+  rhythm.
+- CI: run 49598487116 GREEN on the full matrix. Ninth in-place install
+  at the held `20261215`.
+
+WATCH ITEM (unrelated, does NOT gate anything): the scheduled Explorer
+API Smoke run 49558895420 FAILED at 2026-12-15 14:07 UTC — a live-API
+probe, not our push. The next session should look at what it probed.
