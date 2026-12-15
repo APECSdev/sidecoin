@@ -1855,3 +1855,38 @@ balance card then reads the real credit; any other seed reads an honest
 allowlists the reads) → zz-* harness drift cleanup → the showcase
 video RE-CAPTURE (this session's card redesign changed the Platforms
 hub + BitNames + Hivemind screens the video features).
+
+--- OPERATIONAL ADDENDUM — session end 2026-12-15, THIRD session (the DENSITY LAW + owner UI rounds) ---
+
+FULL HANDOFF: docs/HANDOFF-SIDECOIN-20261215-HIVEMIND-UI-SESSIONEND.md
+§7 (the same-day continuation). The state:
+
+**THE DENSITY LAW (binding owner orders, 2026-12-15):** the app's two
+padding levels are the GLOBAL CONSTANTS in apps/mobile/src/theme/
+spacing.ts — `SCREEN_GUTTER = SPACE[50]` (4dp, every screen's side
+gutter + top spacing) and `CARD_INSET = SPACE[100]` (8dp, every card
+container's padding). The walk was 16+24 → 12+16 → "not ENOUGH" →
+6+8 → 3+6 → **settled 4+8** after on-device comparison. The shared
+Screen shell + Card + every self-rooted screen (Sidechains, Settings,
+Send, Placeholder, Dashboard) + every card-class local override read
+the constants (commit cd16332) — a future retune is ONE LINE per knob,
+and NO new raw padding literals for the two levels (use the constants).
+Internal control paddings (tabs, pills, inputs) and the 24dp
+inter-section gap (pinned by ui-primitives.test.tsx) are NOT part of
+the two levels — do not touch them when retuning density.
+
+**Category relabels (owner order, all three apps' platforms.ts):**
+Hivemind Prediction · Flush Launcher · Solana Social · Elements Plus
+TradFi · RISCy AI Agents · Photon PQAI. Mobile: styled accent washes
+for the whole "More platforms" section + RISCy pinned first there.
+
+**Multi-agent checkout discipline:** another agent's `git commit
+--amend` between turns ORPHANED a pushed commit this session — pushes
+can be rejected with your own work missing from local history. Fetch +
+inspect (`git log HEAD..origin/master`) BEFORE anything else; rebase
+onto the remote; NEVER force. No content was lost (the remote is the
+safe copy).
+
+Phone: `20261215` / `26.12.15`, eight in-place installs today (the
+held-code overwrite rule works at scale); owner seed restore still
+pending after the morning's versioning wipe.

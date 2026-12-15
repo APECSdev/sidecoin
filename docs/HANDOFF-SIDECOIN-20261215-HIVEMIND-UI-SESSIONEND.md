@@ -133,3 +133,71 @@ code on a device is a ONE-WAY DOOR.**
    Home→Platforms→BitNames clip, re-read the two live numbers, and
    re-run the pipeline.
 5. Wallet/desktop card-law parity — owner's call, not started.
+
+---
+
+## 7. CONTINUATION (same day, evening) — owner UI rounds + THE DENSITY LAW
+
+The session continued after the doc above was written. Owner review
+rounds, in order (all box-verified tsc 0 + 475/475 before push, all
+installed in place at the HELD `20261215` — the equal-code overwrite
+rule held for EIGHT builds this day):
+
+1. **Category relabels** (commit `9d0cb6e`, all three apps'
+   platforms.ts): Hivemind Prediction · Flush Launcher · Solana Social
+   · Elements Plus TradFi · RISCy AI Agents · Photon PQAI. Mobile
+   also gained styled accent washes for every platform behind "More
+   platforms" (palette tokens only, no new hex) and RISCy pinned to
+   the TOP of the More section.
+2. **THE DENSITY LAW** — the owner: "TOO MUCH PADDING … TWO LEVELS OF
+   PADDING BOTH NEED TO BE REDUCED." The two levels: the screen gutter
+   (16dp) and the card inset (24dp on the dashboard's balanceCard
+   override; 16 shared default) = 40dp total inset. The walk:
+   - `46589c2` — dashboard-only 12 + 16. Owner: "not ENOUGH, go to
+     6 / 8" — and "make it a GLOBAL CONSTANT".
+   - `47c0470` — the knobs: `SCREEN_GUTTER` + `CARD_INSET` in
+     theme/spacing.ts at 6 + 8. The pre-existing (UNUSED) M3 spec
+     aliases were retuned IN PLACE — one knob per level, no parallel
+     constants.
+   - `d425130` — 3 + 6. `69134a3` — gutter 4. `4110496` — card inset
+     back to 8 after the on-device comparison.
+   - **SETTLED: `SCREEN_GUTTER = SPACE[50]` (4) + `CARD_INSET =
+     SPACE[100]` (8)** — total inset 12. A future retune is ONE LINE
+     per knob.
+   - `cd16332` — **app-wide adoption**: the shared Screen shell
+     (gutter + top spacing) and the shared Card read the constants —
+     every Screen-built page follows automatically — plus every
+     self-rooted screen (Sidechains, Settings, Send, Placeholder) and
+     every card-class local override (PlatformDetail's ten panels,
+     Send's six, ProBenefits' four, Markets' two, Settings' sections +
+     modal, Placeholder's cards, the platform cards) wired to the same
+     knobs. Internal CONTROL paddings (tabs, pills, inputs) untouched,
+     as are the section gap (SPACE[300] = 24, still pinned by
+     ui-primitives.test.tsx) and scroll-runout bottoms.
+3. **A git incident, recovered**: the video-production agent committed
+   + AMENDED in this checkout between turns, orphaning the pushed docs
+   commit (`2ca8e23`, safe on remote). Push rejected → rebased the
+   local chain onto the remote — linear, both agents' work shipped
+   (`3fa01f6` + `9d0cb6e` and everything after). LESSON for
+   multi-agent checkouts: fetch + inspect before assuming your push
+   path is clear; NEVER force.
+
+CI: `4110496` green (run 49495646897); `69134a3` cancelled
+(superseded mid-run by the next retune — the rapid-tune commits are
+box-verified individually); `cd16332` run 49497230742 in progress at
+docs time.
+
+Phone: `20261215` / `26.12.15`, eight in-place installs, LAUNCHED with
+the app-wide density build. Owner seed restore STILL PENDING (the
+device was wiped in the versioning recovery this morning).
+
+### Updated next steps
+
+1. Owner restores the seed on the phone (the Hivemind balance card
+   then reads the real credit).
+2. Owner verdict on the app-wide density on EVERY screen — retunes are
+   one line per knob.
+3. The showcase video re-capture is now DOUBLY due: the category
+   relabels + the density law changed every screen the video features.
+4. Market UI arc when real markets exist; zz-* harness cleanup; the
+   wallet/desktop card-law + density parity question (owner's call).
