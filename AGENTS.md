@@ -881,13 +881,15 @@ create tokens-assets (Flush-only) via OUR OWN infra on orch-1:**
   here): **+2 GB RAM + 50 GB disk → 4 GB / ~90 GB total, CPU unchanged.**
   That is the whole ask; it fits the conservative spec. FULLY STAGED AS
   OF 2026-12-01 (bump day = config + start, no builds, no downloads):
-  (1) backboned v0.2.7 — prebuilt, SHA256SUMS-verified, RUNS on the box
+  (1) backboned v0.2.7 — prebuilt, SHA256SUMS-verified, RAN on the box
   (libzmq5 installed), -prune + assumeutxo confirmed in its help text —
   the pruned mainchain node that serves the enforcer gRPC to BOTH
   sidechain nodes (~25 GB datadir; the post-fork window is only ~12.7k
-  mostly-empty blocks); (2) flushd 8.4.1 — prebuilt, checksum-verified,
+  mostly-empty blocks) [UPGRADED to v0.2.10 + at tip 2026-12-15 — see
+  the 2026-12-15 addendum]; (2) flushd 8.4.1 — prebuilt, checksum-verified,
   flush.conf staged (dbcache=200, mainchain via backboned's local gRPC
-  once it runs); (3) drivechain-esplora docker image BUILT; (4)
+  once it runs) [RESTAGED as 8.4.2 2026-12-15 — see the 2026-12-15
+  addendum]; (3) drivechain-esplora docker image BUILT; (4)
   thunder-rust image building in background (CARGO_BUILD_JOBS=1);
   (5) compose + tunnel plan in ~/thunder-selfhost/. Bump-day runbook:
   start backboned pruned (assumeutxo bootstrap, hours not days) ->
@@ -900,7 +902,8 @@ create tokens-assets (Flush-only) via OUR OWN infra on orch-1:**
 - FLUSH NODE ON CURRENT HARDWARE (owner 2026-11-30/12-01: NO upgrade
   budget) — YES, it fits: flushd itself is small (prebuilt binary
   flush-8.4.1-x86_64-linux-gnu.tar.gz, checksum-verified, staged at
-  orch-1 ~/thunder-selfhost/flush-node/ with flush.conf; ~300-400MB RSS
+  orch-1 ~/thunder-selfhost/flush-node/ with flush.conf [restaged as
+  8.4.2, checksum-verified, 2026-12-15]; ~300-400MB RSS
   at dbcache=200; the sidechain is weeks old). THE FULL ECASH NODE NEVER
   RUNS ON OUR BOX: flushd follows mainchain REMOTELY by design —
   -mainchaingrpc=<host:port> -mainchaingrpcauth=<token> (their own
@@ -2297,3 +2300,82 @@ there) · Truthcoin slot-13 sync (registry QUIC seed untried; deposit
 1058f9e4… confirmed L1, uncredited) · BitNameUpdate builder + name-data
 UI · mobile/desktop console parity · the second team's uncommitted
 apps/wallet/src/api/index.ts (never stage).
+
+--- OPERATIONAL ADDENDUM — Backbone v0.2.10 / the eCash ASERT DAA hard-fork (2026-12-15) ---
+
+OWNER ORDER: LayerTwo Labs is hard-forking the eCash mainchain to change
+the mining DAA; Backbone released an upgrade; review + implement. BOTH
+DONE. FULL RECORD: docs/HANDOFF-SIDECOIN-20261215-BACKBONE-DAA-FORK-UPGRADE.md
+— read it FIRST in any node/orch-1/withdrawal session; it carries the
+release-by-release review, the swap receipts, and the watch items.
+
+THE FORK (block-fabric/backbone, reviewed from the release notes):
+- v0.2.8 (2026-12-08): no consensus change; deposit sequence numbers
+  over gRPC are renumbered PER SIDECHAIN from 0 (a client that stored
+  them should expect the change — our Tier-A deposit tracker reads the
+  sidechain index, not the gRPC, so UNAFFECTED; a future Tier-B
+  enforcer-based tracker must read the new numbering).
+- v0.2.9 (2026-12-10): THE DAA HARD-FORK — ASERT (aserti3-2d, 10-min
+  target, 2-day half-life) from mainnet block 987,840, anchor 987,839,
+  byte-compatible with eCash 1.3.0 (ecash-com/bitcoin PR #6). Old nodes
+  leave the chain at 987,840 TOGETHER WITH every sidechain node that
+  follows them (the sidechain nodes follow the mainchain node's gRPC
+  answers — they do not re-derive mainchain difficulty).
+- v0.2.10 (2026-12-12): coinbase maturity 100 -> 4,032 for coinbases
+  MINED from 987,840 on (gated by the coinbase's height); first
+  disagreement block 987,940 (the earliest height a spend of a
+  987,840-coinbase can be accepted by old nodes and rejected by new).
+  Carries ASERT too — the single upgrade target.
+- WHY: measured live 2026-12-15, mainnet ran ~27 min/block (110-block
+  window) and ~73 min/block (90-block window) vs the 10-min target —
+  the 288-block retarget failed at current hashrate. Tip at review time:
+  987,137 -> ~703 blocks (~2+ weeks at that cadence) of runway.
+- BETANET + SIGNET ARE UNCHANGED ("Betanet is unchanged (no ASERT)";
+  the maturity rule is mainnet-only) — the wallet default, the signet
+  test stack (fusion/shuffle/split/faucet/bitnames/truthcoin), and the
+  ecash.exchange card are all on chains that do NOT fork.
+
+THE IMPLEMENTATION (orch-1, live-verified 2026-12-15):
+- backboned 0.2.7 -> 0.2.10: SHA256SUMS-verified tarball
+  (038937734ce708c8f20f68726f3368489b76907ff71da53a975bcb5d4530cf43),
+  graceful backbone-cli stop, SAME conf/datadir (prune=10000,
+  dbcache=500, grpcport=50051, disablewallet=1), INSTANT at-tip resume
+  ("nothing is rebuilt"): blocks 987,138 == headers, verificationprogress
+  1.0, version 320100, subversion /eCash Backbone:0.2.10/, 10
+  connections, gRPC :50051 listening. The swap window was zero-risk:
+  the node was at tip and NOTHING was connected to :50051 (flushd/
+  thunder/esplora armed-but-not-started; bitnames/truthcoin containers
+  follow signet enforcers, not ours). /root/restart-orchestration.sh
+  repinned to the 0.2.10 path. Requirements verified: glibc 2.39 >=
+  2.38, libzmq5 present. The box itself was ALREADY bumped (5.9G RAM /
+  118G disk now).
+- flushd RESTAGED 8.4.1 -> 8.4.2 (Flush's OWN sidechain hard-fork: the
+  24-hour unanchored-stake rule, epoch 1536, activation 2027-01-01
+  23:17:51 UTC, "every node must upgrade"; plus 8.4.1's fix for the
+  1-block-mainchain-reorg -> 13,150-block-Flush-rollback bug in the
+  mainchain-follow interface — both in the binary we will first run).
+  Never started on our box, so staging swap only: SHA256SUMS-verified
+  (8aae0ae04ffa4770efc30669cf72455d7b1028fd31d98201718fd750bca99e6e),
+  /root/orchestrate-flush.sh repinned to flush-8.4.2-x86_64-linux-gnu.
+
+ZERO CODE CHANGES (verified, not assumed): no wallet/shared/mobile/
+desktop code validates mainchain DAA or coinbase maturity (all light
+clients via Esplora); countdowns are banned by standing order anyway; no
+ChainConfig change (no consumer). Coinbase maturity never touches our
+flows (our UTXOs are ordinary spends, not coinbases — pools are the
+exposed party).
+
+WATCH ITEMS (nothing due today):
+1. At mainnet 987,840 (~2+ weeks): our node must keep advancing
+   (getblockchaininfo reports ecx_asert_height); re-verify the adapter's
+   MAINNET CTIP reads (/v1/enforcer/ctip relays L2L's enforcer at
+   seed.ecash.eu.com — THEIR infra; if zSide mainnet CTIP fails after
+   the fork, that operator has not upgraded, not us).
+2. 2027-01-01 23:17:51 UTC: flushd must be 8.4.2 when the Flush stack
+   starts — now staged.
+3. thunder-rust staged image (v0.19.4, built pre-fork): when the
+   Thunder self-host flips on, verify mainchain-following against the
+   UPGRADED backboned gRPC at first start.
+4. Third-party infra (esplora.ecash.ninja, drivechain indexes,
+   ecash.exchange) upgrades on their operators' schedules — report any
+   wallet-side breakage after 987,840/987,940 to the owner.
