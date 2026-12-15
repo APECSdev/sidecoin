@@ -48,12 +48,11 @@ export type SpaceToken = keyof typeof SPACE;
 /**
  * Screen side margins — THE owner density knob for the app's first
  * padding level. m3.material.io's compact spec said 16dp; the owner
- * overrode it 2026-12-15 (16 → 12 → "not ENOUGH" → 6 → 3). 3 is an
- * OFF-LADDER value — an explicit owner-stated exception (the ladder
- * has 2 and 4). Every surface that adopts it reads this constant — a
- * future retune is a one-line change here.
+ * overrode it 2026-12-15 (16 → 12 → "not ENOUGH" → 6 → 3 → 4, the
+ * settled value). Every surface that adopts it reads this constant —
+ * a future retune is a one-line change here.
  */
-export const SCREEN_GUTTER = 3;
+export const SCREEN_GUTTER = SPACE[50];
 
 /** Top padding below the status-bar inset (the shared Screen shell). */
 export const SCREEN_TOP = SPACE[200];
