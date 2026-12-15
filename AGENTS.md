@@ -1119,20 +1119,34 @@ and flavor `fdroid`, that resolves to
 [MR 50457](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/50457) asked for
 this format explicitly, in place of `metadata/app.sidecoin/en-US/`.
 
-> **Monotonic-install caveat.** F-Droid and Play require a strictly
-> increasing `versionCode` per published release. A date is monotonically
-> increasing across day, month, and year boundaries, so `YYYYMMDD` holds —
-> provided each release carries the date it ships on. The one way to break it
-> is **shipping twice in one day**: both builds would carry the same code and
-> the store would reject the second. Escape hatches, in order of preference:
-> bump to the next day, or append a same-day counter (`2026092301`, …). The
-> field is an int32 (`2147483647` max), so even a 10-digit value fits.
+> **Monotonic-install caveat — OWNER ORDER 2026-12-15 (binding, learned
+> live): `versionCode` is ALWAYS the 8-digit `YYYYMMDD`, and it is NEVER
+> bumped during development.** `adb install -r` accepts an EQUAL
+> versionCode (Android's only hard rule is new >= installed; the React
+> Native dev workflow reinstalls equal codes with new content all day),
+> so every review build of a day holds that day's code and OVERWRITES
+> IN PLACE — the versionName display text does not matter during
+> development and does not move either. `versionCode` changes happen
+> ONLY at published-release time: the release date, 8 digits, strictly
+> greater than the last published code. The stores' strictly-increasing
+> rule applies to PUBLISHED releases only; a same-day counter
+> (`YYYYMMDDnn`, 10 digits) is a LAST RESORT for the never-yet-occurred
+> case of two PUBLISHED releases in one day and must NEVER be used for
+> development or owner-review builds.
+>
+> THE RECEIPT (2026-12-07 → 2026-12-15): owner-review builds were bumped
+> with same-day counter codes (`2026120701`–`04`); the owner's phone took
+> `2026120704` — and from that moment NO 8-digit code could ever install
+> over it (2,026,120,704 > every `YYYYMMDD`), because Android blocks
+> downgrades for non-debuggable builds (`adb install -d` is release-blocked).
+> The device had to be uninstalled (wiping app data) to restore the 8-digit
+> line. A counter code on a device is a ONE-WAY DOOR — do not open it.
 >
 > This applies to *published* versions. Earlier in-tree values (`26050011`,
 > `26050030`) were never tagged or distributed, so `20260923` was the first
-> published code. `20261001` is the next release. If a code is ever *decreased*
-> against an actually-installed build, the APK cannot install as an update —
-> the device must uninstall first and `adb install -r` fails.
+> published code. If a code is ever *decreased* against an actually-installed
+> build, the APK cannot install as an update — the device must uninstall
+> first and `adb install -r` fails.
 
 ## Committing
 
