@@ -2298,8 +2298,9 @@ UNRESOLVED (owner decisions/missions, none blocking): production RPC
 exposure · enforcer L1 wallet custody (~80M sats seed on orch-1, still
 there) · Truthcoin INTEGRATION (chain LIVE 2026-12-15 — CTIP 1.21 ECX
 seq 2, our 0.20 ECX deposit ingested; orch-1 node synced + durable via
-the seed dialer; REMAINING: wallet not-live banner removal + balance
-read path — see docs/HANDOFF-SIDECOIN-20261215-TRUTHCOIN-LIVE.md) ·
+the seed dialer; the not-live banner is FIXED + HIVEMIND naming shipped
+in the final 2026-12-15 commit; REMAINING: the balance read path — see
+docs/HANDOFF-SIDECOIN-20261215-TRUTHCOIN-LIVE.md) ·
 BitNameUpdate builder + name-data UI · mobile/desktop console parity ·
 the second team's uncommitted apps/wallet/src/api/index.ts (never stage).
 
@@ -2381,3 +2382,33 @@ WATCH ITEMS (nothing due today):
 4. Third-party infra (esplora.ecash.ninja, drivechain indexes,
    ecash.exchange) upgrades on their operators' schedules — report any
    wallet-side breakage after 987,840/987,940 to the owner.
+
+--- OPERATIONAL ADDENDUM — session end 2026-12-15 (ecash.exchange direct · Backbone 0.2.10 DAA fork · HIVEMIND LIVE) ---
+
+FULL HANDOFF: read docs/HANDOFF-SIDECOIN-20261215-SESSIONEND.md FIRST in
+every next session. It carries the session receipts (all CI-green), the
+NEXT MISSION (the Hivemind balance-read path, with the concrete build
+order), the standing orders, and the landmine list.
+
+NEXT SESSION'S MISSION: the Hivemind balance-read path — the ONE
+remaining integration piece (the chain is live, the deposit is credited,
+the wallet is deposit-only). Study the RUNNING node image's RPC surface
+FIRST (it is OLDER than the source clone — at least sidechain_wealth_sats
+is missing on the wire); then expose the node RPC through the adapter
+(ONE DOOR /v1/truthcoin, the proven BitNames tunnel+Caddy pattern); then
+the wallet balance card on the client-derived index-1 address.
+
+NEW STANDING ORDERS (owner, 2026-12-15):
+- The platform is called **HIVEMIND in ALL user-facing UI** — display
+  strings only; internal identifiers (platform id truthcoin, route,
+  truthcoin* functions/data fields) stay unchanged.
+- **CI is the verification gate.** Box runs are pre-flight only — never
+  chase pristine-box numbers before pushing; push and let the guardian
+  matrix verify. (This session burned ~25 min on a full-tree rsync
+  chasing a stale-box test count while the change was already green.)
+
+CRITICAL BOX WARNING: the apecsdev-namecheap copy is STALE-MIXED (a
+full-tree rsync was aborted mid-flight at the owner's stop). It CANNOT
+be trusted for counts until a COMPLETE rsync --delete (standard
+excludes) finishes — background + poll; it ran 25+ min unfinished. The
+authoritative suite numbers are CI's, not the box's.
