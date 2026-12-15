@@ -16,3 +16,6 @@
 • Material 3 design refresh — new typography, spacing, motion, and bookmark
   pill chips in Explore
 • ecashconnect:// deep links replace the dead sidecoin:// scheme
+• Hivemind (Truthcoin): the signet chain is live — your transparent balance
+  and the chain height read on-device, plus real two-step deposits into the
+  slot-13 sidechain

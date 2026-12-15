@@ -26,6 +26,10 @@ import {
 
 const mockGoBack = jest.fn();
 let mockPlatformId = "thunder";
+// The stored wallet's network (default mainnet so every existing test is
+// untouched; the truthcoin tests flip it to signet — the chain is
+// signet-only — and the gate test uses betanet).
+let mockWalletNetwork: string = "mainnet";
 
 jest.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ goBack: mockGoBack, navigate: jest.fn() }),
@@ -46,7 +50,7 @@ jest.mock("react-native-safe-area-context", () => ({
 jest.mock("../keystore", () => ({
   loadWallet: jest.fn(async () => ({
     version: 1,
-    network: "mainnet",
+    network: mockWalletNetwork,
     mnemonic:
       "abandon abandon abandon abandon abandon abandon abandon abandon " +
       "abandon abandon abandon about",
@@ -183,6 +187,26 @@ jest.mock("../api", () => ({
       value_sats: 1116009500,
     },
   })),
+  // The Hivemind live reads (the adapter's /v1/truthcoin route): the
+  // golden index-1 address holds ONE 20,000,000-sat coin — the live
+  // owner-credit shape (deposit 1058f9e4… → 0.20 ECX, verified
+  // 2026-12-14) — and the chain sits at block 3043.
+  getTruthcoinBalance: jest.fn(async (address: string) => ({
+    coins:
+      address === "TMCi4dtasbUgeyxcbAFQ682rUxp"
+        ? [
+            {
+              outpoint:
+                "1058f9e4a9dc08ee45c63db1df732d537fd45f3b1d6daf11535b34c4b62a831e:0",
+              address,
+              valueSats: 20000000n,
+              memo: "",
+            },
+          ]
+        : [],
+    totalSats: address === "TMCi4dtasbUgeyxcbAFQ682rUxp" ? 20000000n : 0n,
+  })),
+  getTruthcoinBlockCount: jest.fn(async () => 3043),
 }));
 
 // The Flush service (receive + M5 deposit) — mocked like the Thunder one.
@@ -241,6 +265,27 @@ jest.mock("../flush/service", () => ({
   ]),
 }));
 
+// The Hivemind service (receive + balance reads + M5 deposit) — mocked like
+// the Flush one. The receive derivation is the golden index-1 parity
+// vector for the test mnemonic (truthcoin-keys.test.ts pins the shared
+// derivation; the wallet's E2E asserts the same strings).
+jest.mock("../truthcoin/service", () => ({
+  __esModule: true,
+  TRUTHCOIN_NETWORK_STATUS_NOTE:
+    "The Hivemind signet chain is LIVE and follows the mainchain. A " +
+    "deposit credits on the chain once it confirms on L1 and Hivemind " +
+    "follows past your deposit block — the chain is caught up, so that " +
+    "is usually within a block or two. It is a young chain: only fund " +
+    "what you are comfortable waiting for.",
+  truthcoinReceiveAddress: jest.fn(() => ({
+    address: "TMCi4dtasbUgeyxcbAFQ682rUxp",
+    depositString: "s13_TMCi4dtasbUgeyxcbAFQ682rUxp_7ef0ed",
+    index: 1,
+  })),
+  buildTruthcoinDeposit: jest.fn(),
+  broadcastTruthcoinDeposit: jest.fn(),
+}));
+
 import { PlatformDetailScreen } from "../screens/PlatformDetailScreen";
 
 function mountPlatform(platformId: string): string {
@@ -295,6 +340,7 @@ async function mountPlatformAsync(platformId: string): Promise<string> {
 beforeEach(() => {
   jest.clearAllMocks();
   mockPlatformId = "thunder";
+  mockWalletNetwork = "mainnet";
 });
 
 // Alpha meter control for the gate tests. Draining runs the real engine
@@ -698,5 +744,135 @@ describe("PlatformDetailScreen", () => {
     text = tree && !Array.isArray(tree) ? treeText(tree) : "";
     expect(text).toContain("Deposit broadcast");
     expect(text).toContain("f".repeat(64));
+  });
+
+  // -------------------------------------------------------------------
+  // Hivemind (Truthcoin, slot 13) — the signet-only surface: the live
+  // chain reads (balance + height), the s13_ wrapper + bare address, the
+  // signet gate, and the two-step M5 deposit.
+  // -------------------------------------------------------------------
+
+  it("renders the truthcoin receive address, the s13 wrapper, the live-chain note, and the balance card", async () => {
+    mockPlatformId = "truthcoin";
+    mockWalletNetwork = "signet";
+    const { getByTestId, getByDisplayValue, toJSON } = render(
+      <PlatformDetailScreen />,
+    );
+    // Let the receive + live-reads effect settle (all resolve instantly).
+    for (let i = 0; i < 6; i++) await act(async () => {});
+    fireEvent.press(getByTestId("platform-menu-button"));
+    fireEvent.press(getByTestId("platform-menu-parent-chain"));
+    await act(async () => {});
+
+    // The golden index-1 parity vector + its s13_ wrapper (same strings as
+    // the wallet's E2E — the shared derivation is the single source).
+    expect(
+      getByDisplayValue("s13_TMCi4dtasbUgeyxcbAFQ682rUxp_7ef0ed"),
+    ).toBeTruthy();
+    expect(getByDisplayValue("TMCi4dtasbUgeyxcbAFQ682rUxp")).toBeTruthy();
+
+    const tree = toJSON();
+    const flat = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    // The honest LIVE-chain note (the chain went live 2026-12-15 — the
+    // old not-live/escrow copy is retired everywhere).
+    expect(flat).toContain("The Hivemind signet chain is LIVE");
+    // The balance card: the mocked api returns the live owner-credit
+    // fixture (1 coin, 20,000,000 sats) and the mocked satsToBtc renders
+    // raw sats, so the card reads "20000000 ECX" under the mock (the real
+    // formatter renders "0.20 ECX" on device — format.test.ts pins it).
+    expect(flat).toContain("20000000 ECX");
+    expect(flat).toContain("1 unspent coin at this address");
+  });
+
+  it("shows the live chain height + balance on the truthcoin main-screen metrics", async () => {
+    mockPlatformId = "truthcoin";
+    mockWalletNetwork = "signet";
+    const { toJSON } = render(<PlatformDetailScreen />);
+    for (let i = 0; i < 6; i++) await act(async () => {});
+
+    const tree = toJSON();
+    const flat = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(flat).toContain("3043");
+    expect(flat).toContain("Live signet chain");
+    expect(flat).toContain("Unspent coins at your address");
+    // The market layer stays honest placeholders until its UI arc ships.
+    expect(flat).toContain("market discovery");
+  });
+
+  it("reviews then broadcasts a truthcoin M5 deposit (two explicit steps)", async () => {
+    mockPlatformId = "truthcoin";
+    mockWalletNetwork = "signet";
+    const truthcoinService = jest.requireMock("../truthcoin/service");
+    (truthcoinService.buildTruthcoinDeposit as jest.Mock).mockResolvedValueOnce({
+      network: "signet",
+      l2Address: "TMCi4dtasbUgeyxcbAFQ682rUxp",
+      depositSats: "100000",
+      signed: {
+        hex: "deadbeef",
+        txid: "e".repeat(64),
+        vsize: 202,
+        feeSatoshis: 404n,
+        changeSatoshis: 99596n,
+        treasuryOutputSatoshis: 121100000n,
+      },
+    });
+    (truthcoinService.broadcastTruthcoinDeposit as jest.Mock).mockResolvedValueOnce({
+      txid: "f".repeat(64),
+    });
+
+    const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
+    fireEvent.press(getByTestId("platform-menu-button"));
+    fireEvent.press(getByTestId("platform-menu-parent-chain"));
+    fireEvent.changeText(getByTestId("truthcoin-deposit-amount"), "0.001");
+    fireEvent.press(getByTestId("truthcoin-deposit-review"));
+    await act(async () => {});
+
+    expect(truthcoinService.buildTruthcoinDeposit).toHaveBeenCalledWith(
+      MNEMONIC,
+      "signet",
+      100_000n,
+    );
+    expect(truthcoinService.broadcastTruthcoinDeposit).not.toHaveBeenCalled();
+
+    let tree = toJSON();
+    let text = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(text).toContain("Review deposit");
+    expect(text).toContain("into Hivemind (slot 13)");
+
+    fireEvent.press(getByTestId("truthcoin-deposit-confirm"));
+    await act(async () => {});
+    await act(async () => {});
+
+    expect(truthcoinService.broadcastTruthcoinDeposit).toHaveBeenCalledTimes(1);
+    tree = toJSON();
+    text = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(text).toContain("Deposit broadcast");
+    expect(text).toContain("f".repeat(64));
+  });
+
+  it("tells non-signet wallets that Hivemind is signet-only", async () => {
+    mockPlatformId = "truthcoin";
+    // A MAINNET wallet is the real gate case (the app is mainnet-first;
+    // slot 13 has no mainnet slot).
+    mockWalletNetwork = "mainnet";
+    const truthcoinService = jest.requireMock("../truthcoin/service");
+    (truthcoinService.buildTruthcoinDeposit as jest.Mock).mockRejectedValueOnce(
+      new Error(
+        'Hivemind is signet-only (slot 13 is a proposed sidechain — no ' +
+          'mainnet slot exists); the wallet is on "mainnet" — switch to ' +
+          "Signet in Settings first.",
+      ),
+    );
+    const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
+    fireEvent.press(getByTestId("platform-menu-button"));
+    fireEvent.press(getByTestId("platform-menu-parent-chain"));
+    fireEvent.changeText(getByTestId("truthcoin-deposit-amount"), "0.001");
+    fireEvent.press(getByTestId("truthcoin-deposit-review"));
+    await act(async () => {});
+
+    const tree = toJSON();
+    const text = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(text).toContain("Hivemind is signet-only");
+    expect(text).toContain("switch to Signet in Settings first");
   });
 });

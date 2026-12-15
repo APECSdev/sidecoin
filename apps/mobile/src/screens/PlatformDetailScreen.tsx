@@ -49,7 +49,13 @@ import {
 import { ProBadge } from "../components/pro/ProBadge";
 import { ProGate } from "../components/pro/ProGate";
 import { BitMessagesPreview } from "../components/bitnames/BitMessagesPreview";
-import { getDrivechainSlot, satsToBtc } from "../api";
+import {
+  getDrivechainSlot,
+  getTruthcoinBalance,
+  getTruthcoinBlockCount,
+  satsToBtc,
+  type TruthcoinBalance,
+} from "../api";
 import { PRIMARY_WALLET_ID, useThunderAccount } from "../thunder/useThunderAccount";
 import {
   broadcastThunderDeposit,
@@ -71,6 +77,13 @@ import {
   type FlushDepositBuild,
   type FlushStatus,
 } from "../flush/service";
+import {
+  broadcastTruthcoinDeposit,
+  buildTruthcoinDeposit,
+  truthcoinReceiveAddress,
+  TRUTHCOIN_NETWORK_STATUS_NOTE,
+  type TruthcoinDepositBuild,
+} from "../truthcoin/service";
 import { parseCoinsToSats } from "../send";
 import { loadWallet } from "../keystore";
 import { spendAlpha } from "../alpha";
@@ -242,6 +255,27 @@ export function PlatformDetailScreen(): React.JSX.Element {
   const [flushDepositBuilt, setFlushDepositBuilt] = useState<FlushDepositBuild | null>(null);
   const [flushDepositReceipt, setFlushDepositReceipt] = useState<string | null>(null);
 
+  // ---- Interactive Hivemind (Truthcoin) surface (slot 13, SIGNET) ------
+  // The receive derivation + the live balance/height reads are LIVE (the
+  // chain IS live); the M5 deposit pipeline lives in
+  // ../truthcoin/service. Signet-only: slot 13 has no mainnet slot, and
+  // the deposit gates on the wallet being on Signet.
+  const [truthcoinReceive, setTruthcoinReceive] = useState<{
+    address: string;
+    depositString: string;
+    index: number;
+  } | null>(null);
+  const [truthcoinReceiveError, setTruthcoinReceiveError] = useState<string | null>(null);
+  const [truthcoinBalance, setTruthcoinBalance] = useState<TruthcoinBalance | null>(null);
+  const [truthcoinBalanceError, setTruthcoinBalanceError] = useState<string | null>(null);
+  const [truthcoinBalanceBusy, setTruthcoinBalanceBusy] = useState(false);
+  const [truthcoinChainHeight, setTruthcoinChainHeight] = useState<number | null>(null);
+  const [truthcoinDepositAmount, setTruthcoinDepositAmount] = useState("");
+  const [truthcoinDepositBusy, setTruthcoinDepositBusy] = useState(false);
+  const [truthcoinDepositError, setTruthcoinDepositError] = useState<string | null>(null);
+  const [truthcoinDepositBuilt, setTruthcoinDepositBuilt] = useState<TruthcoinDepositBuild | null>(null);
+  const [truthcoinDepositReceipt, setTruthcoinDepositReceipt] = useState<string | null>(null);
+
   /** Thunder -> Thunder send: validate, relay via the service, then
    * re-sync the account so balance/history reflect the new tx. */
   const submitThunderSend = useCallback(async (): Promise<void> => {
@@ -400,6 +434,58 @@ export function PlatformDetailScreen(): React.JSX.Element {
     }
   }, []);
 
+  /** The live Hivemind chain reads for the derived address: the
+   * transparent balance (the adapter's read-only list_utxos, filtered by
+   * the client-derived address) + the chain height (getblockcount).
+   * Refreshable; failures surface honestly on the card. */
+  const loadTruthcoinLive = useCallback(
+    async (address: string): Promise<void> => {
+      setTruthcoinBalanceBusy(true);
+      setTruthcoinBalanceError(null);
+      try {
+        const [balance, height] = await Promise.all([
+          getTruthcoinBalance(address),
+          getTruthcoinBlockCount(),
+        ]);
+        setTruthcoinBalance(balance);
+        setTruthcoinChainHeight(height);
+      } catch (e) {
+        setTruthcoinBalance(null);
+        setTruthcoinChainHeight(null);
+        setTruthcoinBalanceError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setTruthcoinBalanceBusy(false);
+      }
+    },
+    [],
+  );
+
+  /** Derive the transparent Hivemind receive address (+ s13_ wrapper),
+   * then read the live chain state for it. FIXED at the node's first
+   * issued index (1) — no address cycling in this flow, mirroring the
+   * web wallet 1:1. */
+  const loadTruthcoinReceive = useCallback(async (): Promise<void> => {
+    if (!platform || platform.id !== "truthcoin") return;
+    try {
+      const wallet = await loadWallet({ authenticate: false });
+      if (!wallet) {
+        setTruthcoinReceiveError("No wallet on this device.");
+        return;
+      }
+      const receive = truthcoinReceiveAddress(wallet.mnemonic);
+      setTruthcoinReceive(receive);
+      setTruthcoinReceiveError(null);
+      await loadTruthcoinLive(receive.address);
+    } catch (e) {
+      setTruthcoinReceiveError(e instanceof Error ? e.message : String(e));
+    }
+  }, [platform, loadTruthcoinLive]);
+
+  React.useEffect(() => {
+    if (!platform || platform.id !== "truthcoin") return;
+    void loadTruthcoinReceive();
+  }, [platform, loadTruthcoinReceive]);
+
   React.useEffect(() => {
     if (!platform || platform.id !== "flush") return;
     void loadFlushReceive();
@@ -508,6 +594,77 @@ export function PlatformDetailScreen(): React.JSX.Element {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flushDepositBusy, flushDepositBuilt, meteredProScreen]);
+
+  /** Hivemind M5 deposit, step 1: build + sign WITHOUT broadcasting, so
+   * the review panel can show exactly what will move before the explicit
+   * confirm. Signet-only — the service gates the network. */
+  const reviewTruthcoinDeposit = useCallback(async (): Promise<void> => {
+    if (truthcoinDepositBusy) return;
+    setTruthcoinDepositBusy(true);
+    setTruthcoinDepositError(null);
+    setTruthcoinDepositReceipt(null);
+    try {
+      const wallet = await loadWallet({ authenticate: false });
+      if (!wallet) throw new Error("No wallet on this device.");
+      const amountSats = parseCoinsToSats(truthcoinDepositAmount);
+      if (amountSats <= 0n) {
+        throw new Error("Enter a deposit amount greater than zero.");
+      }
+      const built = await buildTruthcoinDeposit(
+        wallet.mnemonic,
+        wallet.network,
+        amountSats,
+      );
+      setTruthcoinDepositBuilt(built);
+    } catch (e) {
+      setTruthcoinDepositBuilt(null);
+      setTruthcoinDepositError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setTruthcoinDepositBusy(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [truthcoinDepositAmount, truthcoinDepositBusy]);
+
+  /** Hivemind M5 deposit, step 2: the explicit broadcast of the
+   * reviewed tx. */
+  const confirmTruthcoinDeposit = useCallback(async (): Promise<void> => {
+    if (truthcoinDepositBusy || !truthcoinDepositBuilt) return;
+    setTruthcoinDepositBusy(true);
+    setTruthcoinDepositError(null);
+    try {
+      const { txid } = await broadcastTruthcoinDeposit(truthcoinDepositBuilt);
+      setTruthcoinDepositReceipt(txid);
+      setTruthcoinDepositBuilt(null);
+      // Record the L1 leg locally so the Receive-history panel keeps a
+      // durable record (same discipline as the Flush deposit).
+      try {
+        recordTransaction({
+          txid,
+          network: truthcoinDepositBuilt.network,
+          direction: "send",
+          amountSats: truthcoinDepositBuilt.depositSats,
+          address: `s13 Hivemind deposit · ${truthcoinDepositBuilt.l2Address}`,
+          feeSats: truthcoinDepositBuilt.signed.feeSatoshis.toString(),
+          status: "pending",
+          blockHeight: null,
+        });
+      } catch (e) {
+        console.error("[PlatformDetailScreen] Failed to record history entry:", e);
+      }
+      // Alpha ledger (metered users only): same platform workflow cost as
+      // the Flush deposit.
+      try {
+        if (meteredProScreen) spendAlpha("platform:workflow-run");
+      } catch (e) {
+        console.error("[PlatformDetailScreen] Alpha ledger update failed:", e);
+      }
+    } catch (e) {
+      setTruthcoinDepositError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setTruthcoinDepositBusy(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [truthcoinDepositBusy, truthcoinDepositBuilt, meteredProScreen]);
 
   const platformSlotLabel = useMemo(() => {
     return platform?.slot == null ? "Slot TBD" : `Slot ${platform.slot}`;
@@ -758,11 +915,27 @@ export function PlatformDetailScreen(): React.JSX.Element {
     }
 
     if (id === "truthcoin") {
+      // LIVE chain reads where they exist (the chain is live — height +
+      // the transparent balance at the derived address); the market layer
+      // stays honest placeholders until the market UI arc ships.
       return [
+        {
+          label: "Chain",
+          value: truthcoinChainHeight != null ? String(truthcoinChainHeight) : "—",
+          caption:
+            truthcoinChainHeight != null
+              ? "Live signet chain · follows the mainchain"
+              : "Live chain data unavailable",
+        },
+        {
+          label: "Platform Balance",
+          value: truthcoinBalance ? satsToBtc(truthcoinBalance.totalSats) : "—",
+          caption: truthcoinBalance
+            ? "Unspent coins at your address"
+            : "Live balance unavailable",
+        },
         { label: "Markets", value: "—", caption: "market discovery" },
-        { label: "Positions", value: "—", caption: "PnL and exposure" },
         { label: "Decisions", value: "—", caption: "oracle outcomes" },
-        { label: "Claims", value: "—", caption: "settlement flow" },
       ];
     }
 
@@ -788,7 +961,7 @@ export function PlatformDetailScreen(): React.JSX.Element {
     // thunderLive feeds the Thunder branch above — recompute when the sync
     // lands (state/error/syncing transitions), not just when the platform
     // changes.
-  }, [platform, thunderLive.state, thunderLive.error, thunderLive.syncing, flushTreasury]);
+  }, [platform, thunderLive.state, thunderLive.error, thunderLive.syncing, flushTreasury, truthcoinBalance, truthcoinChainHeight]);
 
   // Live Thunder history doubles as the platform activity rows; every other
   // platform keeps its honest empty state.
@@ -1647,7 +1820,9 @@ export function PlatformDetailScreen(): React.JSX.Element {
                         ? thunderLive.receive.depositString
                         : platform.id === "flush" && flushReceive
                           ? flushReceive.depositString
-                          : undefined
+                          : platform.id === "truthcoin" && truthcoinReceive
+                            ? truthcoinReceive.depositString
+                            : undefined
                     }
                     mono
                   />
@@ -1664,6 +1839,14 @@ export function PlatformDetailScreen(): React.JSX.Element {
                       label="Sidechain receive address (bare)"
                       placeholder="—"
                       value={flushReceive.address}
+                      mono
+                    />
+                  ) : null}
+                  {platform.id === "truthcoin" && truthcoinReceive ? (
+                    <DisabledField
+                      label="Sidechain receive address (bare, first issued index 1)"
+                      placeholder="—"
+                      value={truthcoinReceive.address}
                       mono
                     />
                   ) : null}
@@ -1858,6 +2041,139 @@ export function PlatformDetailScreen(): React.JSX.Element {
                           New address
                         </Text>
                       </Pressable>
+                    </>
+                  ) : platform.id === "truthcoin" ? (
+                    <>
+                      <View style={styles.field}>
+                        <Text style={styles.eyebrow}>Deposit amount (ECX)</Text>
+                        <TextInput
+                          testID="truthcoin-deposit-amount"
+                          value={truthcoinDepositAmount}
+                          onChangeText={setTruthcoinDepositAmount}
+                          placeholder="0.00000000"
+                          placeholderTextColor={GRAY[600]}
+                          keyboardType="decimal-pad"
+                          style={styles.liveInput}
+                        />
+                      </View>
+                      <Text style={styles.feeNote}>
+                        Spends the slot-13 treasury on L1 signet · flat 2
+                        szats/vB · credits {truthcoinReceive?.address ?? "your address"}{" "}
+                        on the Hivemind chain as it follows past your deposit
+                        block
+                      </Text>
+                      <Text style={styles.soonNote}>
+                        {TRUTHCOIN_NETWORK_STATUS_NOTE}
+                      </Text>
+
+                      <View style={styles.asideCard} testID="truthcoin-balance-card">
+                        <Text style={styles.eyebrowMuted}>
+                          Hivemind balance (transparent)
+                        </Text>
+                        {truthcoinBalance ? (
+                          <Text style={styles.resultMono} testID="truthcoin-balance-value">
+                            {satsToBtc(truthcoinBalance.totalSats)} ECX
+                          </Text>
+                        ) : (
+                          <Text style={styles.asideBody}>
+                            {truthcoinBalanceError ?? "Reading the Hivemind chain…"}
+                          </Text>
+                        )}
+                        {truthcoinBalance ? (
+                          <Text style={styles.asideBody}>
+                            {truthcoinBalance.coins.length} unspent coin
+                            {truthcoinBalance.coins.length === 1 ? "" : "s"} at
+                            this address
+                          </Text>
+                        ) : null}
+                        <Pressable
+                          accessibilityRole="button"
+                          testID="truthcoin-balance-refresh"
+                          disabled={truthcoinBalanceBusy}
+                          onPress={() =>
+                            truthcoinReceive
+                              ? void loadTruthcoinLive(truthcoinReceive.address)
+                              : undefined
+                          }
+                          style={[styles.outlineButton, styles.soonButton]}
+                        >
+                          <Text style={styles.outlineButtonText}>
+                            {truthcoinBalanceBusy ? "Reading…" : "Refresh balance"}
+                          </Text>
+                        </Pressable>
+                      </View>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        testID="truthcoin-deposit-review"
+                        disabled={truthcoinDepositBusy}
+                        onPress={() => void reviewTruthcoinDeposit()}
+                        style={styles.solidButton}
+                      >
+                        <Text style={styles.solidButtonText}>
+                          {truthcoinDepositBusy ? "Building…" : "Review deposit"}
+                        </Text>
+                      </Pressable>
+
+                      {truthcoinDepositError ? (
+                        <Alert tone="error" testID="truthcoin-deposit-error">
+                          {truthcoinDepositError}
+                        </Alert>
+                      ) : null}
+
+                      {truthcoinDepositBuilt ? (
+                        <View style={styles.reviewBox} testID="truthcoin-deposit-review-panel">
+                          <Text style={styles.resultTitle}>Review deposit</Text>
+                          <Text style={styles.resultText}>
+                            Deposit {satsToBtc(BigInt(truthcoinDepositBuilt.depositSats))}{" "}
+                            ECX into Hivemind (slot 13), carried to{" "}
+                            {truthcoinDepositBuilt.l2Address}.
+                          </Text>
+                          <Text style={styles.resultText}>
+                            L1 fee {satsToBtc(truthcoinDepositBuilt.signed.feeSatoshis)} ECX ·{" "}
+                            {truthcoinDepositBuilt.signed.vsize} vB · treasury output{" "}
+                            {satsToBtc(truthcoinDepositBuilt.signed.treasuryOutputSatoshis)} ECX
+                          </Text>
+                          <Text style={styles.feeNote}>
+                            The signed L1 transaction spends the CURRENT
+                            slot-13 treasury; a concurrent deposit can void
+                            it — if the broadcast fails, review again.
+                          </Text>
+                          <Pressable
+                            accessibilityRole="button"
+                            testID="truthcoin-deposit-confirm"
+                            disabled={truthcoinDepositBusy}
+                            onPress={() => void confirmTruthcoinDeposit()}
+                            style={styles.solidButton}
+                          >
+                            <Text style={styles.solidButtonText}>
+                              {truthcoinDepositBusy ? "Broadcasting…" : "Confirm & broadcast"}
+                            </Text>
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={truthcoinDepositBusy}
+                            onPress={() => setTruthcoinDepositBuilt(null)}
+                            style={styles.outlineButton}
+                          >
+                            <Text style={styles.outlineButtonText}>Cancel</Text>
+                          </Pressable>
+                        </View>
+                      ) : null}
+
+                      {truthcoinDepositReceipt ? (
+                        <View style={styles.resultBox} testID="truthcoin-deposit-receipt">
+                          <Text style={styles.resultTitle}>
+                            Deposit broadcast
+                          </Text>
+                          <Text style={styles.resultMono}>{truthcoinDepositReceipt}</Text>
+                          <Text style={styles.feeNote}>
+                            Confirms on L1 signet; the Hivemind chain credits
+                            the address once it follows past your deposit
+                            block.
+                          </Text>
+                        </View>
+                      ) : null}
                     </>
                   ) : (
                     <>

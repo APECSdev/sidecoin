@@ -20,7 +20,7 @@ import {
   type GetUtxosParams,
 } from "@sidecoin/api-client";
 import { scriptPubKeyFromAddress } from "@sidecoin/shared";
-import type { L1TxStatus } from "@sidecoin/shared";
+import type { Ctip, L1TxStatus } from "@sidecoin/shared";
 
 export type {
   SidechainSummary,
@@ -951,4 +951,217 @@ export async function getDrivechainSlot(
     );
   }
   return (await res.json()) as MainnetSidechain;
+}
+
+// ---------------------------------------------------------------------------
+// BIP-300 enforcer CTIP + Hivemind (Truthcoin) chain reads
+// ---------------------------------------------------------------------------
+// Ported 1:1 from apps/wallet/src/api/index.ts (2026-12-15) so the mobile
+// deposit flows read the SAME treasury through the SAME surfaces:
+//
+//   getCtip          -> the adapter's CORS-open enforcer proxy (the public
+//                       enforcers serve no CORS headers).
+//   getTruthcoin*    -> the adapter's READ-ONLY /v1/truthcoin route (the
+//                       node on orch-1 has a single RPC port that carries
+//                       wallet methods; the adapter allowlist is the public
+//                       method boundary). list_utxos enumerates the whole
+//                       unspent coin set; the balance filters by the
+//                       client-derived address.
+
+/** The sidecoin-api enforcer CTIP proxy — the one CORS-open treasury read. */
+const ENFORCER_CTIP_PROXY_URL = "https://sidecoin.app/v1/enforcer/ctip";
+
+/** The sidecoin-api truthcoin read-only JSON-RPC proxy. */
+const TRUTHCOIN_RPC_PROXY_URL = "https://sidecoin.app/v1/truthcoin";
+
+/**
+ * Fetch the sidechain's current treasury UTXO (CTIP) via the adapter's
+ * enforcer proxy. Call immediately before building a deposit: the
+ * builder's treasury output must match the chain's CURRENT CTIP at
+ * confirmation, so a stale CTIP (another deposit landing in between)
+ * makes the transaction invalid. The response txid hex IS display order.
+ *
+ * @throws Error with the enforcer's message on failure, or when the chain
+ *         reports no CTIP yet (empty treasury).
+ */
+export async function getCtip(network: L1Network, slot: number): Promise<Ctip> {
+  const res = await globalThis.fetch(ENFORCER_CTIP_PROXY_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ network, sidechainNumber: slot }),
+  });
+  const text = await res.text();
+  let body: unknown = null;
+  if (text.trim()) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = null;
+    }
+  }
+  if (!res.ok) {
+    const message =
+      body && typeof body === "object" && "message" in (body as Record<string, unknown>)
+        ? String((body as Record<string, unknown>).message)
+        : `Enforcer GetCtip failed with HTTP ${res.status} ${res.statusText}.`;
+    throw new Error(message);
+  }
+  const ctip = (
+    body as {
+      ctip?: { txid?: { hex?: string }; vout?: number; value?: string };
+    }
+  )?.ctip;
+  const hexDisplay = ctip?.txid?.hex;
+  if (typeof hexDisplay !== "string" || !/^[0-9a-fA-F]{64}$/.test(hexDisplay)) {
+    throw new Error(
+      "The enforcer reports no treasury UTXO for this sidechain (empty CTIP).",
+    );
+  }
+  const valueSats = BigInt(ctip?.value ?? "0");
+  if (valueSats <= 0n) {
+    throw new Error("The enforcer returned a non-positive treasury value.");
+  }
+  return {
+    txid: hexDisplay.toLowerCase(),
+    vout: ctip?.vout ?? 0,
+    valueSats,
+  };
+}
+
+/** One unspent Hivemind coin, as the chain's list_utxos reports it. */
+export interface TruthcoinCoin {
+  /** The deposit outpoint "txid:vout"; coinbase coins carry their
+   * merkle-root/vout instead. */
+  outpoint: string;
+  /** The 20-byte base58 credit address (what the chain credits). */
+  address: string;
+  valueSats: bigint;
+  memo: string;
+}
+
+/** The transparent Hivemind balance for one address. */
+export interface TruthcoinBalance {
+  /** Unspent coins at the address, in chain order. */
+  coins: TruthcoinCoin[];
+  /** Sum of the coins' sats — the transparent Hivemind balance. */
+  totalSats: bigint;
+}
+
+/**
+ * One JSON-RPC call through the adapter's truthcoin proxy. The adapter
+ * allowlists the method (reads only) and returns the node's envelope
+ * verbatim — an adapter 403 or a node-side JSON-RPC error surfaces here
+ * as an Error carrying the upstream message.
+ */
+async function truthcoinRpc<T>(method: string, params: unknown[]): Promise<T> {
+  const res = await globalThis.fetch(TRUTHCOIN_RPC_PROXY_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  const text = await res.text();
+  let body: unknown = null;
+  if (text.trim()) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = null;
+    }
+  }
+  const rpcError =
+    body && typeof body === "object" && "error" in body
+      ? (body as Record<string, unknown>).error
+      : undefined;
+  const rpcMessage =
+    rpcError && typeof rpcError === "object" && "message" in rpcError
+      ? String((rpcError as Record<string, unknown>).message)
+      : null;
+  if (!res.ok || rpcError) {
+    throw new Error(
+      rpcMessage ??
+        `Truthcoin RPC ${method} failed with HTTP ${res.status} ${res.statusText}.`,
+    );
+  }
+  return (body as { result: T }).result;
+}
+
+/**
+ * The chain's WHOLE unspent coin set (list_utxos). Records are validated
+ * defensively — a malformed entry throws rather than corrupts a balance.
+ * The node serializes sats as a JSON number; anything outside JS's safe
+ * integer range is refused (the chain is young and coins are far below
+ * 2^53 today).
+ */
+export async function getTruthcoinUtxos(): Promise<TruthcoinCoin[]> {
+  const raw = await truthcoinRpc<unknown[]>("list_utxos", []);
+  if (!Array.isArray(raw)) {
+    throw new Error("The Hivemind node returned a non-array coin set.");
+  }
+  return raw.map((entry) => {
+    const record = entry as {
+      outpoint?: { Deposit?: unknown; Coinbase?: unknown };
+      output?: { address?: unknown; content?: unknown; memo?: unknown };
+    };
+    const deposit =
+      typeof record.outpoint?.Deposit === "string"
+        ? record.outpoint.Deposit
+        : null;
+    const coinbase =
+      record.outpoint?.Coinbase && typeof record.outpoint.Coinbase === "object"
+        ? (record.outpoint.Coinbase as { merkle_root?: unknown; vout?: unknown })
+        : null;
+    const address = record.output?.address;
+    const sats =
+      record.output?.content &&
+      typeof record.output.content === "object" &&
+      "BitcoinSats" in record.output.content
+        ? (record.output.content as { BitcoinSats?: unknown }).BitcoinSats
+        : undefined;
+    const memo = record.output?.memo;
+    if (typeof address !== "string" || address.length === 0) {
+      throw new Error("A Hivemind coin record is missing its address.");
+    }
+    if (typeof sats !== "number" || !Number.isSafeInteger(sats) || sats < 0) {
+      throw new Error(
+        `A Hivemind coin record for ${address} carries a non-natural sats value.`,
+      );
+    }
+    const outpoint =
+      deposit ??
+      (coinbase
+        ? `coinbase:${String(coinbase.merkle_root)}:${String(coinbase.vout)}`
+        : null);
+    if (outpoint === null) {
+      throw new Error("A Hivemind coin record carries an unknown outpoint.");
+    }
+    return {
+      outpoint,
+      address,
+      valueSats: BigInt(sats),
+      memo: typeof memo === "string" ? memo : "",
+    };
+  });
+}
+
+/**
+ * The transparent Hivemind balance for an address: the unspent coins the
+ * chain credits to it, summed. Deposit UTXOs land at the BARE L2 address
+ * (the OP_RETURN payload — the s13_ wrapper is only the user-facing
+ * deposit ADDRESS). 0n is an honest empty balance, not an error.
+ */
+export async function getTruthcoinBalance(
+  address: string,
+): Promise<TruthcoinBalance> {
+  const coins = (await getTruthcoinUtxos()).filter(
+    (coin) => coin.address === address,
+  );
+  return {
+    coins,
+    totalSats: coins.reduce((total, coin) => total + coin.valueSats, 0n),
+  };
+}
+
+/** The Hivemind signet chain height (getblockcount — allowlisted). */
+export async function getTruthcoinBlockCount(): Promise<number> {
+  return truthcoinRpc<number>("getblockcount", []);
 }
