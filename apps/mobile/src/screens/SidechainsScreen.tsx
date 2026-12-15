@@ -451,18 +451,26 @@ export function SidechainsScreen(): React.JSX.Element {
                 </View>
                 <View style={styles.platformBadges}>
                   {isProPlatform(sc.id) && !pro ? <ProBadge /> : null}
-                  <Badge
-                    label={platformStatusLabel(sc.status)}
-                    tone={sc.status === "active" ? "active" : "proposed"}
-                  />
+                  {/* Owner order 2026-12-15: ACTIVE platforms carry no status
+                      badge — it is self-evident for a live sidechain, and it
+                      covered the slot watermark. Proposed/coming-soon keep
+                      theirs (that state is worth saying). */}
+                  {sc.status !== "active" ? (
+                    <Badge
+                      label={platformStatusLabel(sc.status)}
+                      tone="proposed"
+                    />
+                  ) : null}
                 </View>
               </View>
 
               <Muted style={styles.platformDescription}>{sc.description}</Muted>
 
               <View style={styles.platformMeta}>
-                <Mono style={styles.slotMono}>{slotLabel(sc.slot)}</Mono>
                 <Badge label={platformUseCase(sc.id)} tone="neutral" />
+                {/* Owner order 2026-12-15: the slot # reads BOTTOM-RIGHT,
+                    never blocked by the badges (which own the top-right). */}
+                <Mono style={styles.slotMono}>{slotLabel(sc.slot)}</Mono>
               </View>
 
               <Button
@@ -553,7 +561,9 @@ const styles = StyleSheet.create({
   },
   platformWatermark: {
     position: "absolute",
-    top: -2,
+    // Owner order 2026-12-15: bottom-right — the top-right belongs to the
+    // badges, so the slot watermark can never be covered by them.
+    bottom: -4,
     right: 12,
     fontSize: 60,
     fontWeight: "700",
