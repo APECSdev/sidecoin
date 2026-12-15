@@ -790,6 +790,155 @@ export async function getCtip(network: L1Network, slot: number): Promise<Ctip> {
 }
 
 // ---------------------------------------------------------------------------
+// Hivemind (Truthcoin) balance read — slot 13, signet, the chain LIVE
+// ---------------------------------------------------------------------------
+// The chain's own node on orch-1 is the ONLY read path today (the registry
+// lists no public backends for truthcoin). Its JSON-RPC is exposed
+// READ-ONLY through the sidecoin-api adapter (src/routes/truthcoin.ts in
+// that repo, deployed 47095a7): the adapter is the allowlist boundary
+// because the node's SINGLE RPC port carries wallet methods
+// (set_seed_from_mnemonic, transfer, withdraw, ...) — reads only cross.
+// POST /v1/truthcoin with a JSON-RPC envelope; the answer comes back
+// CORS-open. list_utxos enumerates the chain's WHOLE unspent coin set
+// (a handful of coins on this young chain); the balance is the
+// client-side filter by the derived address.
+
+const TRUTHCOIN_RPC_PROXY_URL = "https://sidecoin.app/v1/truthcoin";
+
+/** One unspent Hivemind coin, as the chain's list_utxos reports it. */
+export interface TruthcoinCoin {
+  /** The deposit outpoint "txid:vout"; coinbase coins carry their
+   * merkle-root/vout instead. */
+  outpoint: string;
+  /** The 20-byte base58 credit address (what the chain credits). */
+  address: string;
+  valueSats: bigint;
+  memo: string;
+}
+
+/** The transparent Hivemind balance for one address. */
+export interface TruthcoinBalance {
+  /** Unspent coins at the address, in chain order. */
+  coins: TruthcoinCoin[];
+  /** Sum of the coins' sats — the transparent Hivemind balance. */
+  totalSats: bigint;
+}
+
+/**
+ * One JSON-RPC call through the adapter's truthcoin proxy. The adapter
+ * allowlists the method (reads only) and returns the node's envelope
+ * verbatim — an adapter 403 or a node-side JSON-RPC error surfaces here
+ * as an Error carrying the upstream message.
+ */
+async function truthcoinRpc<T>(method: string, params: unknown[]): Promise<T> {
+  const res = await globalThis.fetch(TRUTHCOIN_RPC_PROXY_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  const text = await res.text();
+  let body: unknown = null;
+  if (text.trim()) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = null;
+    }
+  }
+  const rpcError =
+    body && typeof body === "object" && "error" in body
+      ? (body as Record<string, unknown>).error
+      : undefined;
+  const rpcMessage =
+    rpcError && typeof rpcError === "object" && "message" in rpcError
+      ? String((rpcError as Record<string, unknown>).message)
+      : null;
+  if (!res.ok || rpcError) {
+    throw new Error(
+      rpcMessage ??
+        `Truthcoin RPC ${method} failed with HTTP ${res.status} ${res.statusText}.`,
+    );
+  }
+  return (body as { result: T }).result;
+}
+
+/**
+ * The chain's WHOLE unspent coin set (list_utxos). Records are validated
+ * defensively — a malformed entry throws rather than corrupts a balance.
+ * The node serializes sats as a JSON number; anything outside JS's safe
+ * integer range is refused (it cannot be represented exactly on the wire
+ * as parsed — the chain is young and coins are far below 2^53 today).
+ */
+export async function getTruthcoinUtxos(): Promise<TruthcoinCoin[]> {
+  const raw = await truthcoinRpc<unknown[]>("list_utxos", []);
+  if (!Array.isArray(raw)) {
+    throw new Error("The Hivemind node returned a non-array coin set.");
+  }
+  return raw.map((entry) => {
+    const record = entry as {
+      outpoint?: { Deposit?: unknown; Coinbase?: unknown };
+      output?: { address?: unknown; content?: unknown; memo?: unknown };
+    };
+    const deposit =
+      typeof record.outpoint?.Deposit === "string"
+        ? record.outpoint.Deposit
+        : null;
+    const coinbase =
+      record.outpoint?.Coinbase && typeof record.outpoint.Coinbase === "object"
+        ? (record.outpoint.Coinbase as { merkle_root?: unknown; vout?: unknown })
+        : null;
+    const address = record.output?.address;
+    const sats =
+      record.output?.content &&
+      typeof record.output.content === "object" &&
+      "BitcoinSats" in record.output.content
+        ? (record.output.content as { BitcoinSats?: unknown }).BitcoinSats
+        : undefined;
+    const memo = record.output?.memo;
+    if (typeof address !== "string" || address.length === 0) {
+      throw new Error("A Hivemind coin record is missing its address.");
+    }
+    if (typeof sats !== "number" || !Number.isSafeInteger(sats) || sats < 0) {
+      throw new Error(
+        `A Hivemind coin record for ${address} carries a non-natural sats value.`,
+      );
+    }
+    const outpoint =
+      deposit ??
+      (coinbase
+        ? `coinbase:${String(coinbase.merkle_root)}:${String(coinbase.vout)}`
+        : null);
+    if (outpoint === null) {
+      throw new Error("A Hivemind coin record carries an unknown outpoint.");
+    }
+    return {
+      outpoint,
+      address,
+      valueSats: BigInt(sats),
+      memo: typeof memo === "string" ? memo : "",
+    };
+  });
+}
+
+/**
+ * The transparent Hivemind balance for an address: the unspent coins the
+ * chain credits to it, summed. Deposit UTXOs land at the BARE L2 address
+ * (the OP_RETURN payload — the s13_ wrapper is only the user-facing
+ * deposit ADDRESS). 0n is an honest empty balance, not an error.
+ */
+export async function getTruthcoinBalance(
+  address: string,
+): Promise<TruthcoinBalance> {
+  const coins = (await getTruthcoinUtxos()).filter(
+    (coin) => coin.address === address,
+  );
+  return {
+    coins,
+    totalSats: coins.reduce((total, coin) => total + coin.valueSats, 0n),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // SideShift.ai swap surface (owner order 2026-11-29)
 //
 // The public coin catalog is read DIRECTLY from sideshift.ai (CORS-open,

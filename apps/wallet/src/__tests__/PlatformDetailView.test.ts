@@ -25,6 +25,7 @@ vi.mock("../api", async () => {
     getDeposits: vi.fn(),
     getL1Utxos: vi.fn(),
     getCtip: vi.fn(),
+    getTruthcoinBalance: vi.fn(),
     getDrivechainSlot: vi.fn(),
     fetchFlushStatus: vi.fn(),
     fetchFlushAssets: vi.fn(),
@@ -41,6 +42,7 @@ import {
   getDeposits,
   getL1Utxos,
   getCtip,
+  getTruthcoinBalance,
   getDrivechainSlot,
   fetchFlushStatus,
   fetchFlushAssets,
@@ -69,6 +71,7 @@ const mockGetWalletBalance = vi.mocked(getWalletBalance);
 const mockGetDeposits = vi.mocked(getDeposits);
 const mockGetL1Utxos = vi.mocked(getL1Utxos);
 const mockGetCtip = vi.mocked(getCtip);
+const mockGetTruthcoinBalance = vi.mocked(getTruthcoinBalance);
 const mockGetDrivechainSlot = vi.mocked(getDrivechainSlot);
 const mockFetchFlushStatus = vi.mocked(fetchFlushStatus);
 const mockFetchFlushAssets = vi.mocked(fetchFlushAssets);
@@ -208,6 +211,9 @@ describe("PlatformDetailView.vue", () => {
       utxos: [],
       truncated: false,
     });
+    // Hivemind balance default: an honest empty balance (the truthcoin
+    // E2E below overrides it with the live-coin fixture).
+    mockGetTruthcoinBalance.mockResolvedValue({ coins: [], totalSats: 0n });
     mockGetDrivechainSlot.mockResolvedValue(FLUSH_SLOT_ROW);
     mockFetchFlushStatus.mockResolvedValue(FLUSH_STATUS);
     mockFetchFlushAssets.mockResolvedValue(FLUSH_ASSETS);
@@ -1047,6 +1053,20 @@ describe("PlatformDetailView.vue", () => {
       accepted: true,
       broadcastAt: 1,
     });
+    // The balance-read fixture: the seeded test mnemonic's index-1 address
+    // holds ONE 20,000,000-sat coin — the live owner-credit shape on the
+    // real chain (deposit 1058f9e4… → 0.20 ECX, verified 2026-12-14).
+    mockGetTruthcoinBalance.mockResolvedValue({
+      coins: [
+        {
+          outpoint: "1058f9e4a9dc08ee45c63db1df732d537fd45f3b1d6daf11535b34c4b62a831e:0",
+          address: "TMCi4dtasbUgeyxcbAFQ682rUxp",
+          valueSats: 20000000n,
+          memo: "",
+        },
+      ],
+      totalSats: 20000000n,
+    });
 
     const wrapper = await mountPlatform("/platforms/truthcoin");
     await openMenu(wrapper);
@@ -1068,6 +1088,16 @@ describe("PlatformDetailView.vue", () => {
     expect(
       wrapper.find('[data-test="truthcoin-chain-status"]').text(),
     ).toContain("is LIVE and follows the mainchain");
+    // The balance card reads with the client-derived index-1 address and
+    // renders the 4-decimal ECX value (the 2-decimal floor applies to
+    // 0.20 — owner order 2026-12-05).
+    expect(mockGetTruthcoinBalance).toHaveBeenCalledWith(
+      "TMCi4dtasbUgeyxcbAFQ682rUxp",
+    );
+    expect(wrapper.find('[data-test="truthcoin-balance-value"]').text()).toBe(
+      "0.20 ECX",
+    );
+    expect(wrapper.text()).toContain("1 unspent coin at this address");
 
     const amountInput = wrapper.findAll("input").find(
       (i) => (i.element as HTMLInputElement).placeholder === "0.00000000" && !i.attributes().disabled,

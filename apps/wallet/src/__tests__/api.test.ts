@@ -19,6 +19,7 @@ import {
   getL1Utxos,
   broadcastTransaction,
   getRawTransaction,
+  getTruthcoinBalance,
   ApiError,
 } from "../api";
 import { DEFAULT_BASE_URL, SidecoinClient } from "@sidecoin/api-client";
@@ -782,5 +783,122 @@ describe("getMarketPrice — eCash Farm /v1/markets", () => {
       jsonBody({ ok: true, spot: { priceUsd: NaN } }),
     );
     await expect(getMarketPrice("ecash")).rejects.toThrow(/spot.priceUsd/);
+  });
+});
+
+describe("Hivemind balance read — getTruthcoinBalance (slot 13, signet)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // The LIVE chain's list_utxos shape (probe-verified 2026-12-14: the
+  // owner's 0.20 ECX deposit credit sits unspent at its derived address).
+  const UTXO_SET = [
+    {
+      outpoint: {
+        Deposit:
+          "1058f9e4a9dc08ee45c63db1df732d537fd45f3b1d6daf11535b34c4b62a831e:0",
+      },
+      output: {
+        address: "CuF45kxyEG1Vm5ba3uFuVLxGqBX",
+        content: { BitcoinSats: 20000000 },
+        memo: "",
+      },
+    },
+    {
+      outpoint: {
+        Deposit:
+          "20c037515377e58aed136f13fcf76718a1e0fcd1e4d628d1080251705b86c3a0:0",
+      },
+      output: {
+        address: "2Wzf9uTQ3rrPAZj7W2ZL2rz3MDZT",
+        content: { BitcoinSats: 1000000 },
+        memo: "",
+      },
+    },
+    {
+      outpoint: {
+        Coinbase: {
+          merkle_root:
+            "ef70aac29dcdb78cea3dbafb4dc1dd7a895f36614a7b85cad05a665f58343255",
+          vout: 0,
+        },
+      },
+      output: {
+        address: "28WrAZ3KnDa5ftsTrKM4kXXtxeoc",
+        content: { BitcoinSats: 0 },
+        memo: "",
+      },
+    },
+  ];
+
+  it("filters the chain's coin set by address and sums the coins", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonBody({ jsonrpc: "2.0", id: 1, result: UTXO_SET }));
+
+    const balance = await getTruthcoinBalance("CuF45kxyEG1Vm5ba3uFuVLxGqBX");
+
+    expect(fetchSpy.mock.calls[0][0]).toBe("https://sidecoin.app/v1/truthcoin");
+    const sent = JSON.parse(
+      (fetchSpy.mock.calls[0][1] as RequestInit).body as string,
+    );
+    expect(sent.method).toBe("list_utxos");
+    expect(balance.totalSats).toBe(20000000n);
+    expect(balance.coins).toHaveLength(1);
+    expect(balance.coins[0].outpoint).toBe(
+      "1058f9e4a9dc08ee45c63db1df732d537fd45f3b1d6daf11535b34c4b62a831e:0",
+    );
+    expect(balance.coins[0].valueSats).toBe(20000000n);
+  });
+
+  it("returns an honest empty balance when the address holds nothing", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonBody({ jsonrpc: "2.0", id: 1, result: [] }),
+    );
+    const balance = await getTruthcoinBalance("CuF45kxyEG1Vm5ba3uFuVLxGqBX");
+    expect(balance.totalSats).toBe(0n);
+    expect(balance.coins).toEqual([]);
+  });
+
+  it("surfaces adapter 403s (the read-only allowlist) as errors", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonBody(
+        { error: { code: "FORBIDDEN_METHOD", message: "reads only" } },
+        403,
+      ),
+    );
+    await expect(
+      getTruthcoinBalance("CuF45kxyEG1Vm5ba3uFuVLxGqBX"),
+    ).rejects.toThrow("reads only");
+  });
+
+  it("surfaces node JSON-RPC errors as errors", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonBody({
+        jsonrpc: "2.0",
+        id: 1,
+        error: { code: -32601, message: "Method not found" },
+      }),
+    );
+    await expect(
+      getTruthcoinBalance("CuF45kxyEG1Vm5ba3uFuVLxGqBX"),
+    ).rejects.toThrow("Method not found");
+  });
+
+  it("throws on a malformed record rather than corrupting a balance", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonBody({
+        jsonrpc: "2.0",
+        id: 1,
+        result: [
+          {
+            outpoint: { Deposit: "a:0" },
+            output: { address: "x", content: {}, memo: "" },
+          },
+        ],
+      }),
+    );
+    await expect(getTruthcoinBalance("x")).rejects.toThrow(
+      /non-natural sats/,
+    );
   });
 });

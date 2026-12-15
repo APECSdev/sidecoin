@@ -14,6 +14,7 @@ import {
   fetchFlushStatus,
   fetchFlushAssets,
   broadcastTransaction,
+  getTruthcoinBalance,
   satsToBtc,
   L1_CHAIN_ID,
 } from "../api";
@@ -496,14 +497,13 @@ const flushDepositBusy = ref(false);
 const flushDepositReceiptTxid = ref("");
 const flushDepositFlowError = ref("");
 
-// ── Hivemind/Truthcoin (slot 13, SIGNET) — transparent deposit flow,
-// wired IN PREPARATION for the chain going live (owner order 2026-12-08:
-// "it will be added in the next few days" — the signet chain sits at
-// block 0 today; deposits are held safely in the L1 escrow and credit
-// once the chain follows). Address keys follow the node convention
-// (shared truthcoin module, parity-pinned to truthcoin-dc's own crates):
-// index 0 is the reserved VOTER address; the first issued receive
-// address is index 1.
+// ── Hivemind/Truthcoin (slot 13, SIGNET) — transparent deposit flow +
+// the balance read. The chain is LIVE (2026-12-15: CTIP confirmed, the
+// orch-1 node synced to tip; receipts in
+// docs/HANDOFF-SIDECOIN-20261215-TRUTHCOIN-LIVE.md). Address keys follow
+// the node convention (shared truthcoin module, parity-pinned to
+// truthcoin-dc's own crates): index 0 is the reserved VOTER address;
+// the first issued receive address is index 1.
 const truthcoinAddress = ref("");
 const truthcoinDepositAddress = ref("");
 const truthcoinReceiveError = ref("");
@@ -514,6 +514,19 @@ const truthcoinDepositBusy = ref(false);
 const truthcoinDepositReceiptTxid = ref("");
 const truthcoinDepositFlowError = ref("");
 const truthcoinHasWallet = ref(false);
+// The transparent balance read (getTruthcoinBalance — the adapter's
+// read-only /v1/truthcoin route, live 2026-12-14). Null = not loaded yet.
+const truthcoinBalanceSats = ref<bigint | null>(null);
+const truthcoinBalanceCoins = ref(0);
+const truthcoinBalanceBusy = ref(false);
+const truthcoinBalanceError = ref("");
+
+function resetTruthcoinBalance() {
+  truthcoinBalanceSats.value = null;
+  truthcoinBalanceCoins.value = 0;
+  truthcoinBalanceBusy.value = false;
+  truthcoinBalanceError.value = "";
+}
 
 function resetTruthcoinDepositFlow() {
   truthcoinDepositReview.value = null;
@@ -528,6 +541,7 @@ function resetTruthcoinData() {
   truthcoinDepositAddress.value = "";
   truthcoinReceiveError.value = "";
   truthcoinDepositBusy.value = false;
+  resetTruthcoinBalance();
   resetTruthcoinDepositFlow();
 }
 
@@ -548,11 +562,42 @@ function loadTruthcoinData() {
     truthcoinAddress.value = key.address;
     truthcoinDepositAddress.value = truthcoin.truthcoinDepositString(key.address);
     truthcoinReceiveError.value = "";
+    // Fire-and-forget: the card shows its busy state while this resolves.
+    loadTruthcoinBalance();
   } catch (e) {
     console.error("[PlatformDetailView] Failed to derive Truthcoin address:", e);
     truthcoinAddress.value = "";
     truthcoinDepositAddress.value = "";
     truthcoinReceiveError.value = String(e);
+    resetTruthcoinBalance();
+  }
+}
+
+/**
+ * The transparent Hivemind balance at the client-derived index-1 address
+ * — the SAME address the deposit flow credits (deposit UTXOs land at the
+ * bare L2 address). Failures surface honestly on the card; a busy flag
+ * guards the refresh button.
+ */
+async function loadTruthcoinBalance() {
+  const address = truthcoinAddress.value;
+  if (platform.value?.id !== "truthcoin" || !address) {
+    resetTruthcoinBalance();
+    return;
+  }
+  truthcoinBalanceBusy.value = true;
+  truthcoinBalanceError.value = "";
+  try {
+    const balance = await getTruthcoinBalance(address);
+    truthcoinBalanceSats.value = balance.totalSats;
+    truthcoinBalanceCoins.value = balance.coins.length;
+  } catch (e) {
+    console.error("[PlatformDetailView] Hivemind balance read failed:", e);
+    truthcoinBalanceSats.value = null;
+    truthcoinBalanceCoins.value = 0;
+    truthcoinBalanceError.value = String(e);
+  } finally {
+    truthcoinBalanceBusy.value = false;
   }
 }
 
@@ -2263,7 +2308,7 @@ function openBitNamesMessages(contactName: string) {
 
           <p
             v-if="platform.id === 'truthcoin' && truthcoinDepositAddress"
-            class="mt-2 text-xs text-gray-500"
+            class="mt-2 text-sm text-gray-500"
           >
             Send L1 signet funds to this s13_ address to deposit into
             Hivemind — or build the deposit in-wallet below.
@@ -2271,7 +2316,7 @@ function openBitNamesMessages(contactName: string) {
 
           <div
             v-if="platform.id === 'truthcoin' && truthcoinDepositAddress"
-            class="mt-3 rounded border border-yellow-500/40 bg-yellow-500/10 p-3 text-xs leading-5 text-yellow-400"
+            class="mt-3 rounded border border-yellow-500/40 bg-yellow-500/10 p-3 text-sm leading-5 text-yellow-400"
             data-test="truthcoin-chain-status"
           >
             The Hivemind signet chain is LIVE and follows the mainchain. A
@@ -2283,15 +2328,60 @@ function openBitNamesMessages(contactName: string) {
 
           <p
             v-if="platform.id === 'truthcoin' && truthcoinAddress"
-            class="mt-1 break-all font-mono text-xs text-gray-500"
+            class="mt-1 break-all font-mono text-sm text-gray-500"
           >
             Transparent receive address (bare, first issued index 1):
             {{ truthcoinAddress }}
           </p>
 
           <div
+            v-if="platform.id === 'truthcoin' && truthcoinAddress"
+            class="mt-3 rounded border border-gray-700 bg-gray-800/60 p-3"
+            data-test="truthcoin-balance-card"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-semibold text-gray-300">
+                Hivemind balance (transparent)
+              </span>
+              <button
+                type="button"
+                class="rounded-full border border-gray-700 px-3 py-1.5 text-sm font-semibold text-gray-300 transition-colors hover:bg-gray-800 hover:text-white disabled:text-gray-600"
+                :disabled="truthcoinBalanceBusy"
+                data-test="truthcoin-balance-refresh"
+                @click="loadTruthcoinBalance"
+              >
+                {{ truthcoinBalanceBusy ? "Reading…" : "Refresh" }}
+              </button>
+            </div>
+            <template v-if="truthcoinBalanceSats !== null">
+              <p
+                class="mt-1 font-mono text-sm text-ecash-400"
+                data-test="truthcoin-balance-value"
+              >
+                {{ satsToBtc(truthcoinBalanceSats) }} ECX
+              </p>
+              <p class="mt-1 text-sm text-gray-500">
+                {{ truthcoinBalanceCoins }} unspent coin{{ truthcoinBalanceCoins === 1 ? "" : "s" }} at this address
+              </p>
+            </template>
+            <p
+              v-else-if="!truthcoinBalanceError"
+              class="mt-1 text-sm text-gray-500"
+            >
+              Reading the Hivemind chain…
+            </p>
+            <p
+              v-else
+              class="mt-1 break-all text-sm text-red-400"
+              data-test="truthcoin-balance-error"
+            >
+              {{ truthcoinBalanceError }}
+            </p>
+          </div>
+
+          <div
             v-if="platform.id === 'truthcoin' && truthcoinReceiveError"
-            class="mt-3 rounded bg-red-900/30 p-3 text-xs text-red-400"
+            class="mt-3 rounded bg-red-900/30 p-3 text-sm text-red-400"
           >
             {{ truthcoinReceiveError }}
           </div>
