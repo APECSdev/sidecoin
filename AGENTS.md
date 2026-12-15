@@ -1828,13 +1828,36 @@ CAPTURE DISCIPLINE (owner order): fully loaded screens only — poll the
 device (uiautomator dump) until the screen's data renders, then a second
 identical screenshot 1.5 s later; cut any loading flash out of a clip.
 
-NEXT: the UI team is still changing the app — after their work lands,
-re-capture EVERY screen page (the deck is 11 pages; every screen page is
-video: true with a clip), re-read the live numbers (dashboard balance,
-Flush escrow, Hivemind chain, the fusion round's inputs/outputs/fee), run
-the pipeline from apecs-media/pipeline/ (narrate → render → timing →
-assemble → mux → vtt), then republish via the handoff's 5 steps (bundle
-→ manifest → deploy → utils/media.ts → verify) — the URLs stay stable.
+DEVICE CAPTURE — AND ALL VIDEO PRODUCTION — BELONGS TO THE APECS DEV TEAM
+(owner order 2026-12-15, session end; supersedes the earlier "production
+stays here" reading). Sidecoin keeps ONLY: the content decisions (which
+chains, the RISCy highlights — AI-agent micro txs / L1 smart contracts / up
+to 60,000 TPS, the HIVEMIND naming), the meaning of the live numbers, and
+the owner's approval gate on the final cut. Nothing on the capture side.
+The capture contract handed over: device Pixel 5 `0C151FDD400648` (Android
+14, rooted + wiped 2026-11; USB-attached to the sidecoin laptop — the
+reachability option, adb on this host vs `adb tcpip 5555` to apecsdev, was
+left for the teams to confirm); app `app.sidecoin` 26.12.15 (reference APK
+archived at apecs-media `archive/sidecoin-mobile-captures/base.apk`; fresh
+builds from apecsdev-namecheap); wallet on Signet 3.2076 ECX / 52
+transparent coins; the Incognito machine ON (the Settings toggle is the
+only start control); a fusion timelapse needs ~25 min and a live pool (8 ×
+180 s segments, ×40); the capture discipline above; the 11-page checklist;
+the live numbers read from the screens; and the 25 MiB ceiling.
+
+ARCHIVE NOTE (owner decisions 2026-12-15): NO Git LFS — the 174 MB fusion
+raw webm stays at its local source path; the apecs-media archive is
+accepted as non-self-contained (documented in its README). The sidecoin
+team has access to the private apecs-media + apecs.dev repos.
+
+NEXT: the UI team is still changing the app — after their work lands, the
+APECS DEV TEAM re-captures EVERY screen page (the deck is 11 pages; every
+screen page is video: true with a clip), re-reads the live numbers
+(dashboard balance, Flush escrow, Hivemind chain, the fusion round's
+inputs/outputs/fee), runs the pipeline from apecs-media/pipeline/ (narrate
+→ render → timing → assemble → mux → vtt), and republishes via the
+handoff's 5 steps (bundle → manifest → deploy → utils/media.ts → verify)
+— the URLs stay stable. Sidecoin's role: content + the owner's approval.
 
 --- OPERATIONAL ADDENDUM — session end 2026-12-15, SECOND session (HIVEMIND balance read + UI/UX pass + versioning rule) ---
 

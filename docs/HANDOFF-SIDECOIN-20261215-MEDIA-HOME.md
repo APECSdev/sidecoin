@@ -110,3 +110,41 @@ changes land — then the 5 steps above republish it (URLs stay stable).
 - apecs-media README (private repo) — the archive map, deploy recipe, findings.
 - APECSdev/apecs.dev AGENTS.md §5.15 + §7 (private repo).
 - This doc carries no credentials or account identifiers (public repo).
+
+---
+
+## SIDECOIN-SIDE ADDENDUM (2026-12-15, session end)
+
+Verified from the sidecoin side before accepting the handoff:
+
+- the served mp4 is byte-identical to the final2 cut — md5
+  `3fda51f94194538e21554a3433dc5dcf`, 20,060,452 B; `Range: bytes=0-1023`
+  → **206**; `/media` + `/media/sidecoin-mobile-showcase` 200; unknown
+  slug 404
+- `pipeline/` 17/17 files md5-identical to the source; the archive sizes
+  match the table
+- repo privacy confirmed: apecs-media + apecs.dev PRIVATE, sidecoin PUBLIC
+
+Decisions and actions (owner, 2026-12-15):
+
+- **The sidecoin pipeline working copy is DELETED** —
+  `/Workspace/apecsdev/video-demo/mobile/` was removed after the
+  byte-identical verification; `apecs-media/pipeline/` is the only home.
+  The sidecoin `AGENTS.md` video addendum now points there (commit
+  `b4d17cb`, then the capture-transfer update).
+- **Every cut stays UNDER 25 MiB** — the Pages per-file cap (current cut
+  19.13 MiB). No R2 for now.
+- **NO Git LFS** — the 174 MB fusion raw webm stays at its local source
+  path; the archive is accepted as non-self-contained.
+- **The sidecoin team has access to the private repos** — no further
+  access work needed.
+- **DEVICE CAPTURE TRANSFERS TO APECS DEV** — owner order: ALL video
+  production, capture included, belongs to the APECS Dev team. Sidecoin
+  keeps the content decisions (which chains, the RISCy highlights, the
+  HIVEMIND naming), the meaning of the live numbers, and the owner's
+  approval gate on the final cut. The full capture contract (device,
+  app, wallet/machine state, discipline, checklist, size ceiling) is in
+  the sidecoin `AGENTS.md` video addendum.
+
+The capture section should land in the apecs-media README (or a
+`CAPTURE.md`) so it survives the next session.
