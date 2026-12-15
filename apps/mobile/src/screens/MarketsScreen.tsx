@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getMarketPrice, type MarketPrice } from "../api";
 import { ECASH, GRAY } from "../theme/colors";
+import { CARD_INSET } from "../theme/spacing";
 import {
   Alert,
   Badge,
@@ -285,7 +286,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   section: {
-    padding: 20,
+    padding: CARD_INSET,
   },
   head: {
     flexDirection: "row",
@@ -390,7 +391,7 @@ const styles = StyleSheet.create({
     borderColor: GRAY[700],
     borderRadius: 12,
     backgroundColor: GRAY[950],
-    padding: 20,
+    padding: CARD_INSET,
     alignItems: "center",
   },
   dashedTitle: {

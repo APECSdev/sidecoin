@@ -12,6 +12,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ECASH, GRAY, SC } from "../theme/colors";
+import { CARD_INSET, SCREEN_GUTTER } from "../theme/spacing";
 
 export interface PlaceholderScreenProps {
   title: string;
@@ -54,7 +55,7 @@ const styles = StyleSheet.create({
     backgroundColor: SC.bg,
   },
   content: {
-    paddingHorizontal: 16,
+    paddingHorizontal: SCREEN_GUTTER,
   },
   title: {
     fontSize: 24,
@@ -67,7 +68,7 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
     borderRadius: 12,
     backgroundColor: SC.surface,
-    padding: 16,
+    padding: CARD_INSET,
   },
   cardLabel: {
     fontSize: 14,

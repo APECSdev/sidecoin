@@ -46,7 +46,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ECASH, GRAY, ROLES, SC } from "../theme/colors";
-import { SPACE } from "../theme/spacing";
+import { CARD_INSET, SCREEN_GUTTER, SPACE } from "../theme/spacing";
 import { SHAPE } from "../theme/shape";
 import { TYPE, TYPE_EMPHASIZED } from "../theme/typography";
 import { ACTIVE_OPACITY, DISABLED_OPACITY } from "../theme/state";
@@ -80,7 +80,11 @@ export function Screen({
   if (!scroll) {
     return (
       <View
-        style={[styles.screen, contentStyle, { paddingTop: insets.top + SPACE[200] }]}
+        style={[
+          styles.screen,
+          contentStyle,
+          { paddingTop: insets.top + SCREEN_GUTTER },
+        ]}
       >
         {children}
       </View>
@@ -95,7 +99,7 @@ export function Screen({
         // Top inset keeps screen titles out of the status bar (junkerder-
         // provinz review, fdroiddata!50457 note 4064134145); bottom inset
         // keeps content clear of gesture navigation.
-        { paddingTop: insets.top + SPACE[200], paddingBottom: insets.bottom + SPACE[300] },
+        { paddingTop: insets.top + SCREEN_GUTTER, paddingBottom: insets.bottom + SPACE[300] },
       ]}
       keyboardShouldPersistTaps="handled"
     >
@@ -613,9 +617,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: SC.bg,
   },
+  // Owner order 2026-12-15: the app's two padding levels are GLOBAL
+  // CONSTANTS (theme/spacing.ts) — SCREEN_GUTTER (4) here,
+  // CARD_INSET (8) on the card below. A future retune changes the
+  // constants, not this file.
   screenContent: {
-    paddingHorizontal: SPACE[200],
-    paddingTop: SPACE[200],
+    paddingHorizontal: SCREEN_GUTTER,
+    paddingTop: SCREEN_GUTTER,
     // INTER-SECTION SPACING LIVES HERE, NOT IN PAGES (owner order
     // 2026-12-05: the card-spacing rule MUST be enforced throughout the
     // app and forever — any new page must enforce this styling). Every
@@ -633,7 +641,7 @@ const styles = StyleSheet.create({
   card: {
     borderWidth: 1,
     borderRadius: SHAPE.medium,
-    padding: SPACE[200],
+    padding: CARD_INSET,
   },
   title: {
     fontSize: TYPE_EMPHASIZED.headlineMedium.size,

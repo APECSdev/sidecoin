@@ -73,6 +73,7 @@ import {
 } from "../alpha";
 import type { RootStackParamList } from "../navigation/types";
 import { ECASH, GRAY } from "../theme/colors";
+import { CARD_INSET, SCREEN_GUTTER } from "../theme/spacing";
 import { Alert, Badge, Button, Card } from "../components/ui";
 
 // The scanner is mounted only while open, so the camera library
@@ -855,7 +856,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    padding: 16,
+    padding: SCREEN_GUTTER,
     gap: 16,
   },
   hero: {
@@ -885,7 +886,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   body: {
-    padding: 16,
+    padding: CARD_INSET,
   },
   tabRow: {
     flexDirection: "row",
@@ -984,7 +985,7 @@ const styles = StyleSheet.create({
   },
   feeCard: {
     marginTop: 20,
-    padding: 16,
+    padding: CARD_INSET,
     gap: 6,
   },
   smallLabel: {
@@ -1052,7 +1053,7 @@ const styles = StyleSheet.create({
   },
   previewTotalCard: {
     marginTop: 16,
-    padding: 16,
+    padding: CARD_INSET,
   },
   previewTotal: {
     marginTop: 8,
@@ -1115,14 +1116,14 @@ const styles = StyleSheet.create({
   },
   previewNote: {
     marginTop: 20,
-    padding: 16,
+    padding: CARD_INSET,
   },
   reviewGrid: {
     marginTop: 24,
     gap: 12,
   },
   reviewTile: {
-    padding: 16,
+    padding: CARD_INSET,
   },
   reviewValueGreen: {
     marginTop: 4,
@@ -1138,7 +1139,7 @@ const styles = StyleSheet.create({
   },
   txidCard: {
     marginTop: 20,
-    padding: 16,
+    padding: CARD_INSET,
     gap: 8,
   },
   txidText: {

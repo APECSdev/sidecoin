@@ -86,6 +86,7 @@ import {
 } from "../theme";
 import type { RootStackParamList } from "../navigation/types";
 import { ECASH, GRAY, SC } from "../theme/colors";
+import { CARD_INSET, SCREEN_GUTTER } from "../theme/spacing";
 import {
   Alert,
   Badge,
@@ -895,7 +896,7 @@ const styles = StyleSheet.create({
     backgroundColor: SC.bg,
   },
   content: {
-    padding: 16, // 16dp gutter — M3 compact margin, matches the shared Screen shell
+    padding: SCREEN_GUTTER, // owner density knob (theme/spacing.ts)
     paddingBottom: 48,
     gap: 24,
   },
@@ -904,7 +905,7 @@ const styles = StyleSheet.create({
   },
   section: {
     maxWidth: 720,
-    padding: 16,
+    padding: CARD_INSET,
   },
   rowBetween: {
     flexDirection: "row",
@@ -940,7 +941,7 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
     borderRadius: 12,
     backgroundColor: GRAY[950],
-    padding: 16,
+    padding: CARD_INSET,
   },
   optionCardActive: {
     borderColor: ECASH[500],
@@ -1117,7 +1118,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(3,7,18,0.8)",
     justifyContent: "center",
-    padding: 16,
+    padding: SCREEN_GUTTER,
   },
   modalCard: {
     maxHeight: "90%",
@@ -1151,7 +1152,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   modalSection: {
-    padding: 16,
+    padding: CARD_INSET,
     marginBottom: 16,
   },
   modalSectionTitle: {

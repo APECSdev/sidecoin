@@ -50,6 +50,7 @@ import { useAlpha } from "../alpha";
 import { ProBadge } from "../components/pro/ProBadge";
 import type { RootStackParamList } from "../navigation/types";
 import { ECASH, GRAY, SC } from "../theme/colors";
+import { CARD_INSET, SCREEN_GUTTER } from "../theme/spacing";
 import {
   Alert,
   Badge,
@@ -553,7 +554,7 @@ const styles = StyleSheet.create({
   },
   // ScrollView content container -- see the note in ReceiveScreen.tsx.
   rootContent: {
-    padding: 16, // 16dp gutter — M3 compact margin, matches the shared Screen shell
+    padding: SCREEN_GUTTER, // owner density knob (theme/spacing.ts)
     paddingBottom: 48,
     gap: 16,
   },
@@ -584,7 +585,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   platformCard: {
-    padding: 16,
+    padding: CARD_INSET,
     borderTopWidth: 3,
   },
   platformWatermark: {

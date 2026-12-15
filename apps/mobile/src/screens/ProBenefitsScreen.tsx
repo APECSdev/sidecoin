@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import { ECASH, GRAY } from "../theme/colors";
+import { CARD_INSET } from "../theme/spacing";
 import type { RootStackParamList } from "../navigation/types";
 import { Body, Button, Card, Eyebrow, Muted } from "../components/ui";
 import { IS_FDROID_BUILD } from "../buildFlavor";
@@ -235,7 +236,7 @@ const styles = StyleSheet.create({
     gap: 24,
   },
   hero: {
-    padding: 24,
+    padding: CARD_INSET,
   },
   heroEyebrow: {
     color: "#fbbf24",
@@ -296,7 +297,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   founder: {
-    padding: 24,
+    padding: CARD_INSET,
   },
   amberEyebrow: {
     color: "#fbbf24",
@@ -317,7 +318,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   founderTile: {
-    padding: 16,
+    padding: CARD_INSET,
   },
   founderTileTitle: {
     fontWeight: "900",
@@ -331,7 +332,7 @@ const styles = StyleSheet.create({
     gap: 24,
   },
   column: {
-    padding: 24,
+    padding: CARD_INSET,
   },
   columnTitle: {
     fontSize: 22,

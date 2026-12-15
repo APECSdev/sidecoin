@@ -92,6 +92,7 @@ import { recordTransaction } from "../history";
 import { PendingDepositsCard } from "../components/PendingDepositsCard";
 import type { RootStackParamList } from "../navigation/types";
 import { ECASH, GRAY } from "../theme/colors";
+import { CARD_INSET } from "../theme/spacing";
 import { Alert, Screen } from "../components/ui";
 
 interface PlatformTab extends PlatformFeatureTab {
@@ -2665,7 +2666,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#991b1b",
     backgroundColor: "rgba(69,10,10,0.3)",
-    padding: 24,
+    padding: CARD_INSET,
   },
   notFoundTitle: {
     fontSize: 24,
@@ -2688,7 +2689,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[900],
-    padding: 24,
+    padding: CARD_INSET,
     gap: 16,
   },
   eyebrow: {
@@ -3000,7 +3001,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
-    padding: 20,
+    padding: CARD_INSET,
     gap: 4,
   },
   formTitle: {
@@ -3050,7 +3051,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: ECASH[400],
     backgroundColor: GRAY[950],
-    padding: 12,
+    padding: CARD_INSET,
     gap: 4,
   },
   resultTitle: {
@@ -3074,7 +3075,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[700],
     backgroundColor: GRAY[900],
-    padding: 12,
+    padding: CARD_INSET,
     gap: 4,
   },
   searchInput: {
@@ -3099,7 +3100,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
-    padding: 20,
+    padding: CARD_INSET,
   },
   emptyPanelFlush: {
     marginTop: 20,
@@ -3107,7 +3108,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
-    padding: 20,
+    padding: CARD_INSET,
   },
   emptyPanelText: {
     fontSize: 14,
@@ -3171,7 +3172,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
-    padding: 20,
+    padding: CARD_INSET,
   },
   recommendations: {
     marginTop: 16,
@@ -3227,7 +3228,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(245,158,11,0.4)",
     backgroundColor: "rgba(69,26,3,0.1)",
-    padding: 24,
+    padding: CARD_INSET,
   },
   amberEyebrow: {
     fontSize: 14,
@@ -3259,7 +3260,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
-    padding: 20,
+    padding: CARD_INSET,
   },
   contactsSearchRow: {
     gap: 12,
