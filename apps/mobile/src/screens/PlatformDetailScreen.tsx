@@ -85,7 +85,7 @@ import {
   type TruthcoinDepositBuild,
 } from "../truthcoin/service";
 import { parseCoinsToSats } from "../send";
-import { loadWallet } from "../keystore";
+import { loadWallet, type WalletNetwork } from "../keystore";
 import { markPlatformOpened } from "../platformActivity";
 import { spendAlpha } from "../alpha";
 import { recordTransaction } from "../history";
@@ -228,6 +228,21 @@ export function PlatformDetailScreen(): React.JSX.Element {
       return () => endProSession();
     }, [meteredProScreen, platform]),
   );
+
+  // Owner order 2026-12-15 (amended): the status pill is a MAINNET-only
+  // label — the registry's `proposed` speaks to the mainnet slot map. On
+  // Signet the chains we run are live and carry no deployment labels.
+  const [network, setNetwork] = useState<WalletNetwork>("mainnet");
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const wallet = await loadWallet({ authenticate: false });
+      if (!cancelled && wallet) setNetwork(wallet.network);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // ---- Interactive Thunder actions (send + M5 deposit) ------------------
   // The pipelines live in the service; this screen owns only form state.
@@ -1093,25 +1108,27 @@ export function PlatformDetailScreen(): React.JSX.Element {
         </View>
 
         <View style={styles.heroPills}>
-          <View
-            style={[
-              styles.statusPill,
-              platform.status === "active"
-                ? styles.statusPillActive
-                : styles.statusPillInactive,
-            ]}
-          >
-            <Text
+          {network === "mainnet" ? (
+            <View
               style={[
-                styles.statusPillText,
+                styles.statusPill,
                 platform.status === "active"
-                  ? styles.statusPillTextActive
-                  : styles.statusPillTextInactive,
+                  ? styles.statusPillActive
+                  : styles.statusPillInactive,
               ]}
             >
-              {platformStatusLabel}
-            </Text>
-          </View>
+              <Text
+                style={[
+                  styles.statusPillText,
+                  platform.status === "active"
+                    ? styles.statusPillTextActive
+                    : styles.statusPillTextInactive,
+                ]}
+              >
+                {platformStatusLabel}
+              </Text>
+            </View>
+          ) : null}
           <View style={styles.useCasePill}>
             <Text style={styles.useCasePillText}>
               {platform.primaryUseCase}

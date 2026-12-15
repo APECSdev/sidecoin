@@ -98,7 +98,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     slot: 2,
     displayName: "BitNames",
     shortName: "BitNames",
-    status: "active",
+    status: "proposed",
     tagline: "Names, identity, and human-readable records.",
     primaryUseCase: "Identity",
     description:
@@ -214,7 +214,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     slot: 13,
     displayName: "Hivemind",
     shortName: "Hivemind",
-    status: "active",
+    status: "proposed",
     tagline: "Prediction markets and oracle-driven outcomes.",
     primaryUseCase: "Markets",
     description:

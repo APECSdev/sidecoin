@@ -38,7 +38,7 @@ import {
 } from "@sidecoin/shared";
 
 
-import { loadWallet } from "../keystore";
+import { loadWallet, type WalletNetwork } from "../keystore";
 import { loadPlatformLastOpened } from "../platformActivity";
 import { PLATFORMS, getPlatformById } from "../data/platforms";
 import {
@@ -256,6 +256,10 @@ export function SidechainsScreen(): React.JSX.Element {
   const [addressError, setAddressError] = useState("");
   const [copiedSlot, setCopiedSlot] = useState<number | null>(null);
   const [showMore, setShowMore] = useState(false);
+  // Owner order 2026-12-15 (amended): status labels are a MAINNET-only
+  // concept — the registry's `proposed` speaks to the mainnet slot map.
+  // On Signet the chains we run are live and carry NO status labels.
+  const [network, setNetwork] = useState<WalletNetwork>("mainnet");
 
   useEffect(() => {
     let cancelled = false;
@@ -267,6 +271,7 @@ export function SidechainsScreen(): React.JSX.Element {
       const wallet = await loadWallet({ authenticate: false });
       if (cancelled) return;
       if (wallet) {
+        setNetwork(wallet.network);
         try {
           setDerivedAddresses(deriveAddresses(wallet.mnemonic));
         } catch (e) {
@@ -463,12 +468,15 @@ export function SidechainsScreen(): React.JSX.Element {
                 </View>
                 <View style={styles.platformBadges}>
                   {isProPlatform(sc.id) && !pro ? <ProBadge /> : null}
-                  {/* Owner order 2026-12-15: the CATEGORY sits top-right on
-                      every card; the status tag rides directly beneath it and
-                      ONLY when the chain is not already active — an ACTIVE
-                      tag never renders. */}
+                  {/* Owner order 2026-12-15 (amended): the CATEGORY sits
+                      top-right on every card. The status tag rides directly
+                      beneath it ONLY on MAINNET — the label speaks to the
+                      mainnet slot map (proposed = no mainnet deployment) —
+                      and only when the chain is not already active. On
+                      Signet there are NO status labels: the chains we run
+                      there are live. An ACTIVE tag never renders. */}
                   <Badge label={platformUseCase(sc.id)} tone="neutral" />
-                  {sc.status !== "active" ? (
+                  {network === "mainnet" && sc.status !== "active" ? (
                     <Badge
                       label={platformStatusLabel(sc.status)}
                       tone="proposed"
