@@ -22,7 +22,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import Clipboard from "@react-native-clipboard/clipboard";
 import {
@@ -33,6 +33,7 @@ import {
 
 
 import { loadWallet } from "../keystore";
+import { loadPlatformLastOpened } from "../platformActivity";
 import { PLATFORMS, getPlatformById } from "../data/platforms";
 import {
   isProPlan,
@@ -42,7 +43,7 @@ import {
 import { canUseProPlatform, useAlpha } from "../alpha";
 import { ProBadge } from "../components/pro/ProBadge";
 import type { RootStackParamList } from "../navigation/types";
-import { ECASH, GRAY } from "../theme/colors";
+import { ECASH, GRAY, SC } from "../theme/colors";
 import {
   Alert,
   Badge,
@@ -80,10 +81,47 @@ const EVM_ADDRESS_SLOTS = new Set<number>([]);
 // Featured platforms lead the grid, in this order. Every other registered
 // sidechain is rendered under the collapsible "More platforms" section.
 const PLATFORM_DISPLAY_PRIORITY: Record<string, number> = {
-  thunder: 0,
-  flush: 1,
-  zside: 2,
+  // Owner order 2026-12-15: BitNames leads the featured grid, BEFORE
+  // Thunder.
+  bitnames: 0,
+  thunder: 1,
+  flush: 2,
+  // Owner order 2026-12-15: Hivemind (Truthcoin) joins the featured
+  // grid after Flush and AHEAD of zSide.
+  truthcoin: 3,
+  zside: 4,
 };
+
+// Owner order 2026-12-15: every platform card gets a unique visual
+// treatment — a per-platform accent wash + a colored top stripe + its big
+// slot watermark — so the list is not a wall of identical cards. Accents
+// come from the EXISTING palette (the only literal is the established
+// #fcd34d amber house pair): thunder = Bitcoin orange, flush = brand
+// blue, Hivemind = hive-gold amber, zSide = success green, BitNames =
+// danger red as a warm tint; every other platform falls to the neutral
+// gray and still reads uniquely through its slot watermark.
+const PLATFORM_CARD_ACCENT: Record<string, string> = {
+  thunder: ECASH[500],
+  flush: SC.secondary,
+  truthcoin: "#fcd34d",
+  zside: SC.success,
+  bitnames: SC.danger,
+};
+const DEFAULT_CARD_ACCENT = GRAY[500];
+
+function cardAccent(id: string): string {
+  return PLATFORM_CARD_ACCENT[id] ?? DEFAULT_CARD_ACCENT;
+}
+
+/** A translucent accent wash over the card surface — derived from the
+ * accent at runtime, never a new palette hex. */
+function withAlpha(hex: string, alpha: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `rgba(${r},${g},${b},${alpha})`;
+}
 
 function byDisplayPriority(
   a: { sidechain: WalletSidechainSummary; index: number },
@@ -92,6 +130,26 @@ function byDisplayPriority(
   const aPriority = PLATFORM_DISPLAY_PRIORITY[a.sidechain.id] ?? 100 + a.index;
   const bPriority = PLATFORM_DISPLAY_PRIORITY[b.sidechain.id] ?? 100 + b.index;
   return aPriority - bPriority;
+}
+
+/**
+ * Owner order 2026-12-15: the Platforms cards sort by LAST activity —
+ * most recently opened FIRST; platforms with no stamp keep the default
+ * display order after every opened one. With ZERO recorded activity the
+ * comparator is exactly the default order.
+ */
+function makeRecencyComparator(stamps: Record<string, number>) {
+  return (
+    a: { sidechain: WalletSidechainSummary; index: number },
+    b: { sidechain: WalletSidechainSummary; index: number },
+  ): number => {
+    const aOpened = stamps[a.sidechain.id];
+    const bOpened = stamps[b.sidechain.id];
+    if (aOpened && bOpened) return bOpened - aOpened;
+    if (aOpened) return -1;
+    if (bOpened) return 1;
+    return byDisplayPriority(a, b);
+  };
 }
 
 /**
@@ -231,14 +289,36 @@ export function SidechainsScreen(): React.JSX.Element {
     };
   }, []);
 
+  // Last-opened stamps (owner order 2026-12-15: sort by LAST activity —
+  // most recently opened first; zero activity keeps the default order).
+  // Reloaded whenever the list regains focus: returning from a platform
+  // detail re-sorts with the just-opened platform first.
+  const [lastOpened, setLastOpened] = useState<Record<string, number>>({});
+  const byRecency = useMemo(
+    () => makeRecencyComparator(lastOpened),
+    [lastOpened],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      void loadPlatformLastOpened().then((stamps) => {
+        if (!cancelled) setLastOpened(stamps);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, []),
+  );
+
   const featuredSidechains = useMemo(
     () =>
       sidechains
         .map((sidechain, index) => ({ sidechain, index }))
         .filter((entry) => entry.sidechain.id in PLATFORM_DISPLAY_PRIORITY)
-        .sort(byDisplayPriority)
+        .sort(byRecency)
         .map((entry) => entry.sidechain),
-    [sidechains],
+    [sidechains, byRecency],
   );
 
   const moreSidechains = useMemo(
@@ -246,9 +326,9 @@ export function SidechainsScreen(): React.JSX.Element {
       sidechains
         .map((sidechain, index) => ({ sidechain, index }))
         .filter((entry) => !(entry.sidechain.id in PLATFORM_DISPLAY_PRIORITY))
-        .sort(byDisplayPriority)
+        .sort(byRecency)
         .map((entry) => entry.sidechain),
-    [sidechains],
+    [sidechains, byRecency],
   );
 
   // The grid renders the featured platforms, then appends the remainder once
@@ -344,7 +424,24 @@ export function SidechainsScreen(): React.JSX.Element {
       ) : (
         <View style={styles.grid}>
           {visibleSidechains.map((sc) => (
-            <Card key={sc.id} style={styles.platformCard}>
+            <Card
+              key={sc.id}
+              style={[
+                styles.platformCard,
+                {
+                  backgroundColor: withAlpha(cardAccent(sc.id), 0.07),
+                  borderTopColor: cardAccent(sc.id),
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.platformWatermark,
+                  { color: withAlpha(cardAccent(sc.id), 0.16) },
+                ]}
+              >
+                {sc.slot}
+              </Text>
               <View style={styles.platformHead}>
                 <View style={styles.platformHeadCopy}>
                   <Text style={styles.platformName}>{sc.displayName}</Text>
@@ -452,6 +549,15 @@ const styles = StyleSheet.create({
   },
   platformCard: {
     padding: 16,
+    borderTopWidth: 3,
+  },
+  platformWatermark: {
+    position: "absolute",
+    top: -2,
+    right: 12,
+    fontSize: 60,
+    fontWeight: "700",
+    lineHeight: 72,
   },
   platformHead: {
     flexDirection: "row",

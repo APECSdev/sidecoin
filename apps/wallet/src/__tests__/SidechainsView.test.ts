@@ -83,8 +83,8 @@ describe("Platforms view", () => {
     const headings = wrapper.findAll("h3").map((heading) => heading.text());
 
     expect(headings).toEqual([
-      "Thunder Network",
       "BitNames",
+      "Thunder Network",
       "Flush",
       "Hivemind",
       "zSide",

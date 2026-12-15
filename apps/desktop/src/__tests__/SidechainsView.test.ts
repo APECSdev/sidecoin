@@ -21,8 +21,10 @@ import { saveWallet } from "../keystore";
 import SidechainsView from "../views/SidechainsView.vue";
 import { LAUNCH_SIDECHAINS } from "@sidecoin/shared";
 
-// The featured trio (PLATFORM_DISPLAY_PRIORITY in the view).
-const FEATURED_IDS = new Set(["thunder", "flush", "zside"]);
+// The featured quintet (PLATFORM_DISPLAY_PRIORITY in the view — owner
+// orders 2026-12-15: BitNames leads; Hivemind joins after Flush and
+// ahead of zSide).
+const FEATURED_IDS = new Set(["bitnames", "thunder", "flush", "truthcoin", "zside"]);
 
 /** Expand the "More platforms" toggle so every card is mounted. */
 async function expandMore(wrapper: Awaited<ReturnType<typeof mountPlatforms>>) {
@@ -82,8 +84,10 @@ describe("Platforms view", () => {
     const headings = wrapper.findAll("h3").map((heading) => heading.text());
 
     expect(headings).toEqual([
+      "BitNames",
       "Thunder Network",
       "Flush",
+      "Hivemind",
       "zSide",
     ]);
   });

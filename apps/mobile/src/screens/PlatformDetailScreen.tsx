@@ -86,6 +86,7 @@ import {
 } from "../truthcoin/service";
 import { parseCoinsToSats } from "../send";
 import { loadWallet } from "../keystore";
+import { markPlatformOpened } from "../platformActivity";
 import { spendAlpha } from "../alpha";
 import { recordTransaction } from "../history";
 import { PendingDepositsCard } from "../components/PendingDepositsCard";
@@ -203,6 +204,13 @@ export function PlatformDetailScreen(): React.JSX.Element {
   useEffect(() => {
     if (locked) void refreshEntitlements();
   }, [locked]);
+
+  // Stamp the platform as opened NOW — the Platforms list re-sorts by LAST
+  // activity (owner order 2026-12-15), so returning to the list puts this
+  // platform first.
+  useEffect(() => {
+    if (platform) void markPlatformOpened(platform.id);
+  }, [platform]);
 
   // Alpha meter: a metered (free-tier) user on a PRO screen drains Alpha
   // while the screen is foregrounded; the session (and drain) ends on

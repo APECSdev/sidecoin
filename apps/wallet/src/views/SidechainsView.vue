@@ -36,8 +36,10 @@ const EVM_ADDRESS_SLOTS = new Set<number>([]);
 // Featured platforms lead the grid, in this order. Every other registered
 // sidechain is rendered under the collapsible "More platforms" section.
 const PLATFORM_DISPLAY_PRIORITY: Record<string, number> = {
-  thunder: 0,
-  bitnames: 1,
+  // Owner order 2026-12-15: BitNames leads the featured grid, BEFORE
+  // Thunder.
+  bitnames: 0,
+  thunder: 1,
   flush: 2,
   // Owner orders 2026-12-07: bring Truthcoin (Hivemind) up from "More
   // platforms" into the featured grid, and place it AHEAD of zSide.

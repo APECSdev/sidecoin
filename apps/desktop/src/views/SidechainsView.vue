@@ -49,9 +49,15 @@ const EVM_ADDRESS_SLOTS = new Set<number>([]);
 // Featured platforms lead the grid, in this order. Every other registered
 // sidechain is rendered under the collapsible "More platforms" section.
 const PLATFORM_DISPLAY_PRIORITY: Record<string, number> = {
-  thunder: 0,
-  flush: 1,
-  zside: 2,
+  // Owner order 2026-12-15: BitNames leads the featured grid, BEFORE
+  // Thunder.
+  bitnames: 0,
+  thunder: 1,
+  flush: 2,
+  // Owner order 2026-12-15: Hivemind (Truthcoin) joins the featured
+  // grid after Flush and AHEAD of zSide.
+  truthcoin: 3,
+  zside: 4,
 };
 
 const sidechains = ref<WalletSidechainSummary[]>([]);
