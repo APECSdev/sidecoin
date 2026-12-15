@@ -1,24 +1,16 @@
 • New app icon: a holographic portal linking eCash to the sidechains
-• The eCash fork is live and the wallet now runs against eCash mainnet by
-  default — signet remains available for testing
-• Thunder: live platform account — sync, receive address, transaction
-  history, and real two-step BIP-300 deposits
-• Flush: live chain status, escrow and the on-chain asset registry, plus
-  real two-step deposits
+• Incognito privacy: eCash Shuffle and eCashFusion — coins cycle through coordinator rounds toward your chosen privacy depth (Express, Balanced or Paranoid presets), the machine runs hands-free, and every coin carries provenance badges
+• Hivemind (Truthcoin): the signet chain is live — your transparent balance and the chain height read on-device, plus real two-step deposits into the slot-13 sidechain
+• The Platforms list: BitNames leads, Hivemind joins the featured grid, every card carries its own accent and slot watermark, status labels are mainnet-only, and the list re-sorts by your last-opened platform
+• A density pass across every screen — tighter, more consistent cards
+• Explore: a cute animated empty state, gradient bookmark chips, and bold navigation arrows
+• The eCash fork is live and the wallet runs against eCash mainnet by default — signet remains available for testing
+• Thunder: live platform account — sync, receive address, transaction history, and real two-step BIP-300 deposits
+• Flush: live chain status, escrow and the on-chain asset registry, plus real two-step deposits
 • Swap: live SideShift rates replace the preview
-• The Feed tab is now the real Coin News feed — the mock stream is gone
+• The Social tab (formerly Feed) is the real Coin News feed — the mock stream is gone
 • Dashboard reads real mainnet balances and the real eCash Farm spot price
-• The platform list matches the real mainnet slot map — 15 sidechains,
-  9 live on mainnet
 • Demo Mode removed entirely
-• The F-Droid build keeps every platform and feature unlocked free of
-  charge
-• Material 3 design refresh — new typography, spacing, motion, and bookmark
-  pill chips in Explore
+• The F-Droid build keeps every platform and feature unlocked free of charge
+• Material 3 design refresh — typography, spacing, motion, and state layers
 • ecashconnect:// deep links replace the dead sidecoin:// scheme
-• Hivemind (Truthcoin): the signet chain is live — your transparent balance
-  and the chain height read on-device, plus real two-step deposits into the
-  slot-13 sidechain
-• The Platforms list: BitNames leads, Hivemind joins the featured grid,
-  every card carries its own accent and slot watermark, and the list
-  re-sorts by your last-opened platform

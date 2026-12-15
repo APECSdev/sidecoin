@@ -2,6 +2,19 @@
 
 # Changelog
 
+## 26.12.15 — Sidecoin mobile (Android)
+
+The privacy release — plus Hivemind and a full design-density pass:
+
+- **Incognito privacy** — eCash Shuffle and eCashFusion land in the wallet: coins cycle through live coordinator rounds toward your chosen privacy depth (Express, Balanced or Paranoid presets), the machine runs hands-free until every coin reaches its target lineage depth, and every coin carries provenance badges
+- **Hivemind (Truthcoin)** — the signet chain is live: your transparent balance and the chain height read on-device, plus real two-step BIP-300 deposits into the slot-13 sidechain
+- **The Platforms list** — BitNames leads, Hivemind joins the featured grid, every card carries its own accent and slot watermark, status labels are mainnet-only, and the list re-sorts by your last-opened platform
+- **A density pass across every screen** — tighter, more consistent cards, one padding system app-wide
+- **Explore** — a cute animated empty state (open-box mascot), gradient bookmark chips, and bold navigation arrows
+- **New app icon** — a holographic portal linking eCash to the sidechains
+- **The Social tab** (formerly Feed) is the real Coin News feed — the mock stream is gone
+- The F-Droid build keeps every platform and feature unlocked free of charge
+
 ## 26.12.4 — First desktop release (Linux · Windows)
 
 The Sidecoin desktop wallet (Tauri v2 + Material 3), re-baselined on the web wallet's substrate — independent client, minimal drift:
