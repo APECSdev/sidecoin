@@ -63,6 +63,7 @@ import { claimAlphaGrant } from "../alpha";
 import { AlphaMeter } from "../components/AlphaMeter";
 import { CoinNewsPreview } from "../components/bitnames/CoinNewsPreview";
 import { ECASH, GRAY } from "../theme/colors";
+import { CARD_INSET, SCREEN_GUTTER } from "../theme/spacing";
 import { ACTIVE_OPACITY } from "../theme/state";
 import { Badge, Button, Card, Eyebrow, Muted, Skeleton, Title } from "../components/ui";
 import { Sparkline, mockSparkSeries } from "../components/Sparkline";
@@ -380,7 +381,10 @@ export function DashboardScreen(): React.JSX.Element {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 12 }]}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: insets.top + SCREEN_GUTTER },
+      ]}
     >
       <View style={styles.heading}>
         <View style={styles.headingRow}>
@@ -747,10 +751,10 @@ const styles = StyleSheet.create({
     backgroundColor: GRAY[950],
   },
   content: {
-    // 12dp gutter (owner order 2026-12-15: density pass — the two padding
-    // levels, screen gutter + card inset, BOTH reduced; SPACE[150]) — one
-    // step under the shared Screen shell's 16.
-    padding: 12,
+    // Owner order 2026-12-15: density pass — the screen gutter comes from
+    // the GLOBAL constant (SCREEN_GUTTER in theme/spacing.ts); a future
+    // retune changes the constant, not this file.
+    padding: SCREEN_GUTTER,
     paddingBottom: 48,
     gap: 24,
   },
@@ -781,10 +785,11 @@ const styles = StyleSheet.create({
     gap: 24,
   },
   balanceCard: {
-    // Owner order 2026-12-15 density pass: down from 24 — the shared Card
-    // default inset (SPACE[200] = 16). With the 12dp screen gutter the
-    // total content inset drops 40 → 28.
-    padding: 16,
+    // Owner order 2026-12-15: the card inset comes from the GLOBAL constant
+    // (CARD_INSET in theme/spacing.ts); a future retune changes the
+    // constant, not this file. With SCREEN_GUTTER the total content inset
+    // is 6 + 8 = 14 (was 16 + 24 = 40 at the start of the pass).
+    padding: CARD_INSET,
   },
   // The segmented action bar (owner order 2026-12-05): full card
   // width, connected segments — the row carries the border + radius,

@@ -46,10 +46,14 @@ export type SpaceToken = keyof typeof SPACE;
 // ──────────────────────────────────────────────────────
 
 /**
- * Screen side margins. m3.material.io/foundations/layout/breakpoints §Compact:
- * "Margins are 16dp from the leading and trailing edge of the window."
+ * Screen side margins — THE owner density knob for the app's first
+ * padding level. m3.material.io's compact spec said 16dp ("Margins are
+ * 16dp from the leading and trailing edge of the window"); the owner
+ * overrode it 2026-12-15 (16 → 12 → "not ENOUGH" → 6). Every surface
+ * that adopts it reads this constant — a future retune is a one-line
+ * change here.
  */
-export const SCREEN_GUTTER = SPACE[200];
+export const SCREEN_GUTTER = SPACE[75];
 
 /** Top padding below the status-bar inset (the shared Screen shell). */
 export const SCREEN_TOP = SPACE[200];
@@ -57,8 +61,14 @@ export const SCREEN_TOP = SPACE[200];
 /** Bottom padding above the gesture area (the shared Screen shell). */
 export const SCREEN_BOTTOM = SPACE[300];
 
-/** Card content padding — m3.material.io/components/cards §Measurements: 16dp. */
-export const CARD_PADDING = SPACE[200];
+/**
+ * Card content inset — THE owner density knob for the app's second
+ * padding level. m3.material.io's cards spec said 16dp (and the
+ * dashboard's local override was 24); the owner ordered 8 on
+ * 2026-12-15. Every surface that adopts it reads this constant — a
+ * future retune is a one-line change here.
+ */
+export const CARD_INSET = SPACE[100];
 
 /** "Padding between cards: 8dp max" (same cards spec table). */
 export const CARD_GAP_MAX = SPACE[100];
