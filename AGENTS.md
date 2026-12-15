@@ -1793,18 +1793,25 @@ box's vCPU), the voice en_US-ryan-high in /root/opt/voices, the CC0 nocturne
 in /root/opt/music.
 
 CURRENT DELIVERABLE: ~/Downloads/APECSdev/sidecoin-mobile-video/
-sidecoin-mobile-showcase-final-2026-12-15.mp4 (63.6 s, 1920×1080, md5
-99a0ea1e9077efed181fd1582582b41d) + captions.vtt + poster.jpg + README.md.
+sidecoin-mobile-showcase-final2-2026-12-15.mp4 (145.1 s / 2:25.1, 4,354
+frames, 1920×1080, 30 fps, 20,060,452 B, md5
+3fda51f94194538e21554a3433dc5dcf; −16.4 LUFS) + captions-final2.vtt +
+poster-final2.jpg + README.md — the 11-page cut on the made-over UI (all
+screen pages real recordings: dashboard scroll, the 15-card registry
+scroll, the nav clip, BitNames/Flush/Hivemind/RISCy detail scrolls, the
+Incognito scroll, and the ×40 fusion timelapse — 26 inputs / 47 outputs,
+fee 6,511 sats). The earlier 63.6 s / 8-page cut (99a0ea1e…) is
+superseded.
 
 CAPTURE DISCIPLINE (owner order): fully loaded screens only — poll the
 device (uiautomator dump) until the screen's data renders, then a second
 identical screenshot 1.5 s later; cut any loading flash out of a clip.
 
 NEXT: the UI team is still changing the app — after their work lands,
-re-capture the five stills (dashboard, Platforms hub, BitNames, Flush,
-Hivemind) + the Home→Platforms→BitNames clip, re-read the two live numbers
-(the dashboard balance bullet, the Flush escrow bullet), and re-run the
-pipeline: narrate → render → timing → assemble → mux → vtt.
+re-capture EVERY screen page (the deck is 11 pages; every screen page is
+video: true with a clip), re-read the live numbers (dashboard balance,
+Flush escrow, Hivemind chain, the fusion round's inputs/outputs/fee), and
+re-run the pipeline: narrate → render → timing → assemble → mux → vtt.
 
 --- OPERATIONAL ADDENDUM — session end 2026-12-15, SECOND session (HIVEMIND balance read + UI/UX pass + versioning rule) ---
 
