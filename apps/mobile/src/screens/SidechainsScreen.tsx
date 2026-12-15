@@ -20,7 +20,13 @@
 //     (`mergePlatformSidechains([])`).
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -40,7 +46,7 @@ import {
   isProPlatform,
   useEntitlements,
 } from "../entitlements";
-import { canUseProPlatform, useAlpha } from "../alpha";
+import { useAlpha } from "../alpha";
 import { ProBadge } from "../components/pro/ProBadge";
 import type { RootStackParamList } from "../navigation/types";
 import { ECASH, GRAY, SC } from "../theme/colors";
@@ -424,8 +430,14 @@ export function SidechainsScreen(): React.JSX.Element {
       ) : (
         <View style={styles.grid}>
           {visibleSidechains.map((sc) => (
-            <Card
+            <TouchableOpacity
               key={sc.id}
+              activeOpacity={0.9}
+              onPress={() =>
+                navigation.push("platform-detail", { platformId: sc.id })
+              }
+            >
+            <Card
               style={[
                 styles.platformCard,
                 {
@@ -451,10 +463,11 @@ export function SidechainsScreen(): React.JSX.Element {
                 </View>
                 <View style={styles.platformBadges}>
                   {isProPlatform(sc.id) && !pro ? <ProBadge /> : null}
-                  {/* Owner order 2026-12-15: ACTIVE platforms carry no status
-                      badge — it is self-evident for a live sidechain, and it
-                      covered the slot watermark. Proposed/coming-soon keep
-                      theirs (that state is worth saying). */}
+                  {/* Owner order 2026-12-15: the CATEGORY sits top-right on
+                      every card; the status tag rides directly beneath it and
+                      ONLY when the chain is not already active — an ACTIVE
+                      tag never renders. */}
+                  <Badge label={platformUseCase(sc.id)} tone="neutral" />
                   {sc.status !== "active" ? (
                     <Badge
                       label={platformStatusLabel(sc.status)}
@@ -467,21 +480,11 @@ export function SidechainsScreen(): React.JSX.Element {
               <Muted style={styles.platformDescription}>{sc.description}</Muted>
 
               <View style={styles.platformMeta}>
-                <Badge label={platformUseCase(sc.id)} tone="neutral" />
                 {/* Owner order 2026-12-15: the slot # reads BOTTOM-RIGHT,
                     never blocked by the badges (which own the top-right). */}
                 <Mono style={styles.slotMono}>{slotLabel(sc.slot)}</Mono>
               </View>
 
-              <Button
-                label={canUseProPlatform(sc.id, entitlements) ? "Open platform" : "Unlock platform"}
-                variant="secondary"
-                size="sm"
-                onPress={() =>
-                  navigation.push("platform-detail", { platformId: sc.id })
-                }
-                style={styles.openButton}
-              />
 
               {isVerified(sc.slot) ? (
                 <View style={styles.addressBlock}>
@@ -497,6 +500,7 @@ export function SidechainsScreen(): React.JSX.Element {
                 </View>
               ) : null}
             </Card>
+            </TouchableOpacity>
           ))}
         </View>
       )}
@@ -597,16 +601,12 @@ const styles = StyleSheet.create({
   platformMeta: {
     marginTop: 12,
     flexDirection: "row",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     alignItems: "center",
   },
   slotMono: {
     fontSize: 14,
     color: GRAY[600],
-  },
-  openButton: {
-    marginTop: 16,
-    alignSelf: "flex-start",
   },
   addressBlock: {
     marginTop: 12,
