@@ -22,6 +22,7 @@ import Clipboard from "@react-native-clipboard/clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ECASH, GRAY } from "../theme/colors";
+import { CARD_INSET, SCREEN_GUTTER } from "../theme/spacing";
 import {
   Badge,
   Body,
@@ -387,7 +388,7 @@ const styles = StyleSheet.create({
   },
   // ScrollView content container -- see the note in ReceiveScreen.tsx.
   rootContent: {
-    padding: 16, // 16dp gutter — M3 compact margin, matches the shared Screen shell
+    padding: SCREEN_GUTTER, // owner density knob (theme/spacing.ts)
     paddingBottom: 48,
     gap: 24,
   },
@@ -398,7 +399,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   toolCard: {
-    padding: 16,
+    padding: CARD_INSET,
   },
   toolHead: {
     flexDirection: "row",
@@ -416,7 +417,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   splitSection: {
-    padding: 20,
+    padding: CARD_INSET,
   },
   splitHead: {
     flexDirection: "row",
@@ -505,7 +506,7 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
     borderRadius: 12,
     backgroundColor: GRAY[950],
-    padding: 20,
+    padding: CARD_INSET,
   },
   panelEyebrow: {
     fontSize: 14,
@@ -568,7 +569,7 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
     borderRadius: 4,
     backgroundColor: GRAY[900],
-    padding: 12,
+    padding: CARD_INSET,
   },
   addressText: {
     fontFamily: "monospace",
@@ -584,7 +585,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   stepTile: {
-    padding: 16,
+    padding: CARD_INSET,
   },
   stepTileLabel: {
     fontSize: 14,
@@ -640,7 +641,7 @@ const styles = StyleSheet.create({
     borderColor: "#b45309",
     borderRadius: 8,
     backgroundColor: "rgba(120,53,15,0.3)",
-    padding: 12,
+    padding: CARD_INSET,
   },
   warningText: {
     fontSize: 14,
@@ -648,7 +649,7 @@ const styles = StyleSheet.create({
   },
   step5: {
     marginTop: 20,
-    padding: 16,
+    padding: CARD_INSET,
   },
   step5Title: {
     fontWeight: "600",
@@ -674,7 +675,7 @@ const styles = StyleSheet.create({
     borderColor: "#854d0e",
     borderRadius: 8,
     backgroundColor: "rgba(66,32,6,0.3)",
-    padding: 12,
+    padding: CARD_INSET,
   },
   footnoteText: {
     fontSize: 14,

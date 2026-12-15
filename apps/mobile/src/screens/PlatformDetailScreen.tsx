@@ -92,7 +92,7 @@ import { recordTransaction } from "../history";
 import { PendingDepositsCard } from "../components/PendingDepositsCard";
 import type { RootStackParamList } from "../navigation/types";
 import { ECASH, GRAY } from "../theme/colors";
-import { CARD_INSET } from "../theme/spacing";
+import { CARD_INSET, SCREEN_GUTTER } from "../theme/spacing";
 import { Alert, Screen } from "../components/ui";
 
 interface PlatformTab extends PlatformFeatureTab {
@@ -2772,7 +2772,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[900],
-    padding: 16,
+    padding: CARD_INSET,
   },
   metricValue: {
     marginTop: 12,
@@ -2802,7 +2802,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[900],
-    padding: 16,
+    padding: CARD_INSET,
   },
   menuBar: {
     flexDirection: "row",
@@ -2825,7 +2825,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(0, 0, 0, 0.55)",
     justifyContent: "center",
-    paddingHorizontal: 24,
+    paddingHorizontal: SCREEN_GUTTER,
   },
   menuPanel: {
     borderRadius: 12,
@@ -2904,7 +2904,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
-    padding: 16,
+    padding: CARD_INSET,
   },
   insetTitle: {
     marginTop: 8,
@@ -2956,14 +2956,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
-    padding: 16,
+    padding: CARD_INSET,
   },
   emptyMini: {
     borderRadius: 12,
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[900],
-    padding: 16,
+    padding: CARD_INSET,
   },
   emptyMiniText: {
     fontSize: 14,
@@ -3119,7 +3119,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
-    padding: 16,
+    padding: CARD_INSET,
   },
   asideStack: {
     gap: 16,
@@ -3160,7 +3160,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
-    padding: 16,
+    padding: CARD_INSET,
   },
   channelActions: {
     flexDirection: "row",
@@ -3214,7 +3214,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
-    padding: 16,
+    padding: CARD_INSET,
   },
   diagnosticsRow: {
     paddingVertical: 24,
@@ -3315,7 +3315,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[900],
-    padding: 16,
+    padding: CARD_INSET,
   },
   contactProfileName: {
     fontSize: 22,

@@ -14,6 +14,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { GRAY } from "../../theme/colors";
+import { CARD_INSET } from "../../theme/spacing";
 import { isProPlan, useEntitlements } from "../../entitlements";
 import { Button } from "../ui";
 
@@ -60,7 +61,7 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
     borderRadius: 12,
     backgroundColor: GRAY[900],
-    padding: 12,
+    padding: CARD_INSET,
   },
   heading: {
     fontSize: 14,

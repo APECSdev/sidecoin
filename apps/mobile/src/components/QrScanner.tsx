@@ -27,6 +27,7 @@ import React, { useCallback, useRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { isQrScannerAvailable, scanQrCode } from "../lib/zxingScanner";
+import { CARD_INSET } from "../theme/spacing";
 
 export interface QrScannerProps {
   /** Called once with the decoded payload. The parent closes the overlay. */
@@ -222,7 +223,7 @@ const styles = StyleSheet.create({
   },
   errorOverlay: {
     backgroundColor: "rgba(0,0,0,0.8)",
-    padding: 24,
+    padding: CARD_INSET,
     gap: 16,
   },
   errorText: {

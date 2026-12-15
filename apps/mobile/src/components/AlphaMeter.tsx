@@ -35,6 +35,7 @@ import {
 } from "../alpha";
 import { useEntitlements } from "../entitlements";
 import { ECASH, GRAY } from "../theme/colors";
+import { CARD_INSET, SCREEN_GUTTER } from "../theme/spacing";
 import { ACTIVE_OPACITY } from "../theme/state";
 
 function gaugeColor(balance: number): string {
@@ -201,14 +202,14 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(0, 0, 0, 0.6)",
     justifyContent: "center",
-    padding: 24,
+    padding: SCREEN_GUTTER,
   },
   sheet: {
     backgroundColor: GRAY[950],
     borderWidth: 1,
     borderColor: GRAY[800],
     borderRadius: 16,
-    padding: 20,
+    padding: CARD_INSET,
   },
   sheetTitle: {
     color: GRAY[500],

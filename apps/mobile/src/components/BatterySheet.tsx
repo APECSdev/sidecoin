@@ -27,6 +27,7 @@ import {
 } from "react-native";
 
 import { GRAY } from "../theme/colors";
+import { CARD_INSET } from "../theme/spacing";
 import { requestBatteryExemption } from "../keepalive";
 
 export interface BatterySheetProps {
@@ -108,7 +109,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     borderRadius: 16,
-    padding: 24,
+    padding: CARD_INSET,
     width: "92%",
     maxWidth: 420,
   },

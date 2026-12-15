@@ -1135,7 +1135,7 @@ const styles = StyleSheet.create({
     gap: 16,
     borderBottomWidth: 1,
     borderBottomColor: GRAY[800],
-    padding: 20,
+    padding: CARD_INSET,
   },
   modalTitle: {
     marginTop: 16,
@@ -1149,7 +1149,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   modalBody: {
-    padding: 20,
+    padding: CARD_INSET,
   },
   modalSection: {
     padding: CARD_INSET,

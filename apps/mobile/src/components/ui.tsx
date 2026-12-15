@@ -764,7 +764,7 @@ const styles = StyleSheet.create({
   alert: {
     borderWidth: 1,
     borderRadius: SHAPE.medium,
-    padding: SPACE[200],
+    padding: CARD_INSET,
   },
   alertTitle: {
     fontSize: TYPE_EMPHASIZED.labelLarge.size,
@@ -819,7 +819,7 @@ const styles = StyleSheet.create({
     borderColor: ROLES.outlineVariant,
     borderRadius: SHAPE.medium,
     backgroundColor: GRAY[900],
-    padding: SPACE[150],
+    padding: CARD_INSET,
     flex: 1,
   },
   statLabel: {

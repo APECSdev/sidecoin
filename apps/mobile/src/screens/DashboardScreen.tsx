@@ -871,7 +871,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     borderRadius: 8,
     backgroundColor: "#7f1d1d4d",
-    padding: 16,
+    padding: CARD_INSET,
   },
   errorBlockYellow: {
     marginTop: 8,

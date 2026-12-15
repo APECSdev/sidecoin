@@ -38,6 +38,7 @@ import {
   type HistoryDirection,
 } from "../history";
 import { ECASH, GRAY } from "../theme/colors";
+import { CARD_INSET, SCREEN_GUTTER } from "../theme/spacing";
 import {
   Alert,
   Badge,
@@ -516,12 +517,12 @@ const styles = StyleSheet.create({
   // ScrollView ignores it on the outer style; `flex: 1` stays on the outer
   // style so short content still fills the screen exactly as before.
   rootContent: {
-    padding: 16, // 16dp gutter — M3 compact margin, matches the shared Screen shell
+    padding: SCREEN_GUTTER, // owner density knob (theme/spacing.ts)
     paddingBottom: 48,
     gap: 16,
   },
   hero: {
-    padding: 20,
+    padding: CARD_INSET,
   },
   heroHead: {
     flexDirection: "row",
@@ -544,7 +545,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   panel: {
-    padding: 16,
+    padding: CARD_INSET,
   },
   tabs: {
     flexDirection: "row",
@@ -612,7 +613,7 @@ const styles = StyleSheet.create({
     color: GRAY[400],
   },
   qrCard: {
-    padding: 20,
+    padding: CARD_INSET,
   },
   qrWrap: {
     marginTop: 20,
@@ -630,7 +631,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   addressCard: {
-    padding: 20,
+    padding: CARD_INSET,
   },
   addressLabel: {
     marginBottom: 8,
@@ -646,7 +647,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   detailsCard: {
-    padding: 20,
+    padding: CARD_INSET,
   },
   detailsGrid: {
     marginTop: 16,
@@ -657,7 +658,7 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
     borderRadius: 10,
     backgroundColor: GRAY[900],
-    padding: 12,
+    padding: CARD_INSET,
   },
   detailTileWide: {},
   detailTileLabel: {
@@ -678,7 +679,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   paymentCard: {
-    padding: 20,
+    padding: CARD_INSET,
   },
   paymentTitle: {
     marginTop: 8,
@@ -695,7 +696,7 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
     borderRadius: 12,
     backgroundColor: GRAY[900],
-    padding: 16,
+    padding: CARD_INSET,
   },
   previewCode: {
     marginTop: 8,
@@ -707,7 +708,7 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
   },
   bitnamesCard: {
-    padding: 20,
+    padding: CARD_INSET,
   },
   amberEyebrow: {
     fontSize: 14,
@@ -746,7 +747,7 @@ const styles = StyleSheet.create({
   },
   historyTable: {
     marginTop: 16,
-    padding: 16,
+    padding: CARD_INSET,
   },
   historyHeadRow: {
     flexDirection: "row",

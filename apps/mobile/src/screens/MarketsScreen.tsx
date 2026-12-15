@@ -30,7 +30,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getMarketPrice, type MarketPrice } from "../api";
 import { ECASH, GRAY } from "../theme/colors";
-import { CARD_INSET } from "../theme/spacing";
+import { CARD_INSET, SCREEN_GUTTER } from "../theme/spacing";
 import {
   Alert,
   Badge,
@@ -278,7 +278,7 @@ const styles = StyleSheet.create({
   },
   // ScrollView content container -- see the note in ReceiveScreen.tsx.
   rootContent: {
-    padding: 16, // 16dp gutter — M3 compact margin, matches the shared Screen shell
+    padding: SCREEN_GUTTER, // owner density knob (theme/spacing.ts)
     paddingBottom: 48,
     gap: 24,
   },
@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   tile: {
-    padding: 16,
+    padding: CARD_INSET,
   },
   tileLabel: {
     fontSize: 14,

@@ -286,7 +286,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   highlight: {
-    padding: 20,
+    padding: CARD_INSET,
   },
   highlightTitle: {
     fontWeight: "700",

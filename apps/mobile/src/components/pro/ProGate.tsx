@@ -15,6 +15,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { GRAY } from "../../theme/colors";
+import { CARD_INSET } from "../../theme/spacing";
 import { Button } from "../ui";
 import { ProBadge } from "./ProBadge";
 
@@ -77,7 +78,7 @@ const styles = StyleSheet.create({
     borderColor: "#f59e0b66",
     borderRadius: 16,
     backgroundColor: "#1a1206",
-    padding: 20,
+    padding: CARD_INSET,
   },
   header: {
     marginBottom: 4,
@@ -103,7 +104,7 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
     borderRadius: 12,
     backgroundColor: "#030712b3",
-    padding: 12,
+    padding: CARD_INSET,
   },
   benefitText: {
     fontSize: 14,

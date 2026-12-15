@@ -37,6 +37,7 @@ import {
   type SignedOpReturnTransaction,
 } from "@sidecoin/shared";
 import { ECASH, GRAY } from "../../theme/colors";
+import { CARD_INSET } from "../../theme/spacing";
 import { Button, Card, SectionTitle } from "../ui";
 
 const FEE_RATE_SAT_PER_VB = 2;
@@ -423,7 +424,7 @@ const styles = StyleSheet.create({
   root: {
     borderColor: "#1e40af66",
     backgroundColor: "#1725541a",
-    padding: 20,
+    padding: CARD_INSET,
   },
   headerRow: {
     flexDirection: "row",
@@ -459,7 +460,7 @@ const styles = StyleSheet.create({
     borderColor: "#991b1b",
     borderRadius: 12,
     backgroundColor: "#450a0a4d",
-    padding: 16,
+    padding: CARD_INSET,
     fontSize: 14,
     color: "#f87171",
   },
@@ -523,7 +524,7 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
     borderRadius: 12,
     backgroundColor: GRAY[950],
-    padding: 20,
+    padding: CARD_INSET,
   },
   asideEyebrow: {
     fontSize: 14,
@@ -562,7 +563,7 @@ const styles = StyleSheet.create({
   review: {
     marginTop: 24,
     borderColor: GRAY[800],
-    padding: 20,
+    padding: CARD_INSET,
   },
   reviewHeader: {
     flexDirection: "row",
@@ -594,7 +595,7 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
     borderRadius: 12,
     backgroundColor: GRAY[900],
-    padding: 16,
+    padding: CARD_INSET,
   },
   reviewTileLabel: {
     fontSize: 14,
@@ -633,7 +634,7 @@ const styles = StyleSheet.create({
     borderColor: ECASH[800],
     borderRadius: 12,
     backgroundColor: "#4314074d",
-    padding: 16,
+    padding: CARD_INSET,
   },
   receiptTitle: {
     fontWeight: "900",

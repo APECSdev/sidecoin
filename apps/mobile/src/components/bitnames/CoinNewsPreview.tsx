@@ -27,6 +27,7 @@ import {
   type CoinNewsPost,
 } from "../../api";
 import { ECASH, GRAY } from "../../theme/colors";
+import { CARD_INSET } from "../../theme/spacing";
 import { Card, Muted, SectionTitle, Title } from "../ui";
 import { CoinNewsComposer } from "./CoinNewsComposer";
 
@@ -424,7 +425,7 @@ const styles = StyleSheet.create({
     gap: 24,
   },
   hero: {
-    padding: 20,
+    padding: CARD_INSET,
     borderColor: GRAY[800],
     gap: 20,
   },
@@ -502,7 +503,7 @@ const styles = StyleSheet.create({
     color: GRAY[500],
   },
   feedCard: {
-    padding: 0,
+    padding: CARD_INSET,
     overflow: "hidden",
   },
   feedHeader: {
@@ -513,7 +514,7 @@ const styles = StyleSheet.create({
     gap: 12,
     borderBottomWidth: 1,
     borderBottomColor: GRAY[800],
-    paddingHorizontal: 20,
+    paddingHorizontal: 0,
     paddingVertical: 16,
   },
   growShrink: {
@@ -560,13 +561,13 @@ const styles = StyleSheet.create({
     color: "#ffffff",
   },
   loadingText: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 0,
     paddingVertical: 24,
     fontSize: 14,
     color: GRAY[400],
   },
   emptyText: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 0,
     paddingVertical: 24,
   },
   table: {
@@ -609,7 +610,7 @@ const styles = StyleSheet.create({
   feedFooter: {
     borderTopWidth: 1,
     borderTopColor: GRAY[900],
-    paddingHorizontal: 20,
+    paddingHorizontal: 0,
     paddingVertical: 12,
     fontSize: 14,
     color: GRAY[600],

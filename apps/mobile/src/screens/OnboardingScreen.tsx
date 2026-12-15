@@ -26,6 +26,7 @@ import { generateMnemonic, validateMnemonic } from "@sidecoin/shared";
 import { getBiometricLabel, isBiometricAvailable, saveWallet } from "../keystore";
 import type { RootStackParamList } from "../navigation/types";
 import { ECASH, GRAY, SC } from "../theme/colors";
+import { CARD_INSET, SCREEN_GUTTER } from "../theme/spacing";
 import { Alert, Body, Button, Card, Field, Title } from "../components/ui";
 
 type Mode = "choose" | "generate" | "import";
@@ -250,7 +251,7 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: SC.bg,
-    paddingHorizontal: 20,
+    paddingHorizontal: SCREEN_GUTTER,
     paddingTop: 32,
     maxWidth: 520,
     width: "100%",
@@ -277,7 +278,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   wordsCard: {
-    padding: 16,
+    padding: CARD_INSET,
   },
   wordsWrap: {
     flexDirection: "row",

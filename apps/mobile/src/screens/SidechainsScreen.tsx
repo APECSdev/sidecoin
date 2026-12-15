@@ -559,7 +559,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   hero: {
-    padding: 20,
+    padding: CARD_INSET,
   },
   heroBody: {
     marginTop: 8,

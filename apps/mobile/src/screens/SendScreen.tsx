@@ -860,7 +860,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   hero: {
-    padding: 20,
+    padding: CARD_INSET,
   },
   heroEyebrow: {
     fontSize: 14,
@@ -920,7 +920,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   panel: {
-    padding: 20,
+    padding: CARD_INSET,
   },
   panelTitle: {
     marginTop: 8,
@@ -1049,7 +1049,7 @@ const styles = StyleSheet.create({
   },
   coinControl: {
     marginTop: 24,
-    padding: 20,
+    padding: CARD_INSET,
   },
   previewTotalCard: {
     marginTop: 16,
@@ -1068,7 +1068,7 @@ const styles = StyleSheet.create({
   },
   proGate: {
     marginTop: 20,
-    padding: 20,
+    padding: CARD_INSET,
   },
   tableHeadRow: {
     flexDirection: "row",
@@ -1161,7 +1161,7 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
   },
   receiptCard: {
-    padding: 20,
+    padding: CARD_INSET,
     gap: 8,
   },
   receiptEyebrow: {

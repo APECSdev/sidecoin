@@ -19,6 +19,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { CoinNewsPreview } from "./CoinNewsPreview";
 import { GRAY } from "../../theme/colors";
+import { CARD_INSET } from "../../theme/spacing";
 
 export interface BitNamesContact {
   name: string;
@@ -238,7 +239,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
-    padding: 24,
+    padding: CARD_INSET,
     gap: 20,
   },
   heroBody: {
@@ -287,7 +288,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
-    padding: 12,
+    padding: CARD_INSET,
   },
   statCell: {
     flex: 1,
@@ -327,7 +328,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
-    padding: 20,
+    padding: CARD_INSET,
   },
   identityHeader: {
     flexDirection: "row",
@@ -390,7 +391,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[900],
-    padding: 16,
+    padding: CARD_INSET,
   },
   infoBoxTitle: {
     fontSize: 14,
@@ -448,7 +449,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[900],
-    padding: 16,
+    padding: CARD_INSET,
   },
   emptyText: {
     fontSize: 14,
@@ -468,7 +469,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY[800],
     backgroundColor: GRAY[900],
-    padding: 12,
+    padding: CARD_INSET,
   },
   threadBody: {
     fontSize: 14,
