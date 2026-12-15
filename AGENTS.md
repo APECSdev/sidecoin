@@ -1767,10 +1767,12 @@ authoritative suite numbers are CI's, not the box's.
 
 --- OPERATIONAL ADDENDUM — video production (2026-12-15) ---
 
-FULL PIPELINE: read /Workspace/apecsdev/video-demo/PIPELINE.md FIRST — it is
-the canonical recipe (the 7 stages, the adjustment map, the gotchas, and the
-LOCKED app-showcase format). The video-demo directory is a SIBLING of this
-repo — media never enters the repo.
+FULL PIPELINE: read the apecs-media repo FIRST — pipeline/ (the mobile
+baseline) and archive/video-demo/PIPELINE.md (the canonical 7-stage recipe:
+the stages, the adjustment map, the gotchas, and the LOCKED app-showcase
+format). A read-only local copy of the recipe remains at
+/Workspace/apecsdev/video-demo/PIPELINE.md. Media never enters THIS repo —
+it lives in apecs-media, served from media.apecs.dev.
 
 THE LOCKED APP-SHOWCASE FORMAT (owner order 2026-12-15): the video frame is
 LANDSCAPE (1920×1080, 30 fps); the screen panel is a PORTRAIT phone capture
@@ -1785,23 +1787,42 @@ Ken Burns still (owner order 2026-12-15: "no Ken Burns effects — SCROLL the
 screen, to create MOTION") — the Platforms page is a recorded scroll through
 the expanded registry. Do not change the format without an owner order.
 
-The mobile showcase pipeline lives at /Workspace/apecsdev/video-demo/mobile/
-(slides.html, render.mjs, assemble.py, script.json, narrate.sh, timing.py,
-mux.py, vtt.py). Build box: apecsdev-namecheap (run dir /root/mobile-demo/);
-piper-tts 1.9.1 in /root/piper with numpy 1.26.4 (the 2.x wheel aborts on the
-box's vCPU), the voice en_US-ryan-high in /root/opt/voices, the CC0 nocturne
-in /root/opt/music.
+THE PIPELINE HOME IS apecs-media/pipeline/ (owner order 2026-12-15) — the
+PRIVATE APECSdev/apecs-media repo, which now owns ALL APECS Dev media (bytes
+served from media.apecs.dev; full handoff:
+docs/HANDOFF-SIDECOIN-20261215-MEDIA-HOME.md). The baseline there:
+slides.html, render.mjs, assemble.py, script.json, narrate.sh, timing.py,
+mux.py, vtt.py, the shots, the icon/logo (17 files, md5-verified). The local
+/Workspace/apecsdev/video-demo/mobile/ working copy was DELETED the same day
+after the byte-identical verification. Build box: apecsdev-namecheap (run
+dir /root/mobile-demo/); piper-tts 1.9.1 in /root/piper with numpy 1.26.4
+(the 2.x wheel aborts on the box's vCPU), the voice en_US-ryan-high in
+/root/opt/voices, the CC0 nocturne in /root/opt/music.
 
-CURRENT DELIVERABLE: ~/Downloads/APECSdev/sidecoin-mobile-video/
-sidecoin-mobile-showcase-final2-2026-12-15.mp4 (145.1 s / 2:25.1, 4,354
-frames, 1920×1080, 30 fps, 20,060,452 B, md5
-3fda51f94194538e21554a3433dc5dcf; −16.4 LUFS) + captions-final2.vtt +
-poster-final2.jpg + README.md — the 11-page cut on the made-over UI (all
-screen pages real recordings: dashboard scroll, the 15-card registry
-scroll, the nav clip, BitNames/Flush/Hivemind/RISCy detail scrolls, the
-Incognito scroll, and the ×40 fusion timelapse — 26 inputs / 47 outputs,
-fee 6,511 sats). The earlier 63.6 s / 8-page cut (99a0ea1e…) is
-superseded.
+CURRENT DELIVERABLE — LIVE at media.apecs.dev (the manifest is the
+integrity record: public/manifest.json in apecs-media; verified 2026-12-15:
+the served bytes md5-match, Range → 206, the watch page 200, unknown slugs
+404):
+- https://media.apecs.dev/sidecoin/mobile-showcase.mp4 — 20,060,452 B,
+  md5 3fda51f94194538e21554a3433dc5dcf, 145.13 s (2:25.1), 1920×1080
+  landscape 30 fps, h264+aac, +faststart, −16.4 LUFS
+- https://media.apecs.dev/sidecoin/poster.jpg — 102,137 B, md5
+  7e42b1e009127b057ac41941d7d5f6ec
+- https://media.apecs.dev/sidecoin/captions.vtt — 1,693 B, md5
+  80c945ca70c2e48d43c36c7779c69e05
+Watch page: https://apecs.dev/media/sidecoin-mobile-showcase · gallery:
+https://apecs.dev/media. The 11-page cut on the made-over UI (all screen
+pages real recordings: dashboard scroll, the 15-card registry scroll, the
+nav clip, BitNames/Flush/Hivemind/RISCy detail scrolls, the Incognito
+scroll, and the ×40 fusion timelapse — 26 inputs / 47 outputs, fee 6,511
+sats). The earlier 63.6 s / 8-page cut (99a0ea1e…) is superseded. The
+local bundle (~/Downloads/APECSdev/sidecoin-mobile-video/) is archived in
+apecs-media archive/sidecoin-mobile-video/.
+
+SIZE CEILING (owner order 2026-12-15): every cut stays UNDER 25 MiB — the
+Cloudflare Pages per-file asset cap (the current cut is 19.13 MiB). R2 is
+not enabled on the account (API 10042, needs billing); longer cuts wait for
+it.
 
 CAPTURE DISCIPLINE (owner order): fully loaded screens only — poll the
 device (uiautomator dump) until the screen's data renders, then a second
@@ -1810,8 +1831,10 @@ identical screenshot 1.5 s later; cut any loading flash out of a clip.
 NEXT: the UI team is still changing the app — after their work lands,
 re-capture EVERY screen page (the deck is 11 pages; every screen page is
 video: true with a clip), re-read the live numbers (dashboard balance,
-Flush escrow, Hivemind chain, the fusion round's inputs/outputs/fee), and
-re-run the pipeline: narrate → render → timing → assemble → mux → vtt.
+Flush escrow, Hivemind chain, the fusion round's inputs/outputs/fee), run
+the pipeline from apecs-media/pipeline/ (narrate → render → timing →
+assemble → mux → vtt), then republish via the handoff's 5 steps (bundle
+→ manifest → deploy → utils/media.ts → verify) — the URLs stay stable.
 
 --- OPERATIONAL ADDENDUM — session end 2026-12-15, SECOND session (HIVEMIND balance read + UI/UX pass + versioning rule) ---
 
