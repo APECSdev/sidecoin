@@ -1764,3 +1764,41 @@ full-tree rsync was aborted mid-flight at the owner's stop). It CANNOT
 be trusted for counts until a COMPLETE rsync --delete (standard
 excludes) finishes — background + poll; it ran 25+ min unfinished. The
 authoritative suite numbers are CI's, not the box's.
+
+--- OPERATIONAL ADDENDUM — video production (2026-12-15) ---
+
+FULL PIPELINE: read /Workspace/apecsdev/video-demo/PIPELINE.md FIRST — it is
+the canonical recipe (the 7 stages, the adjustment map, the gotchas, and the
+LOCKED app-showcase format). The video-demo directory is a SIBLING of this
+repo — media never enters the repo.
+
+THE LOCKED APP-SHOWCASE FORMAT (owner order 2026-12-15): the video frame is
+LANDSCAPE (1920×1080, 30 fps); the screen panel is a PORTRAIT phone capture
+(1080×2340, the FULL screen, no crop) standing at the left (424×920 at
+90,110, radius 34); the caption block sits at the right (x=570, y=206,
+w=1150) with an eyebrow (17px green), a headline (64px), FOUR bullets
+(25px, green dots) and a state pill — EVERY screen page carries the
+verbiage. The owner approved this format verbatim ("YES, GREAT WORK! THAT'S
+EXACTLY THE FORMAT THAT I WANT") after rejecting a portrait-canvas variant
+and a bare-panel variant. Do not change it without an owner order.
+
+The mobile showcase pipeline lives at /Workspace/apecsdev/video-demo/mobile/
+(slides.html, render.mjs, assemble.py, script.json, narrate.sh, timing.py,
+mux.py, vtt.py). Build box: apecsdev-namecheap (run dir /root/mobile-demo/);
+piper-tts 1.9.1 in /root/piper with numpy 1.26.4 (the 2.x wheel aborts on the
+box's vCPU), the voice en_US-ryan-high in /root/opt/voices, the CC0 nocturne
+in /root/opt/music.
+
+CURRENT DELIVERABLE: ~/Downloads/APECSdev/sidecoin-mobile-video/
+sidecoin-mobile-showcase-final-2026-12-15.mp4 (61.2 s, 1920×1080, md5
+473d931ebda1305865e0cc98ad6f5036) + captions.vtt + poster.jpg + README.md.
+
+CAPTURE DISCIPLINE (owner order): fully loaded screens only — poll the
+device (uiautomator dump) until the screen's data renders, then a second
+identical screenshot 1.5 s later; cut any loading flash out of a clip.
+
+NEXT: the UI team is still changing the app — after their work lands,
+re-capture the five stills (dashboard, Platforms hub, BitNames, Flush,
+Hivemind) + the Home→Platforms→BitNames clip, re-read the two live numbers
+(the dashboard balance bullet, the Flush escrow bullet), and re-run the
+pipeline: narrate → render → timing → assemble → mux → vtt.
