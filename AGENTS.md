@@ -1780,7 +1780,10 @@ w=1150) with an eyebrow (17px green), a headline (64px), FOUR bullets
 (25px, green dots) and a state pill — EVERY screen page carries the
 verbiage. The owner approved this format verbatim ("YES, GREAT WORK! THAT'S
 EXACTLY THE FORMAT THAT I WANT") after rejecting a portrait-canvas variant
-and a bare-panel variant. Do not change it without an owner order.
+and a bare-panel variant. A list or a long screen is a REAL SCROLL, not a
+Ken Burns still (owner order 2026-12-15: "no Ken Burns effects — SCROLL the
+screen, to create MOTION") — the Platforms page is a recorded scroll through
+the expanded registry. Do not change the format without an owner order.
 
 The mobile showcase pipeline lives at /Workspace/apecsdev/video-demo/mobile/
 (slides.html, render.mjs, assemble.py, script.json, narrate.sh, timing.py,
@@ -1790,8 +1793,8 @@ box's vCPU), the voice en_US-ryan-high in /root/opt/voices, the CC0 nocturne
 in /root/opt/music.
 
 CURRENT DELIVERABLE: ~/Downloads/APECSdev/sidecoin-mobile-video/
-sidecoin-mobile-showcase-final-2026-12-15.mp4 (61.2 s, 1920×1080, md5
-473d931ebda1305865e0cc98ad6f5036) + captions.vtt + poster.jpg + README.md.
+sidecoin-mobile-showcase-final-2026-12-15.mp4 (63.6 s, 1920×1080, md5
+99a0ea1e9077efed181fd1582582b41d) + captions.vtt + poster.jpg + README.md.
 
 CAPTURE DISCIPLINE (owner order): fully loaded screens only — poll the
 device (uiautomator dump) until the screen's data renders, then a second
