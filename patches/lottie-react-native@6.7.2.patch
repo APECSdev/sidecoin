@@ -1,0 +1,38 @@
+diff --git a/android/src/main/java/com/airbnb/android/react/lottie/LottieAnimationViewPropertyManager.kt b/android/src/main/java/com/airbnb/android/react/lottie/LottieAnimationViewPropertyManager.kt
+--- a/android/src/main/java/com/airbnb/android/react/lottie/LottieAnimationViewPropertyManager.kt
++++ b/android/src/main/java/com/airbnb/android/react/lottie/LottieAnimationViewPropertyManager.kt
+@@ -1,5 +1,6 @@
+ package com.airbnb.android.react.lottie
+ 
++import android.graphics.Color
+ import android.graphics.ColorFilter
+ import android.graphics.Typeface
+ import android.net.Uri
+@@ -103,7 +104,7 @@
+             if (it.size() > 0) {
+                 val textDelegate = TextDelegate(view)
+                 for (i in 0 until textFilters!!.size()) {
+-                    val current = textFilters!!.getMap(i)
++                    val current = textFilters!!.getMap(i) ?: continue
+                     val searchText = current.getString("find")
+                     val replacementText = current.getString("replace")
+                     textDelegate.setText(searchText, replacementText)
+@@ -213,7 +214,7 @@
+         colorFilters?.let { colorFilters ->
+             if (colorFilters.size() > 0) {
+                 for (i in 0 until colorFilters.size()) {
+-                    val current = colorFilters.getMap(i)
++                    val current = colorFilters.getMap(i) ?: continue
+                     parseColorFilter(current, view)
+                 }
+             }
+@@ -225,7 +226,8 @@
+         view: LottieAnimationView
+     ) {
+         val color: Int = if (colorFilter.getType("color") == ReadableType.Map) {
+-            ColorPropConverter.getColor(colorFilter.getMap("color"), view.context)
++            ColorPropConverter.getColor(colorFilter.getMap("color")!!, view.context)
++                ?: Color.TRANSPARENT
+         } else {
+             colorFilter.getInt("color")
+         }

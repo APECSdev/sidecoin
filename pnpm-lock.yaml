@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: false
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  lottie-react-native@6.7.2:
+    hash: wvfsl2nx674d2y2eg7yeqgyj7y
+    path: patches/lottie-react-native@6.7.2.patch
+
 importers:
 
   .: {}
@@ -250,6 +255,9 @@ importers:
       '@tanstack/react-query':
         specifier: 5.90.8
         version: 5.90.8(react@19.1.0)
+      lottie-react-native:
+        specifier: 6.7.2
+        version: 6.7.2(patch_hash=wvfsl2nx674d2y2eg7yeqgyj7y)(react-native@0.81.1(@babel/core@7.25.2)(@react-native-community/cli@20.0.0(typescript@5.8.3))(@react-native/metro-config@0.81.1(@babel/core@7.25.2))(@types/react@19.1.0)(react@19.1.0))(react@19.1.0)
       mobx:
         specifier: 6.15.0
         version: 6.15.0
@@ -7759,6 +7767,22 @@ packages:
   loose-envify@1.4.0:
     resolution: {integrity: sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q==}
     hasBin: true
+
+  lottie-react-native@6.7.2:
+    resolution: {integrity: sha512-MZVx6N1EeO/EaSx8T44mJ0aHc5Mqee+xIfWwszni0oz8U2wlHdaWGjES44dHxaxgAp/0dRaFt3PkpZ6egTzcBg==}
+    peerDependencies:
+      '@dotlottie/react-player': ^1.6.1
+      '@lottiefiles/react-lottie-player': ^3.5.3
+      react: '*'
+      react-native: '>=0.46'
+      react-native-windows: '>=0.63.x'
+    peerDependenciesMeta:
+      '@dotlottie/react-player':
+        optional: true
+      '@lottiefiles/react-lottie-player':
+        optional: true
+      react-native-windows:
+        optional: true
 
   lru-cache@10.4.3:
     resolution: {integrity: sha512-JNAzZcXrCt42VGLuYz0zfAzDfAvJWW6AfYlDBQyDV5DClI2m5sAmK+OIO7s59XfsRsWHp02jAJrRadPRGTt6SQ==}
@@ -20635,6 +20659,11 @@ snapshots:
   loose-envify@1.4.0:
     dependencies:
       js-tokens: 4.0.0
+
+  lottie-react-native@6.7.2(patch_hash=wvfsl2nx674d2y2eg7yeqgyj7y)(react-native@0.81.1(@babel/core@7.25.2)(@react-native-community/cli@20.0.0(typescript@5.8.3))(@react-native/metro-config@0.81.1(@babel/core@7.25.2))(@types/react@19.1.0)(react@19.1.0))(react@19.1.0):
+    dependencies:
+      react: 19.1.0
+      react-native: 0.81.1(@babel/core@7.25.2)(@react-native-community/cli@20.0.0(typescript@5.8.3))(@react-native/metro-config@0.81.1(@babel/core@7.25.2))(@types/react@19.1.0)(react@19.1.0)
 
   lru-cache@10.4.3: {}
 

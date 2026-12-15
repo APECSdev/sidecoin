@@ -13,6 +13,7 @@
 import React from "react";
 import { StyleSheet } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { ROLES } from "../theme/colors";
 
 // The Screen primitive reads safe-area insets; the provider is not mounted
 // in these focused unit tests, so return zero insets instead of throwing.
@@ -75,6 +76,20 @@ jest.mock("react-native-webview", () => {
 
 // Vector icons resolve native fonts absent under Jest.
 jest.mock("react-native-vector-icons/MaterialIcons", () => "Icon");
+
+// lottie-react-native resolves a native module absent under Jest. The stub
+// renders a host View so the Explore empty state (a Lottie animation since
+// the 2026-12-15 owner order, replacing the "No page loaded" text) is
+// assertable without the player.
+jest.mock("lottie-react-native", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  const LottieView = React.forwardRef((_props: any, _ref: any) =>
+    React.createElement(View, { testID: "lottie-stub" }),
+  );
+  LottieView.displayName = "LottieView";
+  return { __esModule: true, default: LottieView };
+});
 
 // Clipboard backs the QR capture hand-off.
 const mockSetString = jest.fn();
@@ -169,10 +184,14 @@ describe("ExploreScreen (real WebView)", () => {
     expect(screen.queryByText("Explore")).toBeNull();
   });
 
-  it("starts with an empty webview (no page loaded)", () => {
+  it("starts with an empty webview (Lottie empty state, no text)", () => {
     render(<ExploreScreen />);
     expect(screen.getByTestId("explore-webview")).toBeTruthy();
-    expect(screen.getByText("No page loaded")).toBeTruthy();
+    expect(screen.getByTestId("explore-empty-state")).toBeTruthy();
+    expect(screen.getByTestId("lottie-stub")).toBeTruthy();
+    // The plain-text placeholder is GONE (owner order 2026-12-15: a Lottie
+    // animation replaces "No page loaded").
+    expect(screen.queryByText("No page loaded")).toBeNull();
   });
 
   it("renders an address bar", () => {
@@ -217,8 +236,32 @@ describe("ExploreScreen (real WebView)", () => {
     expect(
       screen.getByLabelText("https://ecash.com"),
     ).toBeTruthy();
-    // The empty-state overlay must be gone once a URL is set.
-    expect(screen.queryByText("No page loaded")).toBeNull();
+    // The empty-state overlay (Lottie since 2026-12-15) must be gone once a
+    // URL is set.
+    expect(screen.queryByTestId("explore-empty-state")).toBeNull();
+  });
+
+  it("bookmark pills carry the subtle visible container (owner order 2026-12-15)", () => {
+    // GRAY[900] (#111827) is near-identical to the SC.bg screen surface
+    // (#0D1117) — the chips read as bare text. The container moved to
+    // ROLES.surfaceContainerHigh (GRAY[800], the badge pairing): subtle,
+    // but one clear step above the background.
+    const { getByTestId } = render(<ExploreScreen />);
+    const pill = getByTestId("explore-bookmark-eCash");
+    const style = StyleSheet.flatten(pill.props.style);
+    expect(style.backgroundColor).toBe(ROLES.surfaceContainerHigh);
+  });
+
+  it("nav controls carry a visible container in dark mode (owner order 2026-12-15)", () => {
+    // The back/fwd/reload buttons were bare chevrons floating on the dark
+    // screen surface — "too hard to see" on device. Each now carries the
+    // same subtle container as the chips.
+    const { getByLabelText } = render(<ExploreScreen />);
+    for (const label of ["Back", "Forward", "Reload"]) {
+      const button = getByLabelText(label);
+      const style = StyleSheet.flatten(button.props.style);
+      expect(style.backgroundColor).toBe(ROLES.surfaceContainerHigh);
+    }
   });
 });
 

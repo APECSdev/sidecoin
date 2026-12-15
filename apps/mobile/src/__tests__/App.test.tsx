@@ -297,6 +297,19 @@ jest.mock("react-native-webview", () => {
   return { __esModule: true, WebView, default: WebView };
 });
 
+// lottie-react-native — ExploreScreen's empty state (Lottie since the
+// 2026-12-15 owner order) imports it at module scope; the native player is
+// absent under Jest.
+jest.mock("lottie-react-native", () => {
+  const React = require("react");
+  const View = require("react-native").View;
+  const LottieView = React.forwardRef((props: any, _ref: any) =>
+    React.createElement(View, props),
+  );
+  LottieView.displayName = "LottieView";
+  return { __esModule: true, default: LottieView };
+});
+
 // @react-navigation/bottom-tabs — the real implementation needs the full
 // native navigator tree; render the tab screens inline for assertions.
 // BottomTabBar is real-module API consumed by RootNavigator's tabBar render

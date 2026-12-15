@@ -27,6 +27,9 @@
     "type-check": "pnpm -r type-check"
   },
   "pnpm": {
-    "onlyBuiltDependencies": []
+    "onlyBuiltDependencies": [],
+    "patchedDependencies": {
+      "lottie-react-native@6.7.2": "patches/lottie-react-native@6.7.2.patch"
+    }
   }
 }

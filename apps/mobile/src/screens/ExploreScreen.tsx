@@ -29,12 +29,14 @@ import { WebView } from "react-native-webview";
 import type { WebViewNavigation } from "react-native-webview";
 import MaterialIcons from "react-native-vector-icons/MaterialIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import LottieView from "lottie-react-native";
 
+import exploreEmptyAnimation from "../assets/explore-empty.json";
 import { GRAY, ROLES, SC } from "../theme/colors";
 import { SPACE } from "../theme/spacing";
 import { SHAPE } from "../theme/shape";
 import { TYPE } from "../theme/typography";
-import { ACTIVE_OPACITY } from "../theme/state";
+import { ACTIVE_OPACITY, DISABLED_OPACITY } from "../theme/state";
 
 /** A bookmarked destination. Every `url` here was verified to return HTTP 200. */
 interface Bookmark {
@@ -242,8 +244,21 @@ export function ExploreScreen(): React.JSX.Element {
         />
 
         {currentUrl === null ? (
-          <View pointerEvents="none" style={styles.emptyOverlay}>
-            <Text style={styles.emptyText}>No page loaded</Text>
+          <View
+            pointerEvents="none"
+            style={styles.emptyOverlay}
+            testID="explore-empty-state"
+          >
+            {/* Owner order (2026-12-15): the plain "No page loaded" text
+                placeholder is replaced by a Lottie animation — a branded
+                "explorer" loop (orbiting satellite + pulsing core, ECASH
+                orange ramp, hand-authored in-repo: no third-party asset). */}
+            <LottieView
+              source={exploreEmptyAnimation}
+              autoPlay
+              loop
+              style={styles.emptyAnimation}
+            />
           </View>
         ) : null}
       </View>
@@ -265,15 +280,21 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: GRAY[800],
   },
+  // Nav controls carry a visible container in dark mode (owner order
+  // 2026-12-15: the bare back/fwd chevrons were "too hard to see"). The
+  // container is ROLES.surfaceContainerHigh — the same subtle tone as the
+  // bookmark chips and the app's badge pairing, clearly distinct from the
+  // SC.bg screen surface — and the M3 icon-button shape is full (circle).
   iconButton: {
     alignItems: "center",
     justifyContent: "center",
     width: SPACE[500],
     height: SPACE[500],
-    borderRadius: SHAPE.small,
+    borderRadius: SHAPE.full,
+    backgroundColor: ROLES.surfaceContainerHigh,
   },
   iconDisabled: {
-    opacity: 0.5,
+    opacity: DISABLED_OPACITY,
   },
   // M3 search bar: 56dp container, fully rounded, body-large label text
   // (androidx SearchBarTokens + AppBarTokens.SearchLabelTextFont).
@@ -301,11 +322,16 @@ const styles = StyleSheet.create({
   // owner's "pills" order (M3's default assist-chip corner is 8dp — the pill
   // overrides the default the same way the 14px floor overrides M3's
   // label-small). Pressed = the 10% state layer.
+  // Owner order (2026-12-15): a SUBTLE but visible background. The previous
+  // GRAY[900] fill (#111827) is near-identical to the SC.bg screen surface
+  // (#0D1117) — the chips read as bare floating text. ROLES.surfaceContainerHigh
+  // (GRAY[800], the badge pairing) is one clear step above the background while
+  // staying quiet.
   chip: {
     borderRadius: SHAPE.full,
     borderWidth: 1,
     borderColor: ROLES.outlineVariant,
-    backgroundColor: GRAY[900],
+    backgroundColor: ROLES.surfaceContainerHigh,
     paddingHorizontal: SPACE[200],
     paddingVertical: SPACE[75],
   },
@@ -337,8 +363,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  emptyText: {
-    color: GRAY[600],
-    fontSize: 14,
+  emptyAnimation: {
+    width: 200,
+    height: 200,
   },
 });
