@@ -182,7 +182,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     shortName: "Photon",
     status: "proposed",
     tagline: "Post-quantum experiment and cryptography platform.",
-    primaryUseCase: "Post-quantum",
+    primaryUseCase: "PQAI",
     description:
       "Photon is the post-quantum/cryptography platform. The wallet UI will focus on experimental address types, migration flows, and safety messaging.",
     featureTabs: [
@@ -216,7 +216,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     shortName: "Hivemind",
     status: "proposed",
     tagline: "Prediction markets and oracle-driven outcomes.",
-    primaryUseCase: "Markets",
+    primaryUseCase: "Prediction",
     description:
       "Hivemind (aka Truthcoin) is the prediction-market platform. The wallet UI will focus on markets, positions, decisions, and settlement states.",
     featureTabs: [
@@ -284,7 +284,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     shortName: "Elements+",
     status: "active",
     tagline: "Elements-based Drivechain, live on mainnet at slot 24.",
-    primaryUseCase: "Advanced scripting",
+    primaryUseCase: "TradFi",
     description:
       "Elements Plus is LIVE on mainnet at slot 24 (activated at height 978708): confidential transactions and assets with BIP300/BIP301 deposits, withdrawals and merged mining.",
     featureTabs: [
@@ -318,7 +318,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     shortName: "RISCy",
     status: "proposed",
     tagline: "Proposed VM and programmable-contract platform.",
-    primaryUseCase: "Contracts",
+    primaryUseCase: "AI Agents",
     description:
       "RISCy is proposed/reserved. The wallet UI scaffold is here so the platform can be designed before activation.",
     featureTabs: [
@@ -352,7 +352,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     shortName: "Solana",
     status: "active",
     tagline: "A Solana sidechain, live on mainnet at slot 8.",
-    primaryUseCase: "Smart contracts",
+    primaryUseCase: "Social",
     description:
       "Solana as a BIP-300 drivechain on eCash mainnet — slot 8, activated at height 985018. Sidecoin wallet flows (addresses, deposits, balances) arrive with this platform's integration.",
     featureTabs: [
@@ -372,7 +372,7 @@ export const PLATFORMS: PlatformScaffold[] = [
     shortName: "Flush",
     status: "active",
     tagline: "Tokens, assets and a DEX on a fast chain over eCash.",
-    primaryUseCase: "DEX",
+    primaryUseCase: "Launcher",
     description:
       "Flush is live on mainnet at slot 46 (activated at height 978331): tokens, assets and a DEX on a fast chain over eCash. Per the owner's integration order (2026-11-29) it is the NEXT Sidecoin platform to be wired after Thunder.",
     featureTabs: [

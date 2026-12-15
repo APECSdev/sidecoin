@@ -112,6 +112,19 @@ const PLATFORM_CARD_ACCENT: Record<string, string> = {
   truthcoin: "#fcd34d",
   zside: SC.success,
   bitnames: SC.danger,
+  // Owner order 2026-12-15: the platforms behind "More platforms"
+  // carry styled accent washes too — palette tokens only (no new
+  // hex), each card distinct.
+  riscy: SC.warning,
+  solana: SC.secondary,
+  elementsplus: ECASH[700],
+  sidepot: ECASH[300],
+  photon: ECASH[900],
+  bitassets: SC.danger,
+  shuttle: SC.success,
+  tally: GRAY[700],
+  coinshift: GRAY[400],
+  freebank: GRAY[600],
 };
 const DEFAULT_CARD_ACCENT = GRAY[500];
 
@@ -332,15 +345,18 @@ export function SidechainsScreen(): React.JSX.Element {
     [sidechains, byRecency],
   );
 
-  const moreSidechains = useMemo(
-    () =>
-      sidechains
-        .map((sidechain, index) => ({ sidechain, index }))
-        .filter((entry) => !(entry.sidechain.id in PLATFORM_DISPLAY_PRIORITY))
-        .sort(byRecency)
-        .map((entry) => entry.sidechain),
-    [sidechains, byRecency],
-  );
+  const moreSidechains = useMemo(() => {
+    const rest = sidechains
+      .map((sidechain, index) => ({ sidechain, index }))
+      .filter((entry) => !(entry.sidechain.id in PLATFORM_DISPLAY_PRIORITY))
+      .sort(byRecency)
+      .map((entry) => entry.sidechain);
+    // Owner order 2026-12-15: RISCy leads the "More platforms" section
+    // regardless of recency.
+    const riscy = rest.find((sc) => sc.id === "riscy");
+    if (!riscy) return rest;
+    return [riscy, ...rest.filter((sc) => sc.id !== "riscy")];
+  }, [sidechains, byRecency]);
 
   // The grid renders the featured platforms, then appends the remainder once
   // the "More platforms" toggle is expanded. A single grid keeps the card
