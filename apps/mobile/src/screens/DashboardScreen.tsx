@@ -380,7 +380,7 @@ export function DashboardScreen(): React.JSX.Element {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 12 }]}
     >
       <View style={styles.heading}>
         <View style={styles.headingRow}>
@@ -747,7 +747,10 @@ const styles = StyleSheet.create({
     backgroundColor: GRAY[950],
   },
   content: {
-    padding: 16, // 16dp gutter — M3 compact margin, matches the shared Screen shell
+    // 12dp gutter (owner order 2026-12-15: density pass — the two padding
+    // levels, screen gutter + card inset, BOTH reduced; SPACE[150]) — one
+    // step under the shared Screen shell's 16.
+    padding: 12,
     paddingBottom: 48,
     gap: 24,
   },
@@ -778,7 +781,10 @@ const styles = StyleSheet.create({
     gap: 24,
   },
   balanceCard: {
-    padding: 24,
+    // Owner order 2026-12-15 density pass: down from 24 — the shared Card
+    // default inset (SPACE[200] = 16). With the 12dp screen gutter the
+    // total content inset drops 40 → 28.
+    padding: 16,
   },
   // The segmented action bar (owner order 2026-12-05): full card
   // width, connected segments — the row carries the border + radius,
