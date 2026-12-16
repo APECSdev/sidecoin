@@ -64,7 +64,14 @@
 #
 #   Route (a) additionally needs a HOSTED binary at `Binaries:`/`binary:` for
 #   publish.py to fetch and compare. The signed release APK is attached to the
-#   v26.12.3 GitHub release (asset app-fdroid-release.apk, 20,465,604 bytes,
+#   v26.12.15 GitHub release (asset app-fdroid-release.apk, 20,750,784 bytes,
+#   SHA-256 710d3bc174da39f04a0a70823c043fe72dcaac71a152e6ae33913f3d84113de2,
+#   re-verified by curl -sL against the hosted asset on release day: HTTP 200,
+#   content-length 20750784, downloaded sha256 byte-identical to the built APK
+#   — which is itself byte-identical (md5 5cf423edffef927ef3115ad3dd41468d) to
+#   the APK the owner reviewed on the Pixel 5 during the 2026-12-15 session).
+#   The previous release asset was the v26.12.3 one (app-fdroid-release.apk,
+#   20,465,604 bytes,
 #   SHA-256 d4be9effc2137668a0dcd9439ad90c59d6d9f38d498afd7a08784be4946cc2f0,
 #   re-verified by curl -sL against the hosted asset on release day: HTTP 200,
 #   content-length 20465604, downloaded sha256 byte-identical to the built
@@ -193,10 +200,11 @@ Repo: https://github.com/APECSdev/sidecoin.git
 # Hosted reference binary: the APK we signed with our own release key, from the
 # SAME commit as the build below, so publish.py (route (a)) can verify F-Droid's
 # source build byte-for-byte against it and then SHIP OURS. %v resolves to
-# versionName (26.10.29), matching the v26.10.29 tag/release. GitHub returns a
+# versionName (26.12.15), matching the v26.12.15 tag/release. GitHub returns a
 # 302 redirect to the asset; fdroidserver's net.download_file follows it
-# (verified: HTTP 200, content-length 20287580, sha256 3f8517359b5a5cbd82c59326f
-# 82a5da44f3c6c06c4448403f67e05618a928b83). 26.10.22 answers junkerderprovinz's
+# (verified 2026-12-15: HTTP 200, content-length 20750784, sha256
+# 710d3bc174da39f04a0a70823c043fe72dcaac71a152e6ae33913f3d84113de2,
+# downloaded bytes identical to the built APK). 26.10.22 answers junkerderprovinz's
 # review on this MR (note 4064134145): the fdroid build now unlocks every
 # platform and feature free of charge (no paid tier, no upgrade CTAs, no PRO
 # mention in the UI) via a Metro build-flavor flag, the "Platform Activity"
@@ -219,6 +227,65 @@ Builds:
   # (mezinster, MR fdroiddata!50457) dropped the 26.10.1 block because that
   # build still shipped prebuilt OpenSSL — a flagged build, not a general
   # one-block rule.
+  - versionName: 26.12.15
+    versionCode: 20261215
+    # FULL 40-char hash of the peeled v26.12.15 tag. Field-by-field build
+    # rationale unchanged from the 26.12.3 block below. New since 26.12.3,
+    # both flowing through the lockfile with no build-command change:
+    #   • lottie-react-native 6.7.2 — Explore's Lottie player. RN 0.81's
+    #     ReadableMap.getMap is @Nullable and ColorPropConverter.getColor
+    #     returns Int?, breaking :lottie-react-native:compileReleaseKotlin
+    #     (5 Kotlin errors); fixed by patches/lottie-react-native@6.7.2.patch
+    #     (pnpm patchedDependencies, hash-pinned in pnpm-lock.yaml, applied
+    #     automatically by init:'s CI=true pnpm install --frozen-lockfile).
+    #     6.7.2 is the last 6.x; 7.x requires RN >= 0.84. Pure Maven
+    #     classes, no .so.
+    #   • react-native-linear-gradient 2.8.3 — pure-Java Android module,
+    #     compiled unpatched.
+    # PRE-FLIGHT (2026-12-15, buildserver-trixie container on
+    # apecsdev-namecheap, fdroidserver 4fec67d2 — re-pinned from the GC'd
+    # 26.12.3 pin a35fdfdd): "compared built binary to supplied reference
+    # binary successfully" + "supplied reference binary has allowed signer
+    # 42126930…65d4" + "success: app.sidecoin", BUILD SUCCESSFUL in
+    # 10m 28s.
+    commit: 4de1d8cfe3a4725e71a48b1d4fdd22fa1fc0797f
+    subdir: apps/mobile/android/app
+    gradle:
+      - fdroid
+    sudo:
+      - apt-get update
+      - echo "deb https://deb.debian.org/debian forky main" > /etc/apt/sources.list.d/forky.list
+      - apt-get update
+      - apt-get install -y -t forky nodejs npm
+      - npm install -g pnpm@9.15.4
+      - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
+      - apt-get update
+      - apt-get install -y -t bookworm openjdk-17-jdk-headless
+      - update-java-alternatives -s java-1.17.0-openjdk-amd64
+    init:
+      - cd ../../../..
+      - CI=true pnpm install --frozen-lockfile
+      - cd apps/mobile/android/app
+    scandelete:
+      - node_modules
+    # Same scanner rule as 26.12.3 (see its comment): every RN module's
+    # android/build.gradle must be scanignored or `scandelete: node_modules`
+    # DELETES it and autolinking fails. Re-proven live in the 26.12.15
+    # pre-flight: both new modules lost theirs between init: and gradle,
+    # and the build died with "No matching variant … No variants exist"
+    # until these two lines were added.
+    scanignore:
+      - node_modules/.pnpm/@react-native-async-storage+async-storage@*/node_modules/@react-native-async-storage/async-storage/android/build.gradle
+      - node_modules/.pnpm/lottie-react-native@*/node_modules/lottie-react-native/android/build.gradle
+      - node_modules/.pnpm/react-native-linear-gradient@*/node_modules/react-native-linear-gradient/android/build.gradle
+      - node_modules/.pnpm/react-native-safe-area-context@*/node_modules/react-native-safe-area-context/android/build.gradle
+      - node_modules/.pnpm/react-native-screens@*/node_modules/react-native-screens/android/build.gradle
+      - node_modules/.pnpm/react-native-svg@*/node_modules/react-native-svg/android/build.gradle
+      - node_modules/.pnpm/react-native-vector-icons@*/node_modules/react-native-vector-icons/android/build.gradle
+      - node_modules/.pnpm/react-native-webview@*/node_modules/react-native-webview/android/build.gradle
+      - node_modules/.pnpm/react-native@*/node_modules/react-native/ReactAndroid/publish.gradle
+      - node_modules/.pnpm/react-native@*/node_modules/react-native/sdks/hermesc/linux64-bin/hermesc
+    ndk: 27.1.12297006
   - versionName: 26.12.3
     versionCode: 20261203
     # FULL 40-char hash, not the v26.11.30 tag. Build_Metadata_Reference:
@@ -418,8 +485,8 @@ AllowedAPKSigningKeys:
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 26.12.3
-CurrentVersionCode: 20261203
+CurrentVersion: 26.12.15
+CurrentVersionCode: 20261215
 
 # NonFreeNet: the wallet talks to third-party hosted services that are not
 # free software and cannot be self-hosted by the user from within the app:
