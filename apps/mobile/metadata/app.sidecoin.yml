@@ -86,6 +86,22 @@
 #   NOTE: `Binaries:` uses %v -> versionName, so it currently resolves to the
 #   v26.12.3 release, which must be tagged and uploaded before submission.
 #
+#   MR-LESS UPDATES (verified 2026-12-16, see AGENTS.md "MR-less updates via
+#   the fdroiddata checkupdates bot"): routine bumps do NOT need an fdroiddata
+#   MR — the checkupdates bot auto-generates the new Builds block (a deepcopy
+#   of the previous block; only versionName/versionCode/commit change; the
+#   vercode is regex-read from <subdir>/build.gradle at the tag). Bot-only is
+#   safe when the release needs NO recipe delta — new native deps need new
+#   scanignore entries (the bot cannot invent them; a missing entry = the
+#   scanner deletes the module's build.gradle and the buildbot fails with
+#   "No variants exist"), and any sudo/subdir/env change needs an MR too.
+#   26.12.15 carried exactly such a delta (lottie + linear-gradient
+#   scanignore) and went via MR !62512. A future release with an unchanged
+#   recipe: tag + asset, `fdroid checkupdates --auto` simulation + copied-
+#   block pre-flight, then WAIT for the bot (~7 days observed) — and the
+#   owner's on-device review gates the TAG PUSH in the bot path (the tag is
+#   the bot's trigger).
+#
 #   The binary is REBUILT at commit e422aaa (26.12.3; was c6960e3 at
 #   26.11.30, ec2a847 at
 #   26.11.30, 570f2663 at

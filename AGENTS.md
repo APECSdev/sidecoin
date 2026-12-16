@@ -149,18 +149,17 @@ the F-Droid buildbot queue — verify with
 `curl -s https://f-droid.org/api/v1/packages/app.sidecoin` (JSON when live,
 404 before). Three tester reviews carried it through (mezinster,
 junkerderprovinz, ianrosswilliams — each cost fix rounds, see findings below).
-**Current state: 26.12.3 IS RELEASED, FULLY VERIFIED, AND SUBMITTED —
-fdroiddata MR !60403 was OPENED 2026-12-03 under the owner's explicit GO
-(after their full review of the recipe diff, changelog, and MR text) and
-its FULL pipeline is GREEN on GitLab's own runners: fdroid build + check
-apk both SUCCESS — the reproducibility comparison passed on the real CI
-infrastructure, third time overall (twice in the local apecsdev VPS
-pre-flight, once on their runners). Branch bump-app.sidecoin-26.12.3 @
-b867d716f1 → fork nyusternie/fdroiddata-sidecoin; the recipe carries BOTH
-Builds blocks (26.12.3 on top of the KEPT 26.10.29 — review round 1:
-linsui's "Keep the old version" note 4390869299, fixed same day; the owner
-posts/authorizes ALL maintainer replies). !59757 stays closed
-(superseded 26.11.30 content). NEXT: F-Droid review queue; live index check
+**Current state (2026-12-16): 26.12.3 IS LIVE in the F-Droid index
+(suggested 20261203, verified via the API). 26.12.15 IS SUBMITTED —
+fdroiddata MR !62512 (branch bump-app.sidecoin-26.12.15 @ 0c7cec3c21 →
+fork nyusternie/fdroiddata-sidecoin, opened under the owner's GO) and its
+FULL pipeline is GREEN on GitLab's own runners: fdroid build + check apk +
+rewritemeta + lint all SUCCESS — the 26.12.15 reproducibility comparison
+passed on the real CI infrastructure, fourth reproducibility proof overall.
+The recipe keeps ALL THREE Builds blocks (26.12.15 on top of the KEPT
+26.10.29 + 26.12.3; the owner posts/authorizes ALL maintainer replies).
+26.12.15's recipe delta = two new scanignore entries — see "MR-less
+updates" below. Watch for the maintainer merge; live index check
 `curl -s https://f-droid.org/api/v1/packages/app.sidecoin`.** Tag v26.12.3 / commit
 `e422aaa` (RE-TAGGED 2026-12-03 from `c6960e3` to carry the listing fix
 "news from supaqt.com" → sidecoin.app proxy; APK source byte-identical,
@@ -296,7 +295,65 @@ empty tank. `AlphaMeter.test.tsx` (6 tests) covers the pill: the
 sheet, and the unlimited-plan null render. `ProBenefitsScreen`'s first
 highlight card ("Sidecoin Alpha, unlimited") sells the meter removal.
 
-### F-Droid release review checklist (run before every recipe version bump)
+### MR-less updates via the fdroiddata checkupdates bot (verified 2026-12-16)
+
+Routine version bumps DO NOT need an fdroiddata MR — F-Droid's checkupdates
+bot auto-commits them straight to master ("bot: Update <App> to <vercode>"
+commits land daily). VERIFIED END-TO-END on the sibling app
+com.rootmyandroid (same 8-digit date-vercode scheme, recipe shape identical
+to ours): its first update sat un-MR'd after the tag and bot commit
+22fb7ea9 (2026-12-10, ~7 days after the tag) auto-generated the ENTIRE new
+Builds block. Running the production check against app.sidecoin ourselves
+(buildserver-trixie container, fdroidserver master, pristine master recipe)
+reported "...updating to version 20261215" and auto-generated our block —
+the bot path works for us too.
+
+MECHANICS (read from fdroidserver checkupdates.py — do not re-derive):
+- The bot does NOT derive the vercode. With UpdateCheckMode: Tags +
+  AutoUpdateMode: Version it checks out the latest tags and REGEX-READS
+  versionName/versionCode straight out of <subdir>/build.gradle at each tag
+  (vcsearch_g/vnsearch_g). Date-style codes are irrelevant to it.
+- The auto-generated block = deepcopy of the previous block with ONLY
+  versionName, versionCode and commit (the tag hash) changed. sudo/init/
+  gradle/scanignore/scandelete/ndk/subdir are copied VERBATIM — the bot
+  cannot invent recipe deltas.
+- One exception: the bot strips sudo lines matching its internal "trixie
+  blocklist" (JDK apt forms). Ours (forky/bookworm forms) survive today —
+  re-verify on their buildserver migrations.
+
+THE RULE (owner-confirmed): bot-only works when the release builds
+correctly with the PREVIOUS block's fields unchanged. A recipe delta
+forces an MR:
+- NEW NATIVE DEPS are the standing risk — every new RN module needs its
+  own scanignore entry or the source scanner DELETES its
+  android/build.gradle and the buildbot dies with "No matching variant …
+  No variants exist" (26.12.15 shipped exactly this delta: lottie-
+  react-native + react-native-linear-gradient entries; proven by the
+  pre-flight failing until they were added).
+- sudo/env changes (JDK/NDK/pnpm moves), subdir/build-command changes, new
+  srclibs, scanner-facing changes.
+
+NEXT-RELEASE PLAYBOOK (MR-less attempt):
+1. Build + install on the Pixel 5 → OWNER REVIEWS FIRST — in the bot path
+   the TAG is the publication trigger (there is no MR to hold back).
+2. Tag + push master → GitHub release + app-fdroid-release.apk asset →
+   curl-verify the Binaries URL (the bot reads tags; their buildbot fetches
+   the asset later — it must exist by build time, days out).
+3. Simulate the bot BEFORE trusting it: in the buildserver-trixie container,
+   against a PRISTINE fdroiddata master checkout, run
+   `fdroid checkupdates --auto app.sidecoin` — it writes exactly the block
+   the bot would write (disposable clone; restore after). Diff it against
+   what the release actually needs.
+4. No delta → pre-flight the COPIED block (`fdroid build --verbose --test
+   --refresh-scanner --no-tarball app.sidecoin:<vercode>`). Green → WAIT
+   for the bot (~7 days observed for rootmyandroid; the bot is active
+   daily). Do NOT open a same-day MR — that pre-empts the bot (which is
+   what 26.12.3 and 26.12.15 did, by choice/necessity).
+5. Any delta (red pre-flight, missing scanignore) → MR flow (the !60403/
+   !62512 pattern: fork branch, rewritemeta zero-diff, receipts in the MR
+   text, owner's GO before opening).
+
+### F-Droid release review checklist (run before every recipe version bump — MR or bot path)
 
 These gates were added after findings from MR 50457 reviews (linsui + mezinster).
 Every item maps to a comment that cost a review round; run ALL of them before
@@ -425,6 +482,12 @@ pushing a recipe update.
     failed on `Binaries:` 404 because the recipe was pushed before the
     release asset existed; the retry after upload went green. A 404 here
     costs a full pipeline round (~25 min).
+    MR-LESS PATH AMENDMENT (2026-12-16): when the release needs NO recipe
+    delta (see "MR-less updates" above), there is no recipe branch to hold —
+    the BOT triggers on the TAG, so the owner's on-device review gates the
+    TAG PUSH itself: build + install + OWNER REVIEWS → tag + push → release
+    + asset → `--auto` simulation + copied-block pre-flight green → WAIT for
+    the bot (~7 days observed).
 12. **An MR is a publication request, not a local artifact.** Never treat
     "tag + release asset + recipe branch" as private prep — the moment the
     fdroiddata MR is open, F-Droid maintainers can merge and the buildbot
