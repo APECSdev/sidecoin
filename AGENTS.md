@@ -2306,3 +2306,29 @@ Key wire facts for any future trade work: MarketId JSON = the inner
 [u8;6] number array (never hex); BlockHash JSON = plain hex; Address
 JSON = base58; [u8;N] fields (Hash, salt, decision ids) = number
 arrays. Receipts in handoff §12.
+
+--- OPERATIONAL ADDENDUM — 2026-12-19 SIXTH session (v26.12.18 CUT — the owner's GO, the full release receipts, the bot watch) ---
+
+V26.12.18 IS CUT (owner GO after the on-device review): tag v26.12.18
+-> c91c0fe (peeled), the GitHub release PUBLISHED (run 50458935467
+GREEN), the asset app-fdroid-release.apk (20,816,672 B, sha256
+7ba135e3…060da, built from a CLEAN GIT WORKTREE of the tag), the
+Binaries URL 200 + byte-verified, the maintenance block committed
+(d2743e1), the checkupdates --auto simulation = our block
+field-for-field, and THE FULL FDROID PRE-FLIGHT GREEN: "compared
+built binary to supplied reference binary successfully" + the allowed
+signer 42126930…65d4 (BUILD SUCCESSFUL 10m 25s in the trixie
+container). THE WATCH: wait for the checkupdates bot (~7 days
+observed) to auto-commit the 26.12.18 block to fdroiddata master;
+live check `curl -s https://f-droid.org/api/v1/packages/app.sidecoin`
+(suggested flips to 20261218). The release content: trading + voting
+join the store notes + CHANGELOG (05666b7); release.yml's mobile step
+now pins --maxWorkers=2 (the Thunder flake failed the gate TWICE —
+the documented mitigation is now enforced in the workflow, c91c0fe).
+PRE-FLIGHT RECIPE FIXES (all recorded in handoff §13): --dns flags
+for the container (the resolv.conf override does NOT work), the apt
+lines via a mounted SCRIPT file (inline escaped quotes corrupt the
+sources list), pnpm via npm -g --prefix /usr, the NDK via the
+ANDROID_HOME/SDK_ROOT env flags. The next session's F-Droid work is
+WATCH-ONLY unless the bot writes a wrong block (it will not — the
+simulation proved the exact block).

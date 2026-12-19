@@ -672,3 +672,21 @@ box-verified before push):**
 few more trades. The trade card: pick an outcome pill → Buy/Sell →
 shares → the live quote → submit. AFTER THE OWNER'S REVIEW: the
 v26.12.18 cut decision (the trading gate is MET — live-proven).
+
+---
+
+## 13. v26.12.18 — CUT (owner GO 2026-12-19). The release receipts + the bot watch
+
+**THE RELEASE IS LIVE ON GITHUB; THE BOT WATCH IS ON.** Everything a
+future session needs:
+
+- **The tag**: `v26.12.18` → peeled commit `c91c0fe79bfff813d07c7252f9d0b9f05d5e07307` (the CI-fix commit; the tag was moved ONCE before the release existed — allowed by the release-tag discipline).
+- **The release**: PUBLISHED (release.yml run 50458935467 GREEN — both ci-gates, the deploys, the desktop binaries 26.12.4-versioned, publish-release done). Release body = the CHANGELOG's 26.12.18 section.
+- **The asset**: `app-fdroid-release.apk` — built from a CLEAN GIT WORKTREE of the tag (fresh frozen install) on apecsdev-namecheap, 20,816,672 bytes, sha256 `7ba135e351d2e17685b10782fc96a009591b67ee9fed7a430bb84616e6f060da`. The Binaries URL `v%v/app-fdroid-release.apk` → HTTP 200, byte-identical download (curl-verified).
+- **The release-content commits**: `05666b7` (the CHANGELOG section + store notes — trading + oracle voting join the Hivemind bullets), `c91c0fe` (release.yml's mobile step pins `--maxWorkers=2` — the documented Thunder-flake mitigation; the gate failed TWICE on the same flake before it), `d2743e1` (the maintenance metadata block: 26.12.18, the tag hash, all scanignores carried — no native-dep delta).
+- **THE BOT SIMULATION (fdroidserver checkupdates --auto, buildserver-trixie)**: the auto-generated 26.12.18 block is IDENTICAL to our maintenance copy field-for-field (commit c91c0fe…, the lottie + linear-gradient scanignores carried from the merged 26.12.15 block — fdroiddata master HAS that block now; the bot path is VALID).
+- **THE FULL PRE-FLIGHT (trixie container, the sudo-block effects preinstalled)**: `fdroid build --verbose --test --refresh-scanner --no-tarball app.sidecoin:20261218` → **BUILD SUCCESSFUL in 10m 25s · "compared built binary to supplied reference binary successfully" · the allowed signer 42126930…65d4** — the 5th reproducibility proof, and the 2nd through the container. F-Droid's clean source build is byte-identical to the hosted asset.
+- **The pre-flight gotchas (cost real rounds, recipe for next time)**: (1) the container's resolv.conf override did NOT fix DNS — `docker run --dns 1.1.1.1 --dns 8.8.8.8` is the working fix; (2) the escaped-quote echo of the forky/bookworm apt lines CORRUPTED the sources list ("The list of sources could not be read") — write the recipe as a mounted SCRIPT file, never inline escapes; (3) `npm install -g pnpm@9.15.4` must go `--prefix /usr` or fdroid's controlled env misses it; (4) the NDK needs `-e ANDROID_HOME=/opt/android-sdk -e ANDROID_SDK_ROOT=/opt/android-sdk` (no sdk_path in the box config.yml).
+- **The 26.12.18 line**: phone at held 20261218 (the release APK == the review APK class); versionCode 20261218 > the published 20261203 ✓ monotonic.
+
+**THE WATCH (nothing to do but wait)**: the F-Droid checkupdates bot reads the v26.12.18 tag (~7 days observed cadence; the bot is active daily) and auto-commits the 26.12.18 block to fdroiddata master ("bot: Update app.sidecoin to 26.12.18"); the buildbot then builds + publishes. The live check: `curl -s https://f-droid.org/api/v1/packages/app.sidecoin` — the suggested vercode flips to 20261218 when live. The box's fdroiddata checkout is RESTORED clean (the simulation's block reverted); `/root/fdroidserver-clone` + `/root/fdroid-preflight-script.sh` + `/root/preflight6-26.12.18.log` hold the receipts.
