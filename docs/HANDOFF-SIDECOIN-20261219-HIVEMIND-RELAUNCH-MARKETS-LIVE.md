@@ -506,3 +506,102 @@ verified short of that one chain-side fact.
   breaks on glibc (host JDK) and on gradle variant resolution (the
   "No matching variant … No variants exist" class). The native run:
   BUILD SUCCESSFUL in 51 s.
+
+---
+
+## 11. The TRADING arc — WIRED, CI green, the live loop mid-flow (owner order 2026-12-19: "GO")
+
+**SHIPPED (monorepo `a08c173`, CI green first-try run `50440908302`;
+APK installed on the Pixel 5 at held `20261218`, 20,815,836 bytes,
+box md5 `47300edc…`.** The market-detail screen now takes positions
+end-to-end, signed on-device through the adapter's live-proven
+`submit_transaction` door.
+
+### 11.1 The protocol facts (re-verified at v1.0.1 — the running binary's own tag)
+
+The §9 study below was made against the then-current upstream HEAD;
+this arc re-verified EVERYTHING against v1.0.1 before building (the
+voting arc proved the two trees diverge). Facts confirmed/learned:
+
+- **The quote (lib/math/trading.rs quote_trade @ v1.0.1)**: `bought` =
+  q + the BUY legs only; `next` = q + every leg; `buy_cost` =
+  C(bought) − C(q); **`sell_gross` = C(bought) − C(next)** (the sells
+  are priced from the POST-BUY state — the cost the market sheds);
+  sats round UP for costs, DOWN for proceeds; the fee = round-nearest
+  of (buy_cost + sell_gross) × rate with the 1000-sat floor;
+  net_cost = buy_cost − sell_gross + fee. C(q) is the max-shift
+  stabilized form b·(ln Σexp((qᵢ−max)/b) + max/b).
+- **market_get does NOT expose the share vector q** — only outcome
+  prices + beta + fee rate. The client quotes via the C-INVARIANT
+  reconstruction qᵢ = b·ln(priceᵢ): adding a constant to every qᵢ
+  adds the same constant to C, cancelling in both cost differences.
+  The JS port reproduces the upstream's own bit-exact f64 test
+  vectors (lmsr.rs test_deterministic_cost_bits etc.) — pinned in
+  truthcoin-trade.test.ts.
+- **What the reconstruction CANNOT do**: the node's negative-shares
+  check (a move that would drive the market's TRUE outstanding q
+  negative) and the trader-holdings check — both are chain-side
+  arbiters; the client does not fake them (refusals surface
+  verbatim).
+- **The Trade tx (v1.0.1 TransactionData ordinal 2)**: market_id 6B,
+  ascending non-zero deltas (ShareDelta {outcome_index: u32, shares:
+  i64}), trader 20B, i64 max_cost, Option<u64> PoW nonce (null —
+  every live market has difficulty 0), prev_block_hash (a block on
+  the active chain within POW_BOUND_WINDOW_BLOCKS = 10 of tip; read
+  via the allowlisted get_best_sidechain_block_hash).
+- **NO outputs on trade txs** — the chain MINTS the change after
+  applying the trade as a **Payout outpoint**
+  (generate_trade_change_outpoint: blake3("TRADE_CHANGE" ‖ market ‖
+  trader ‖ txid) → MerkleRoot) — the wallet's existing Payout
+  parsing already sees it.
+- **The fee model**: miner fee = max(min_tx_fee, 1000); the trading
+  fee rides inside net_cost. Funding must cover max(0, max_cost) +
+  miner fee.
+- **THE SKIP RULE (the critical one)**: at block application the node
+  recomputes the quote from its own state and a trade whose actual
+  net cost exceeds max_cost is SKIPPED (TradeApplyResult::Skipped —
+  not even an error). The client therefore carries a margin:
+  TRADE_MAX_COST_MARGIN_SATS = 1000 over its own quote — it never
+  costs the trader anything (only the actual cost is charged).
+- **The wallet reference**: v1.0.1's own wallet has NO trade builder
+  (added post-1.0.1 at HEAD, like submit_ballot) — the protocol is
+  unchanged; our client builds it itself (client-ownership).
+
+### 11.2 The faucet recipe (the $ACTION mystery solved)
+
+The signet faucet's Next UI posts via ConnectRPC (module 67297's
+clientTransport, baseUrl = NEXT_PUBLIC_API_CLIENT_BASE_URL ?? "/api"):
+```
+POST https://node.signet.drivechain.info/api/hub.v1.FaucetService/GetStatus      {}
+POST https://node.signet.drivechain.info/api/hub.v1.FaucetService/DispenseCoins   {"destination":"tb1…","amount":0.01}
+```
+(amount in DECIMAL ECX, UI cap 3; GetStatus at session time:
+available 177,614 ECX, healthy). NOTE the esplora API is at the ROOT
+path (`…/tx/<txid>` etc. — the /api/* paths 404; the wallet's helpers
+already use the root).
+
+**The live-loop receipt so far**: DispenseCoins → the phone's L1
+receive address `tb1quwvyn529kjsvy5l5hztmletyea4dtue4acdc0j`, faucet
+tx `db85e148d599edabca88b7917e973cd9c3b2419073c006c365ab564876274791`
+— **CONFIRMED on L1** (signet tip 3844 at the confirm). The walk was
+stopped by the owner at the Hivemind detail's PARENT CHAIN card —
+**the M5 deposit is the next step** (~0.005–0.008 ECX), then the
+chain-follow wait, then the first live trade in the market detail
+(the full resume recipe is in the AGENTS addendum).
+
+### 11.3 What shipped where
+
+- **Shared** trade.ts (837→ the quote + builder + the margin policy +
+  the funding/fee selection), the ballot.ts internals exported for
+  reuse (canonicalBytes, authorizationJson, fundingUtxoHash,
+  outPointJson, encodeAddressB58, BallotTxPlan). The truthcoin type
+  exports extended (BuildTradeArgs, ShareDelta, TradeBuild,
+  TradeQuote).
+- **Mobile**: the tip-hash read; the trade service
+  (apps/mobile/src/truthcoin/trade.ts — quotePositionMove +
+  takePosition, the index-0 trader identity signing the actor proof,
+  the index-1 coins funding); the market-detail trade card (outcome
+  picker, Buy/Sell, share input, live quote, submit, receipt, the
+  settled-market hide). 509/509 mobile tests; the end-to-end screen
+  test drives a full buy through the mocked write door and pins the
+  rendered quote against the SHARED module's own math.

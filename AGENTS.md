@@ -2222,3 +2222,60 @@ type-checks on the box (noUnusedParameters — CI catches what the
 mobile tsc ignores). Truthcoin values cross the bare @sidecoin/shared
 root ONLY via the `truthcoin` namespace (Metro-safe pattern) — flat
 root imports of truthcoin values do not exist.
+
+--- OPERATIONAL ADDENDUM — 2026-12-19 FOURTH session (TRADING WIRED · CI green · the LIVE LOOP is mid-flow on the phone) ---
+
+THE TRADING ARC IS SHIPPED (monorepo a08c173, CI green first-try run
+50440908302 — all four type-checkers verified on the box BEFORE the
+push, the TS6133 lesson applied): the market-detail screen takes
+positions end-to-end — outcome picker by live price, Buy/Sell, share
+count, the live LMSR quote preview, submit (signed on-device through
+the adapter's submit_transaction door), receipt, position refresh.
+Shared: packages/shared/src/sidechains/truthcoin/trade.ts — the v1.0.1
+LMSR quote (BIT-EXACT against the upstream's own f64 test vectors —
+test_deterministic_cost_bits etc. pass in JS), the C-invariant
+price-based reconstruction (market_get does NOT expose the share
+vector; the additive constant cancels in both cost differences), the
+Trade builder (v1.0.1 ordinal 2, NO outputs, chain-mints the change
+as a Payout outpoint, prev_block_hash within 10 of tip, PoW disabled
+on every live market, funding ≥ max(0, max_cost) + the 1000-sat
+trade miner fee, and a 1000-sat max_cost MARGIN so the block never
+SKIPS the trade — the application skips trades whose actual net cost
+exceeds max_cost). Mobile: apps/mobile/src/truthcoin/trade.ts service
++ the trade card; 509/509 tests.
+
+THE LIVE LOOP IS MID-FLOW — RESUME HERE (the owner stopped the walk to
+compact; nothing failed, the flow was mid-navigation):
+- The faucet IS SOLVED (the UI's $ACTION mystery): ConnectRPC
+  POST https://node.signet.drivechain.info/api/hub.v1.FaucetService/
+  DispenseCoins {"destination":"<tb1…>","amount":0.01} (decimal ECX;
+  GetStatus the same way — 177k ECX available). The bare /api/tx
+  probes 404 — that was the wrong API; the esplora serves JSON at the
+  ROOT path (…/tx/<txid>, no /api prefix).
+- RECEIPT: 0.01 signet ECX dispensed to the phone's L1 receive address
+  tb1quwvyn529kjsvy5l5hztmletyea4dtue4acdc0j — faucet tx
+  db85e148d599edabca88b7917e973cd9c3b2419073c006c365ab564876274791,
+  CONFIRMED on L1 (signet tip 3844 at the confirm).
+- The trade-arc APK (held 20261218, in-place over the prior review
+  build) is INSTALLED on the Pixel 5: 20,815,836 bytes, box md5
+  47300edcb1ec6846e3d3d4c898d1f479, built NATIVELY on the box in 53 s.
+- The wallet is on SIGNET (set via the Receive tab selector). The
+  phone's seed is the post-wipe wallet (NOT the owner's funded seed):
+  its Hivemind voter address reads 3G86M5pdT2QVj4ziWscnXrCerYCx and
+  its chain balance 0.00 until this deposit lands.
+- THE NEXT STEP: the Hivemind platform detail → the PARENT CHAIN card
+  ("Deposits and withdrawals") → the M5 two-step deposit (~0.005–0.008
+  ECX; confirmed non-coinbase UTXO ✓ the faucet coin qualifies) →
+  wait for the Hivemind chain to follow past the deposit block →
+  the PLATFORM BALANCE card reads the credit → open any trading market
+  (e.g. the Coinholio one) → the new trade card → pick outcome →
+  shares → live quote → Buy → receipt → next block applies → the
+  position card + the Positions tab show the shares → Sell → the
+  chain-minted change coin lands. Screenshot every stage for the
+  owner review.
+
+REMAINING FOR THE RELEASE: the live proof above → OWNER reviews the
+trade UI on the phone → owner GO → cut v26.12.18 (the bot path — tag +
+release asset app-fdroid-release.apk + checkupdates simulation; the
+recipe is in AGENTS.md). The standing trading gate is now MET in code;
+the votecoin question for VOTING stays open (L2L genesis keys).
