@@ -251,3 +251,136 @@ into the node again.
    apps/mobile/src/truthcoin/service.ts says "usually within a block or
    two" for deposit crediting — still true on the relaunched chain
    (it follows fast); no change needed, re-verified by the resync speed.
+
+---
+
+## 9. The TRADING arc — the release gate (owner order 2026-12-19, second session: "Trading needs to be wired-up BEFORE we cut the next release")
+
+**State at this writing: source-studied, no code yet.** The market UI
+(read surface) is SHIPPED + live on the phone; v26.12.18 is prepared
+and HELD; trading is the remaining build. Everything below was read
+from the upstream truthcoin-dc source at commit `7cedda2` — the EXACT
+source the running 1.0.1 node binary was built from (the clone at
+`tmp/truthcoin-review/truthcoin-dc`) — protocol facts, not guesses.
+
+### 9.1 The submission doors (client-ownership is viable BY DESIGN)
+
+- `push_tx(tx_hex: String) -> Txid` (rpc-api/lib.rs:577): "Submit a
+  hex-encoded **bincode**-serialized `AuthorizedTransaction` directly
+  to the mempool … Intended for tests and **advanced clients that need
+  to submit a pre-signed transaction**" — the client-ownership door,
+  verbatim in the doc comment.
+- `submit_transaction(Authorized<Transaction>) -> Txid` (rpc-api/
+  lib.rs:547): the JSON door — jsonrpsee deserializes the struct
+  straight from JSON.
+- **THE UTREEXO PROOF IS FILLED SERVER-SIDE** — the decisive fact.
+  Both doors route into `node.submit_transaction` (lib/node/mod.rs:417),
+  which calls `state.regenerate_proof(...)` BEFORE validation: the node
+  recomputes the proof from its own state. A client NEVER computes
+  utreexo proofs. (The proof field is `#[borsh(skip)]` in the canonical
+  bytes — it was never part of the txid anyway.)
+- `create_trade` (wallet RPC, private) exists as the node-wallet's own
+  builder returning the hex WITHOUT submitting — the reference shape.
+
+### 9.2 The wire format (types/transaction/mod.rs + authorization.rs)
+
+```
+Transaction (borsh-canonical) {
+  inputs:  [(OutPoint, utxo_hash)]     // Deposit{txid,vout} | Coinbase{txid,vout} | Payout{hash,vout}
+  proof:   UtreexoProof                // borsh(skip) — the node fills it server-side
+  outputs: []                          // Trade txs MUST have no outputs
+  data:    Trade {
+    market_id: MarketId,
+    deltas:  Vec<ShareDelta{outcome_index: u32, shares: i64}>,  // buy >0, sell <0
+    trader:  Address,                  // 20B, the client-derived index-1 address
+    max_cost: i64,                     // bound: buys actual <= max_cost; sells proceeds >= |max_cost|
+    tx_pow_nonce: Option<u64>,         // None when market difficulty == 0 (all live markets)
+    prev_block_hash: BlockHash,        // within 10 blocks of tip (POW_BOUND_WINDOW_BLOCKS=10)
+  }
+}
+txid           = hash of the borsh-canonical bytes
+signed message = 0x00 (Dst::Transaction domain byte) ++ borsh-canonical bytes
+signature      = frost_ristretto255 single-signer, 64 bytes = R(32) || z(32)
+Authorization  = {verifying_key (32B ristretto), signature}   // ONE per input, same message
+actor_proof    = Option<Authorization>  // trader identity when no input is theirs (sells)
+AuthorizedTransaction = {transaction, authorizations, actor_proof}
+push_tx payload        = bincode(AuthorizedTransaction) as hex   // NOTE bincode, NOT borsh
+submit_transaction    = the same struct as JSON
+```
+
+The address + signing key are what the shared module ALREADY derives
+(ristretto255 transparent keys; address = blake3-XOF(verifying_key)
+→ 20 bytes — types/authorization.rs get_address). The JS port needs:
+borsh (have, BitNames), the frost_ristretto255 signature (R‖z over
+ristretto — port from frost-core's single-signer path), blake3 (have),
+and either bincode (push_tx) or the JSON door (simpler; the write
+JSON shape needs one live probe).
+
+### 9.3 Trade validation rules (lib/validation/market.rs:300-470)
+
+1. Market exists + state == Trading; no decision in active reveal.
+2. `prev_block_hash` references a known block ON the active chain, tip
+   depth ≤ 10 blocks. Tip hash read: `get_best_sidechain_block_hash`
+   (already adapter-allowlisted).
+3. TX-PoW only when the market's `tx_pow_config().is_enabled()`
+   (= difficulty > 0; **all live markets: difficulty 0 → nonce None**).
+4. `check_deltas` (lib/math/trading.rs:81): non-empty; **sorted
+   ascending by outcome_index (canonical order)**; every index <
+   shares.len(); every shares != 0.
+5. **Trade transactions must have NO outputs** — the inputs' whole
+   value is consumed; the chain MINTS the change.
+6. `validate_maker_auth`: at least one input + spent_utxos (the node
+   fills the spent set from its own state — the client sends outpoints).
+7. Input value ≥ max_cost(≥0) + miner_fee.
+8. Sells: a spent input at the trader's address OR the actor_proof —
+   "Sell transaction has no proof of trader identity" otherwise.
+9. The sell legs check the trader's share account per outcome.
+
+### 9.4 The money math (lib/math/lmsr.rs + trading.rs + state/markets/block.rs)
+
+- LMSR cost: `C = b·ln(Σ exp(qᵢ/b))`, computed max-shift-stabilized
+  (LMSR_PRECISION 1e-8, beta ∈ [1e-6, 1e12]).
+- `price_trade` → TradeQuote { buy_cost_sats (round UP),
+  sell_gross_sats (round DOWN), fee_sats (trading_fee_rate × gross,
+  floor **MIN_TRADING_FEE_SATS = 1000**), net_cost_sats }.
+- Miner fee: `max(min_tx_fee(tx, actor_proof), TRADE_MINER_FEE_SATS
+  = 1000)`.
+- **Change minting** (block.rs:424-470): change = input_value +
+  sell_gross − miner_fee − buy_cost − fee; if > 0 the chain inserts a
+  chain-generated change outpoint (generate_trade_change_outpoint)
+  paying Value(change) to the trader's address. The wallet's next
+  list_utxos/balance read sees it (a chain-generated outpoint — the
+  bbd141e parser already tolerates the outpoint shapes).
+
+### 9.5 The build plan (mobile-first, the house patterns)
+
+1. **Shared** (`packages/shared/src/truthcoin/`): the trade builder —
+   LMSR quote (exact port of lmsr.rs + price_trade rounding), the
+   borsh-canonical Transaction + Trade encoding, the signed-message
+   construction, frost_ristretto255 signing on the existing derivation,
+   golden vectors from the upstream's own tests.
+2. **Adapter** (sidecoin-api): allowlist ONE write door
+   (`submit_transaction` JSON preferred — no client bincode needed)
+   with the client-ownership security review: the node's 1.0.1 public/
+   private split re-verified live BEFORE opening (writes on 6013 were
+   cookie-guarded pre-relaunch; push_tx/submit_transaction's placement
+   in the 1.0.1 split MUST be probed first).
+3. **Mobile UI** (MarketDetailScreen): Buy/Sell on a market — pick
+   outcome(s) + shares, live quote preview (cost/proceeds/fee), the
+   two-step review→broadcast (the deposit-flow pattern), receipts +
+   the position card refresh; the Positions tab gains a Sell entry.
+4. **Live proof**: signet faucet → L1 → Hivemind deposit → buy →
+   position renders → sell → change coin lands; then the phone build →
+   OWNER re-review → the v26.12.18 cut (bot path).
+
+### 9.6 Session state at this writing
+
+- SHIPPED: market UI (06e0737), the 1.0.1 wire fix (bbd141e), the
+  release-prep bump (d076b45) — all CI green; the release APK built
+  from the clean worktree + installed + walked on the Pixel 5
+  (screenshots in ~/Downloads/APECSdev/release-v26.12.18/).
+- HELD: the v26.12.18 tag/release/fdroiddata (trading is the gate).
+- NEW global rule honored going forward (AGENTS.md session item 6):
+  zero-code pushes never pay a CI gate — guardian.yml now carries the
+  canonical paths-ignore (this docs push is its own first proof: it
+  must start NO run).

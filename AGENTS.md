@@ -37,6 +37,21 @@ order (twice). These rules supersede every convenience below.
    without a re-read of the owner's latest words between them.
 5. **A ZERO-ACTION TURN IS A COMPLETE TURN.** An answer-only turn is
    finished work.
+6. **ZERO-CODE PUSHES NEVER PAY A CI GATE (owner order 2026-12-19 — NO
+   EXCEPTIONS; global rule 8).** Before EVERY push to master, classify:
+   `git diff --name-only @{push}` — if EVERY changed file is a
+   non-executable artifact (*.md, *.txt, LICENSE, images, docs/ trees,
+   workflow config) the push is ZERO-CODE and MUST NOT trigger CI.
+   guardian.yml carries the canonical filter `paths-ignore: ['**.md',
+   'docs/**', '.github/workflows/guardian.yml']` ('**.md' matches
+   root-level AGENTS.md too — '**' matches zero path segments), so a
+   docs-only push triggers NOTHING and the filter's own delivery push
+   is silent (the workflow file is on its own list). If a run ever
+   starts for a zero-code push you misjudged the files or the pattern:
+   CANCEL it (`gh run cancel <id>`) and fix the trigger — never watch
+   it, never poll it. A push containing even one code file gates fully,
+   unchanged. (This rule was made because a 15-minute gated docs
+   update was pushed and watched, twice, on 2026-12-19.)
 
 
 ## Layout: apps vs packages
@@ -836,7 +851,11 @@ in isolation.
 
 ## CI (`.github/workflows/`)
 
-- **`guardian.yml`** — main suite on push + PR to `master`. Jobs: `guardian`,
+- **`guardian.yml`** — main suite on push + PR to `master`. The push
+  trigger carries the canonical zero-code `paths-ignore` (owner order
+  2026-12-19): `['**.md', 'docs/**', '.github/workflows/guardian.yml']`
+  — docs-only pushes are silent; any code-bearing push gates fully.
+  Jobs: `guardian`,
   `wallet`, `mobile`, `web`, `explorer`, `smarthub`, `api` (covers **only**
   `@sidecoin/api-client`), plus gated `deploy-web`, `deploy-wallet`,
   `deploy-explorer`, `deploy-smarthub`. The `mobile` job only runs
@@ -2095,3 +2114,77 @@ coming public surface) · phone seed restore still pending (the balance
 card now WORKS; it reads the real credit once the seed is back) · the
 showcase video re-capture is now DOUBLY due · zz-* harness cleanup
 still queued.
+
+--- OPERATIONAL ADDENDUM — 2026-12-19 SECOND session (Hivemind market UI SHIPPED · v26.12.18 PREPARED+HELD · the TRADING arc is the release gate) ---
+
+SESSION RECORD (all live-verified):
+- THE MARKET UI IS SHIPPED (commit 06e0737, CI green, mobile 499/499
+  on the box): the Hivemind platform's Markets/Positions/Decisions
+  tabs read the LIVE relaunched chain through the public adapter;
+  metric tiles live (Chain 409 · Markets 14/15 · Period 9); the
+  dead Start-workflow card retired for Hivemind (a real Browse
+  markets CTA, the thunder pattern); NEW market-detail stack route
+  (RN-only, registered unconditionally) with live outcome prices +
+  bars, dimensions (binary + scaled), fees, treasury, resolution, and
+  the wallet's position in that market. Live-fixture tests throughout.
+- v26.12.18 IS PREPARED, NOT CUT: versionCode 20261218 / versionName
+  26.12.18 bumped on master (commit d076b45, CI green); the release
+  APK built from a CLEAN WORKTREE of d076b45 on the box (fresh frozen
+  install; 20,776,256 bytes, sha256
+  c059b163b91785e6dab67e598fc6d5911f8f5872f77cd9fa283f5e28725104fb);
+  INSTALLED on the Pixel 5 (in-place over held 20261215) + walked
+  live end-to-end + 6 review screenshots
+  (~/Downloads/APECSdev/release-v26.12.18/screenshots/). F-Droid
+  state verified: MR !62512 MERGED (fdroiddata master carries the
+  26.12.15 block + the lottie/linear-gradient scanignores) so the
+  BOT PATH IS OPEN for this release (no new native deps); the live
+  index still serves 26.12.3.
+- RELEASE HELD BY OWNER ORDER: "Trading needs to be wired-up BEFORE we
+  cut the next release" — NO tag, NO GitHub release, NO fdroiddata
+  submission until trading ships + the owner re-reviews on the phone.
+  The bot path then: tag v26.12.18 + push → release + the APK as
+  EXACTLY app-fdroid-release.apk → checkupdates --auto simulation +
+  copied-block pre-flight → WAIT for the bot (~7 days; no MR).
+
+THE TRADING ARC (source-studied from upstream truthcoin-dc @ 7cedda2 —
+the RUNNING node's own source, clone at
+tmp/truthcoin-review/truthcoin-dc; receipts in the handoff §9):
+- CLIENT-OWNERSHIP IS VIABLE BY DESIGN: `push_tx(tx_hex)` ("for
+  advanced clients that need to submit a pre-signed transaction",
+  bincode-serialized AuthorizedTransaction) AND `submit_transaction`
+  (the JSON door — the node FILLS the utreexo proof server-side via
+  state.regenerate_proof on BOTH paths — node.submit_transaction does
+  the fill+validate). The client NEVER needs a utreexo proof.
+- The tx: borsh-canonical Transaction {inputs: [(OutPoint, utxo_hash)],
+  outputs, data: Trade{market_id, deltas: Vec<ShareDelta{outcome_index:
+  u32, shares: i64}>, trader: Address, max_cost: i64, tx_pow_nonce:
+  Option<u64>, prev_block_hash}}; txid = blake3-hash of canonical
+  bytes; the SIGNED MESSAGE = 0x00 (Dst::Transaction) ++ borsh(tx).
+  Signing = frost_ristretto255 single-signer (Signature 64B = R‖z;
+  address = blake3-xof(pubkey, 20B) — the shared module's existing
+  derivation); ONE Authorization{verifying_key, signature} per input,
+  all over the same message.
+- Trade validation (lib/validation/market.rs): market Trading; no
+  active reveal; prev_block_hash within 10 blocks of tip
+  (POW_BOUND_WINDOW_BLOCKS=10; tip hash via the allowlisted
+  get_best_sidechain_block_hash); tx_pow only when market difficulty>0
+  (live markets: 0 → DISABLED, nonce None); deltas non-empty, sorted
+  ascending, non-zero, in-range; Trade txs have NO outputs; sells need
+  a trader input or actor_proof; input_value >= max_cost + miner_fee.
+- Fees/cost: LMSR C = b·ln(Σexp(qᵢ/b)) (max-shift stabilized);
+  trade quote = buy_cost (round up) − sell_gross (round down), fee =
+  rate on gross with floor MIN_TRADING_FEE_SATS=1000; miner fee floor
+  TRADE_MINER_FEE_SATS=1000. The chain MINTS the change UTXO for the
+  trader (input + sell − miner_fee − buy_cost − fee; the change
+  outpoint is chain-generated, NOT a tx output).
+- max_cost semantics: "bounds the net cost; a negative value is the
+  least the trader accepts" — buys: actual ≤ max_cost; sells: proceeds
+  ≥ |max_cost|. The client computes the quote from market_get's
+  prices/beta + the LMSR math (upstream lib/math/lmsr.rs +
+  trading.rs price_trade are the reference).
+- THE ADAPTER needs push_tx/submit_transaction un-403'd (a WRITE door
+  with client-side signing — the BitNames submit_transaction pattern);
+  the node's public RPC 6013 carries push_tx (probe-verified method
+  exists; -32001 cookie-guard class for writes needs re-probing after
+  the 1.0.1 split — the adapter allowlist + the node's own public/
+  private split are BOTH security boundaries to re-verify live).

@@ -13,6 +13,13 @@ name: Sidecoin CI Suite
 on:
   push:
     branches: ["master"]
+    # ZERO-CODE PUSHES NEVER PAY A CI GATE (owner order 2026-12-19,
+    # global rule 8): '**.md' matches at every depth INCLUDING root
+    # (AGENTS.md) — '**' matches zero path segments; docs/ trees and this
+    # workflow file itself are on the list so the filter's OWN delivery
+    # push is silent. Suppression fires ONLY when EVERY changed file is
+    # listed — a push with a single code file gates fully.
+    paths-ignore: ['**.md', 'docs/**', '.github/workflows/guardian.yml']
   pull_request:
     branches: ["master"]
 
