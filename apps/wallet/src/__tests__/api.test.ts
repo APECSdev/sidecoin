@@ -789,8 +789,13 @@ describe("getMarketPrice — eCash Farm /v1/markets", () => {
 describe("Hivemind balance read — getTruthcoinBalance (slot 13, signet)", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  // The LIVE chain's list_utxos shape (probe-verified 2026-12-14: the
-  // owner's 0.20 ECX deposit credit sits unspent at its derived address).
+  // The LIVE relaunched chain's list_utxos shape (probe-verified
+  // 2026-12-19, node 1.0.1: transparent coins serialize as
+  // output.content.Value, Coinbase outpoints carry {txid, vout}, Payout
+  // outpoints {hash, vout}, and market-pool records carry non-transparent
+  // content — receipts in the session docs; the owner's 0.20 ECX deposit
+  // credit sits unspent at its derived address, re-ingested by the
+  // relaunch).
   const UTXO_SET = [
     {
       outpoint: {
@@ -799,33 +804,50 @@ describe("Hivemind balance read — getTruthcoinBalance (slot 13, signet)", () =
       },
       output: {
         address: "CuF45kxyEG1Vm5ba3uFuVLxGqBX",
-        content: { BitcoinSats: 20000000 },
-        memo: "",
+        content: { Value: 20000000 },
       },
     },
     {
       outpoint: {
-        Deposit:
-          "20c037515377e58aed136f13fcf76718a1e0fcd1e4d628d1080251705b86c3a0:0",
+        Payout: {
+          hash: "567ce90a5c850eb9796ac6a3f8006f1d3a1615584e547fd23cb76b9bcf58e241",
+          vout: 0,
+        },
       },
       output: {
-        address: "2Wzf9uTQ3rrPAZj7W2ZL2rz3MDZT",
-        content: { BitcoinSats: 1000000 },
-        memo: "",
+        address: "4TwaJ2aoAjWBpYZAiecvqMQnSAm7",
+        content: { Value: 1250 },
       },
     },
     {
       outpoint: {
         Coinbase: {
-          merkle_root:
-            "ef70aac29dcdb78cea3dbafb4dc1dd7a895f36614a7b85cad05a665f58343255",
+          txid: "25aa2061fd69cd79d89c9fee5cd9a4415cee22fbf68ddef4eb0877fce98b7b8a",
           vout: 0,
         },
       },
       output: {
-        address: "28WrAZ3KnDa5ftsTrKM4kXXtxeoc",
-        content: { BitcoinSats: 0 },
-        memo: "",
+        address: "b6Z2ZVJtn6ZX7hzgPJqBay6jchk",
+        content: { Value: 2000 },
+      },
+    },
+    {
+      outpoint: {
+        MarketFunds: {
+          market_id: [234, 240, 134, 203, 59, 112],
+          block_height: 388,
+          is_fee: true,
+        },
+      },
+      output: {
+        address: "FgxoR6PUZSurhCEHi3o5Ghh8ZCH",
+        content: {
+          MarketFunds: {
+            market_id: [234, 240, 134, 203, 59, 112],
+            amount: 13041,
+            is_fee: true,
+          },
+        },
       },
     },
   ];
@@ -848,6 +870,71 @@ describe("Hivemind balance read — getTruthcoinBalance (slot 13, signet)", () =
       "1058f9e4a9dc08ee45c63db1df732d537fd45f3b1d6daf11535b34c4b62a831e:0",
     );
     expect(balance.coins[0].valueSats).toBe(20000000n);
+    expect(balance.coins[0].memo).toBe("");
+  });
+
+  it("renders payout and coinbase outpoints from the 1.0.1 wire", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonBody({ jsonrpc: "2.0", id: 1, result: UTXO_SET }),
+    );
+    const payout = await getTruthcoinBalance("4TwaJ2aoAjWBpYZAiecvqMQnSAm7");
+    expect(payout.totalSats).toBe(1250n);
+    expect(payout.coins[0].outpoint).toBe(
+      "payout:567ce90a5c850eb9796ac6a3f8006f1d3a1615584e547fd23cb76b9bcf58e241:0",
+    );
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonBody({ jsonrpc: "2.0", id: 1, result: UTXO_SET }),
+    );
+    const coinbase = await getTruthcoinBalance(
+      "b6Z2ZVJtn6ZX7hzgPJqBay6jchk",
+    );
+    expect(coinbase.totalSats).toBe(2000n);
+    expect(coinbase.coins[0].outpoint).toBe(
+      "coinbase:25aa2061fd69cd79d89c9fee5cd9a4415cee22fbf68ddef4eb0877fce98b7b8a:0",
+    );
+  });
+
+  it("skips market-pool records instead of crashing the balance read", async () => {
+    // The UTXO_SET above carries a MarketFunds record; the owner-address
+    // read above would THROW if it were not skipped, and this read at the
+    // market's own address confirms the skip (0n, no coins, no error).
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonBody({ jsonrpc: "2.0", id: 1, result: UTXO_SET }),
+    );
+    const marketPool = await getTruthcoinBalance("FgxoR6PUZSurhCEHi3o5Ghh8ZCH");
+    expect(marketPool.totalSats).toBe(0n);
+    expect(marketPool.coins).toEqual([]);
+  });
+
+  it("still accepts the pre-relaunch BitcoinSats field and merkle-root coinbase", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonBody({
+        jsonrpc: "2.0",
+        id: 1,
+        result: [
+          {
+            outpoint: {
+              Coinbase: {
+                merkle_root:
+                  "ef70aac29dcdb78cea3dbafb4dc1dd7a895f36614a7b85cad05a665f58343255",
+                vout: 0,
+              },
+            },
+            output: {
+              address: "legacy",
+              content: { BitcoinSats: 1000000 },
+              memo: "",
+            },
+          },
+        ],
+      }),
+    );
+    const legacy = await getTruthcoinBalance("legacy");
+    expect(legacy.totalSats).toBe(1000000n);
+    expect(legacy.coins[0].outpoint).toBe(
+      "coinbase:ef70aac29dcdb78cea3dbafb4dc1dd7a895f36614a7b85cad05a665f58343255:0",
+    );
   });
 
   it("returns an honest empty balance when the address holds nothing", async () => {
@@ -893,6 +980,24 @@ describe("Hivemind balance read — getTruthcoinBalance (slot 13, signet)", () =
           {
             outpoint: { Deposit: "a:0" },
             output: { address: "x", content: {}, memo: "" },
+          },
+        ],
+      }),
+    );
+    await expect(getTruthcoinBalance("x")).rejects.toThrow(
+      /unknown content type/,
+    );
+  });
+
+  it("throws on a non-natural sats value rather than corrupting a balance", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonBody({
+        jsonrpc: "2.0",
+        id: 1,
+        result: [
+          {
+            outpoint: { Deposit: "a:0" },
+            output: { address: "x", content: { Value: "lots" }, memo: "" },
           },
         ],
       }),

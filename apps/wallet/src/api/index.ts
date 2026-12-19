@@ -807,8 +807,9 @@ const TRUTHCOIN_RPC_PROXY_URL = "https://sidecoin.app/v1/truthcoin";
 
 /** One unspent Hivemind coin, as the chain's list_utxos reports it. */
 export interface TruthcoinCoin {
-  /** The deposit outpoint "txid:vout"; coinbase coins carry their
-   * merkle-root/vout instead. */
+  /** The deposit outpoint "txid:vout"; coinbase coins carry
+   * coinbase:<txid|merkle-root>:<vout>, payout coins
+   * payout:<hash>:<vout>. */
   outpoint: string;
   /** The 20-byte base58 credit address (what the chain credits). */
   address: string;
@@ -863,61 +864,110 @@ async function truthcoinRpc<T>(method: string, params: unknown[]): Promise<T> {
 }
 
 /**
- * The chain's WHOLE unspent coin set (list_utxos). Records are validated
- * defensively — a malformed entry throws rather than corrupts a balance.
- * The node serializes sats as a JSON number; anything outside JS's safe
- * integer range is refused (it cannot be represented exactly on the wire
- * as parsed — the chain is young and coins are far below 2^53 today).
+ * The chain's WHOLE unspent coin set (list_utxos), transparent value coins
+ * only. Node 1.0.1 (the 2026-12-16 chain relaunch) serializes them as
+ * output.content.Value (the pre-relaunch field name BitcoinSats stays
+ * accepted); market-pool records (content.MarketFunds / ListingFees /
+ * Withdrawal / UnsuccessfulWithdrawal) are skipped — they are not
+ * wallet-spendable coins. Records are validated defensively — a malformed
+ * entry throws rather than corrupts a balance. The node serializes sats as
+ * a JSON number; anything outside JS's safe integer range is refused (it
+ * cannot be represented exactly on the wire as parsed — the chain is
+ * young and coins are far below 2^53 today). Live-verified against the
+ * relaunched chain 2026-12-19.
  */
 export async function getTruthcoinUtxos(): Promise<TruthcoinCoin[]> {
   const raw = await truthcoinRpc<unknown[]>("list_utxos", []);
   if (!Array.isArray(raw)) {
     throw new Error("The Hivemind node returned a non-array coin set.");
   }
-  return raw.map((entry) => {
-    const record = entry as {
-      outpoint?: { Deposit?: unknown; Coinbase?: unknown };
-      output?: { address?: unknown; content?: unknown; memo?: unknown };
-    };
-    const deposit =
-      typeof record.outpoint?.Deposit === "string"
-        ? record.outpoint.Deposit
-        : null;
-    const coinbase =
-      record.outpoint?.Coinbase && typeof record.outpoint.Coinbase === "object"
-        ? (record.outpoint.Coinbase as { merkle_root?: unknown; vout?: unknown })
-        : null;
-    const address = record.output?.address;
-    const sats =
-      record.output?.content &&
-      typeof record.output.content === "object" &&
-      "BitcoinSats" in record.output.content
-        ? (record.output.content as { BitcoinSats?: unknown }).BitcoinSats
-        : undefined;
-    const memo = record.output?.memo;
-    if (typeof address !== "string" || address.length === 0) {
-      throw new Error("A Hivemind coin record is missing its address.");
-    }
-    if (typeof sats !== "number" || !Number.isSafeInteger(sats) || sats < 0) {
-      throw new Error(
-        `A Hivemind coin record for ${address} carries a non-natural sats value.`,
-      );
-    }
-    const outpoint =
-      deposit ??
-      (coinbase
-        ? `coinbase:${String(coinbase.merkle_root)}:${String(coinbase.vout)}`
-        : null);
-    if (outpoint === null) {
-      throw new Error("A Hivemind coin record carries an unknown outpoint.");
-    }
-    return {
-      outpoint,
-      address,
-      valueSats: BigInt(sats),
-      memo: typeof memo === "string" ? memo : "",
-    };
-  });
+  return raw
+    .map((entry): TruthcoinCoin | null => {
+      const record = entry as {
+        outpoint?: { Deposit?: unknown; Coinbase?: unknown; Payout?: unknown };
+        output?: { address?: unknown; content?: unknown; memo?: unknown };
+      };
+      const content =
+        record.output?.content &&
+        typeof record.output.content === "object"
+          ? (record.output.content as {
+              Value?: unknown;
+              BitcoinSats?: unknown;
+              MarketFunds?: unknown;
+              ListingFees?: unknown;
+              Withdrawal?: unknown;
+              UnsuccessfulWithdrawal?: unknown;
+            })
+          : null;
+      const satsRaw =
+        content !== null
+          ? content.Value ?? content.BitcoinSats
+          : undefined;
+      if (satsRaw === undefined) {
+        if (
+          content !== null &&
+          ("MarketFunds" in content ||
+            "ListingFees" in content ||
+            "Withdrawal" in content ||
+            "UnsuccessfulWithdrawal" in content)
+        ) {
+          return null;
+        }
+        throw new Error(
+          "A Hivemind coin record carries an unknown content type.",
+        );
+      }
+      const deposit =
+        typeof record.outpoint?.Deposit === "string"
+          ? record.outpoint.Deposit
+          : null;
+      const coinbase =
+        record.outpoint?.Coinbase && typeof record.outpoint.Coinbase === "object"
+          ? (record.outpoint.Coinbase as {
+              txid?: unknown;
+              merkle_root?: unknown;
+              vout?: unknown;
+            })
+          : null;
+      const payout =
+        record.outpoint?.Payout && typeof record.outpoint.Payout === "object"
+          ? (record.outpoint.Payout as { hash?: unknown; vout?: unknown })
+          : null;
+      const address = record.output?.address;
+      const memo = record.output?.memo;
+      if (typeof address !== "string" || address.length === 0) {
+        throw new Error("A Hivemind coin record is missing its address.");
+      }
+      if (
+        typeof satsRaw !== "number" ||
+        !Number.isSafeInteger(satsRaw) ||
+        satsRaw < 0
+      ) {
+        throw new Error(
+          `A Hivemind coin record for ${address} carries a non-natural sats value.`,
+        );
+      }
+      const outpoint =
+        deposit ??
+        (coinbase
+          ? `coinbase:${String(
+              coinbase.txid ?? coinbase.merkle_root,
+            )}:${String(coinbase.vout)}`
+          : null) ??
+        (payout
+          ? `payout:${String(payout.hash)}:${String(payout.vout)}`
+          : null);
+      if (outpoint === null) {
+        throw new Error("A Hivemind coin record carries an unknown outpoint.");
+      }
+      return {
+        outpoint,
+        address,
+        valueSats: BigInt(satsRaw),
+        memo: typeof memo === "string" ? memo : "",
+      };
+    })
+    .filter((coin): coin is TruthcoinCoin => coin !== null);
 }
 
 /**
