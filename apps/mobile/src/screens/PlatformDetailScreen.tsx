@@ -53,8 +53,17 @@ import {
   getDrivechainSlot,
   getTruthcoinBalance,
   getTruthcoinBlockCount,
+  getTruthcoinDecisionList,
+  getTruthcoinDecisionStatus,
+  getTruthcoinMarkets,
+  getTruthcoinPositions,
+  getTruthcoinVotecoinBalance,
   satsToBtc,
   type TruthcoinBalance,
+  type TruthcoinDecisionRecord,
+  type TruthcoinDecisionStatus,
+  type TruthcoinMarketSummary,
+  type TruthcoinPositions,
 } from "../api";
 import { PRIMARY_WALLET_ID, useThunderAccount } from "../thunder/useThunderAccount";
 import {
@@ -92,7 +101,7 @@ import { recordTransaction } from "../history";
 import { PendingDepositsCard } from "../components/PendingDepositsCard";
 import type { RootStackParamList } from "../navigation/types";
 import { ECASH, GRAY } from "../theme/colors";
-import { CARD_INSET, SCREEN_GUTTER } from "../theme/spacing";
+import { CARD_INSET, SCREEN_GUTTER, SPACE } from "../theme/spacing";
 import { Alert, Screen } from "../components/ui";
 
 interface PlatformTab extends PlatformFeatureTab {
@@ -105,7 +114,10 @@ interface PlatformTab extends PlatformFeatureTab {
     | "contacts"
     | "messages"
     | "parent-chain"
-    | "activity";
+    | "activity"
+    | "truthcoin-markets"
+    | "truthcoin-positions"
+    | "truthcoin-decisions";
 }
 
 interface MetricCard {
@@ -299,6 +311,22 @@ export function PlatformDetailScreen(): React.JSX.Element {
   const [truthcoinDepositError, setTruthcoinDepositError] = useState<string | null>(null);
   const [truthcoinDepositBuilt, setTruthcoinDepositBuilt] = useState<TruthcoinDepositBuild | null>(null);
   const [truthcoinDepositReceipt, setTruthcoinDepositReceipt] = useState<string | null>(null);
+  // Live market reads (the market UI arc 2026-12-19): the PUBLIC chain
+  // surface (markets + the voting period + the decision shells — no wallet
+  // needed) and the wallet portfolio (votecoins + positions at the derived
+  // index-1 address).
+  const [truthcoinMarkets, setTruthcoinMarkets] = useState<
+    TruthcoinMarketSummary[] | null
+  >(null);
+  const [truthcoinMarketsError, setTruthcoinMarketsError] = useState<string | null>(null);
+  const [truthcoinMarketsBusy, setTruthcoinMarketsBusy] = useState(false);
+  const [truthcoinDecision, setTruthcoinDecision] = useState<TruthcoinDecisionStatus | null>(null);
+  const [truthcoinDecisionList, setTruthcoinDecisionList] = useState<
+    TruthcoinDecisionRecord[] | null
+  >(null);
+  const [truthcoinPositions, setTruthcoinPositions] = useState<TruthcoinPositions | null>(null);
+  const [truthcoinVotecoinBalance, setTruthcoinVotecoinBalance] = useState<number | null>(null);
+  const [truthcoinPortfolioError, setTruthcoinPortfolioError] = useState<string | null>(null);
 
   /** Thunder -> Thunder send: validate, relay via the service, then
    * re-sync the account so balance/history reflect the new tx. */
@@ -484,6 +512,55 @@ export function PlatformDetailScreen(): React.JSX.Element {
     [],
   );
 
+  /** The PUBLIC market reads (the market UI arc 2026-12-19): every live
+   * market + the current voting period + the oracle decision shells. No
+   * wallet needed — these are chain reads through the adapter's read-only
+   * /v1/truthcoin route. */
+  const loadTruthcoinMarketData = useCallback(async (): Promise<void> => {
+    if (!platform || platform.id !== "truthcoin") return;
+    setTruthcoinMarketsBusy(true);
+    setTruthcoinMarketsError(null);
+    try {
+      const [markets, decision, decisions] = await Promise.all([
+        getTruthcoinMarkets(),
+        getTruthcoinDecisionStatus(),
+        getTruthcoinDecisionList(),
+      ]);
+      setTruthcoinMarkets(markets);
+      setTruthcoinDecision(decision);
+      setTruthcoinDecisionList(decisions);
+    } catch (e) {
+      setTruthcoinMarkets(null);
+      setTruthcoinDecision(null);
+      setTruthcoinDecisionList(null);
+      setTruthcoinMarketsError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setTruthcoinMarketsBusy(false);
+    }
+  }, [platform]);
+
+  /** The wallet's votecoin portfolio at the derived address: the
+   * positions envelope (market_positions) + the votecoin balance. An
+   * empty portfolio is honest, not an error. */
+  const loadTruthcoinPortfolio = useCallback(
+    async (address: string): Promise<void> => {
+      setTruthcoinPortfolioError(null);
+      try {
+        const [positions, votecoinBalance] = await Promise.all([
+          getTruthcoinPositions(address),
+          getTruthcoinVotecoinBalance(address),
+        ]);
+        setTruthcoinPositions(positions);
+        setTruthcoinVotecoinBalance(votecoinBalance);
+      } catch (e) {
+        setTruthcoinPositions(null);
+        setTruthcoinVotecoinBalance(null);
+        setTruthcoinPortfolioError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [],
+  );
+
   /** Derive the transparent Hivemind receive address (+ s13_ wrapper),
    * then read the live chain state for it. FIXED at the node's first
    * issued index (1) — no address cycling in this flow, mirroring the
@@ -499,16 +576,20 @@ export function PlatformDetailScreen(): React.JSX.Element {
       const receive = truthcoinReceiveAddress(wallet.mnemonic);
       setTruthcoinReceive(receive);
       setTruthcoinReceiveError(null);
-      await loadTruthcoinLive(receive.address);
+      await Promise.all([
+        loadTruthcoinLive(receive.address),
+        loadTruthcoinPortfolio(receive.address),
+      ]);
     } catch (e) {
       setTruthcoinReceiveError(e instanceof Error ? e.message : String(e));
     }
-  }, [platform, loadTruthcoinLive]);
+  }, [platform, loadTruthcoinLive, loadTruthcoinPortfolio]);
 
   React.useEffect(() => {
     if (!platform || platform.id !== "truthcoin") return;
     void loadTruthcoinReceive();
-  }, [platform, loadTruthcoinReceive]);
+    void loadTruthcoinMarketData();
+  }, [platform, loadTruthcoinReceive, loadTruthcoinMarketData]);
 
   React.useEffect(() => {
     if (!platform || platform.id !== "flush") return;
@@ -732,11 +813,17 @@ export function PlatformDetailScreen(): React.JSX.Element {
               ? "thunder-channels"
               : platform.id === "thunder" && tab.id === "liquidity"
                 ? "thunder-liquidity"
-                : tab.id === "contacts"
-                  ? "contacts"
-                  : tab.id === "messages"
-                    ? "messages"
-                    : "workflow",
+                : platform.id === "truthcoin" && tab.id === "markets"
+                  ? "truthcoin-markets"
+                  : platform.id === "truthcoin" && tab.id === "positions"
+                    ? "truthcoin-positions"
+                    : platform.id === "truthcoin" && tab.id === "decisions"
+                      ? "truthcoin-decisions"
+                      : tab.id === "contacts"
+                        ? "contacts"
+                        : tab.id === "messages"
+                          ? "messages"
+                          : "workflow",
       })),
       {
         id: "parent-chain",
@@ -939,9 +1026,13 @@ export function PlatformDetailScreen(): React.JSX.Element {
     }
 
     if (id === "truthcoin") {
-      // LIVE chain reads where they exist (the chain is live — height +
-      // the transparent balance at the derived address); the market layer
-      // stays honest placeholders until the market UI arc ships.
+      // LIVE chain reads (the market UI arc 2026-12-19): height + the
+      // transparent balance + the LIVE market count + the current voting
+      // period — every tile reads the relaunched chain through the
+      // adapter's read-only route.
+      const tradingMarkets =
+        truthcoinMarkets?.filter((m) => m.state.toLowerCase() === "trading") ??
+        null;
       return [
         {
           label: "Chain",
@@ -958,8 +1049,21 @@ export function PlatformDetailScreen(): React.JSX.Element {
             ? "Unspent coins at your address"
             : "Live balance unavailable",
         },
-        { label: "Markets", value: "—", caption: "market discovery" },
-        { label: "Decisions", value: "—", caption: "oracle outcomes" },
+        {
+          label: "Markets",
+          value: tradingMarkets != null ? String(tradingMarkets.length) : "—",
+          caption:
+            truthcoinMarkets != null
+              ? `live trading · ${truthcoinMarkets.length} on chain`
+              : "Live market data unavailable",
+        },
+        {
+          label: "Decisions",
+          value: truthcoinDecision ? truthcoinDecision.current_period_name : "—",
+          caption: truthcoinDecision
+            ? `voting period ${truthcoinDecision.current_period} · oracle layer`
+            : "Live period data unavailable",
+        },
       ];
     }
 
@@ -985,7 +1089,7 @@ export function PlatformDetailScreen(): React.JSX.Element {
     // thunderLive feeds the Thunder branch above — recompute when the sync
     // lands (state/error/syncing transitions), not just when the platform
     // changes.
-  }, [platform, thunderLive.state, thunderLive.error, thunderLive.syncing, flushTreasury, truthcoinBalance, truthcoinChainHeight]);
+  }, [platform, thunderLive.state, thunderLive.error, thunderLive.syncing, flushTreasury, truthcoinBalance, truthcoinChainHeight, truthcoinMarkets, truthcoinDecision]);
 
   // Live Thunder history doubles as the platform activity rows; every other
   // platform keeps its honest empty state.
@@ -1364,6 +1468,29 @@ export function PlatformDetailScreen(): React.JSX.Element {
                     </View>
                   ) : (
                     <View style={styles.overviewGrid}>
+                      {platform.id === "truthcoin" ? (
+                        <View style={styles.insetCard}>
+                          <Text style={styles.eyebrow}>Live markets</Text>
+                          <Text style={styles.insetTitle}>
+                            Browse prediction markets
+                          </Text>
+                          <Pressable
+                            accessibilityRole="button"
+                            testID="truthcoin-browse-markets"
+                            onPress={() => setSelectedTabId("markets")}
+                            style={styles.solidButton}
+                          >
+                            <Text style={styles.solidButtonText}>
+                              Browse markets
+                            </Text>
+                          </Pressable>
+                          <Text style={styles.feeNote}>
+                            {truthcoinMarkets != null
+                              ? `${truthcoinMarkets.length} markets on the live Hivemind chain — prices, volumes, resolutions.`
+                              : "Live market data is loading or unavailable right now."}
+                          </Text>
+                        </View>
+                      ) : (
                       <View style={styles.insetCard}>
                         <Text style={styles.eyebrow}>Primary action</Text>
                         <Text style={styles.insetTitle}>{actionLabel()}</Text>
@@ -1381,6 +1508,7 @@ export function PlatformDetailScreen(): React.JSX.Element {
                           platform actions are not wired yet.
                         </Text>
                       </View>
+                      )}
 
                       <View style={styles.insetCard}>
                         <Text style={styles.eyebrow}>Parent chain</Text>
@@ -2502,6 +2630,269 @@ export function PlatformDetailScreen(): React.JSX.Element {
             ) : null}
 
 
+            {selectedTab?.kind === "truthcoin-markets" ? (
+              <View style={styles.sectionColumn} testID="truthcoin-markets-tab">
+                <View>
+                  <Text style={styles.sectionHeading}>
+                    Prediction markets
+                  </Text>
+                  <Text style={styles.sectionBody}>
+                    {truthcoinMarkets != null
+                      ? `${truthcoinMarkets.length} markets live on the Hivemind signet chain — prices, volumes, and resolutions, read through the adapter's read-only route. Tap a market for its dimensions, outcomes, and fees.`
+                      : "Live market discovery on the Hivemind chain — prices, volumes, and resolutions."}
+                  </Text>
+
+                  {truthcoinMarketsError ? (
+                    <Alert tone="error" testID="truthcoin-markets-error">
+                      {truthcoinMarketsError}
+                    </Alert>
+                  ) : null}
+
+                  {truthcoinMarkets == null && !truthcoinMarketsError ? (
+                    <Text style={styles.soonNote}>
+                      {truthcoinMarketsBusy
+                        ? "Reading the Hivemind chain…"
+                        : "Live market data unavailable right now."}
+                    </Text>
+                  ) : null}
+
+                  {truthcoinMarkets != null && truthcoinMarkets.length === 0 ? (
+                    <Text style={styles.soonNote}>
+                      No markets exist on the chain yet.
+                    </Text>
+                  ) : null}
+
+                  {truthcoinMarkets != null ?
+                  [...truthcoinMarkets]
+                    .sort((a, b) => {
+                      const aTrading = a.state.toLowerCase() === "trading";
+                      const bTrading = b.state.toLowerCase() === "trading";
+                      if (aTrading !== bTrading) return aTrading ? -1 : 1;
+                      return b.volume_sats - a.volume_sats;
+                    })
+                    .map((market) => {
+                      const trading = market.state.toLowerCase() === "trading";
+                      return (
+                        <Pressable
+                          key={market.market_id}
+                          accessibilityRole="button"
+                          testID={`truthcoin-market-card-${market.market_id}`}
+                          onPress={() =>
+                            navigation.navigate("market-detail", {
+                              marketId: market.market_id,
+                            })
+                          }
+                          style={[styles.insetCard, styles.marketCardSpacing]}
+                        >
+                          <Text style={styles.eyebrow}>
+                            {trading ? "Trading" : "Settled"} · height{" "}
+                            {market.created_at_height}
+                          </Text>
+                          <Text style={styles.insetTitle} numberOfLines={3}>
+                            {market.title}
+                          </Text>
+                          <Text style={styles.asideBody}>
+                            {satsToBtc(BigInt(Math.round(market.volume_sats)))}{" "}
+                            ECX volume · {market.outcome_count} outcome
+                            {market.outcome_count === 1 ? "" : "s"}
+                          </Text>
+                        </Pressable>
+                      );
+                    }) : null}
+
+                  <Pressable
+                    accessibilityRole="button"
+                    testID="truthcoin-markets-refresh"
+                    disabled={truthcoinMarketsBusy}
+                    onPress={() => void loadTruthcoinMarketData()}
+                    style={styles.outlineButton}
+                  >
+                    <Text style={styles.outlineButtonText}>
+                      {truthcoinMarketsBusy ? "Reading…" : "Refresh markets"}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : null}
+
+            {selectedTab?.kind === "truthcoin-positions" ? (
+              <View style={styles.sectionColumn} testID="truthcoin-positions-tab">
+                <View>
+                  <Text style={styles.sectionHeading}>
+                    Your votecoin portfolio
+                  </Text>
+                  <Text style={styles.sectionBody}>
+                    Votecoins held in markets at your Hivemind address, read
+                    live from the chain. Trading is not wired in the wallet
+                    yet — this reads the chain, it does not move coins.
+                  </Text>
+
+                  {truthcoinReceive == null ? (
+                    <View style={styles.asideCard}>
+                      <Text style={styles.eyebrowMuted}>No wallet</Text>
+                      <Text style={styles.asideBody}>
+                        {truthcoinReceiveError ??
+                          "No wallet on this device — create or import one to read your votecoin portfolio."}
+                      </Text>
+                    </View>
+                  ) : (
+                    <>
+                      {truthcoinPortfolioError ? (
+                        <Alert tone="error" testID="truthcoin-portfolio-error">
+                          {truthcoinPortfolioError}
+                        </Alert>
+                      ) : null}
+
+                      <View
+                        style={styles.asideCard}
+                        testID="truthcoin-positions-summary"
+                      >
+                        <Text style={styles.eyebrowMuted}>
+                          Portfolio at {truthcoinReceive.address}
+                        </Text>
+                        {truthcoinPositions != null ? (
+                          <>
+                            <Text style={styles.resultMono}>
+                              {satsToBtc(
+                                BigInt(Math.round(truthcoinPositions.total_value)),
+                              )}{" "}
+                              ECX position value
+                            </Text>
+                            <Text style={styles.asideBody}>
+                              {truthcoinPositions.active_markets} active market
+                              {truthcoinPositions.active_markets === 1 ? "" : "s"}{" "}
+                              · P&amp;L{" "}
+                              {satsToBtc(
+                                BigInt(
+                                  Math.round(
+                                    truthcoinPositions.total_unrealized_pnl,
+                                  ),
+                                ),
+                              )}{" "}
+                              ECX · votecoin balance{" "}
+                              {truthcoinVotecoinBalance != null
+                                ? `${satsToBtc(BigInt(truthcoinVotecoinBalance))} ECX`
+                                : "—"}
+                            </Text>
+                          </>
+                        ) : (
+                          <Text style={styles.asideBody}>
+                            {truthcoinPortfolioError ??
+                              "Reading your portfolio from the Hivemind chain…"}
+                          </Text>
+                        )}
+                      </View>
+
+                      {truthcoinPositions != null &&
+                      truthcoinPositions.positions.length > 0 ? (
+                        <View style={styles.formCard} testID="truthcoin-positions-list">
+                          {truthcoinPositions.positions.map((position) => (
+                            <View
+                              key={`${position.market_id}-${position.outcome_index}`}
+                              style={styles.tableRow}
+                            >
+                              <View style={styles.tableCellGrow}>
+                                <Text style={styles.tableHeader}>
+                                  {position.outcome_name}
+                                </Text>
+                                <Text style={styles.tableCell}>
+                                  {position.shares.toLocaleString("en-US")}{" "}
+                                  shares ·{" "}
+                                  {satsToBtc(BigInt(Math.round(position.current_value)))}{" "}
+                                  ECX · market {position.market_id}
+                                </Text>
+                              </View>
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
+
+                      {truthcoinPositions != null &&
+                      truthcoinPositions.positions.length === 0 ? (
+                        <Text style={styles.soonNote}>
+                          No votecoin positions yet — once you trade on the
+                          chain, positions appear here.
+                        </Text>
+                      ) : null}
+
+                      <Pressable
+                        accessibilityRole="button"
+                        testID="truthcoin-positions-refresh"
+                        onPress={() =>
+                          truthcoinReceive
+                            ? void loadTruthcoinPortfolio(
+                                truthcoinReceive.address,
+                              )
+                            : undefined
+                        }
+                        style={styles.outlineButton}
+                      >
+                        <Text style={styles.outlineButtonText}>
+                          Refresh portfolio
+                        </Text>
+                      </Pressable>
+                    </>
+                  )}
+                </View>
+              </View>
+            ) : null}
+
+            {selectedTab?.kind === "truthcoin-decisions" ? (
+              <View style={styles.sectionColumn} testID="truthcoin-decisions-tab">
+                <View>
+                  <Text style={styles.sectionHeading}>
+                    Oracle decisions
+                  </Text>
+                  <Text style={styles.sectionBody}>
+                    The Hivemind oracle layer resolves markets in daily
+                    voting periods on signet. The decision records below are
+                    the current period's bookkeeping — payloads finalize as
+                    the chain's oracle activity grows.
+                  </Text>
+
+                  {truthcoinDecision != null ? (
+                    <View style={styles.asideCard} testID="truthcoin-decision-status">
+                      <Text style={styles.eyebrowMuted}>Current voting period</Text>
+                      <Text style={styles.resultMono}>
+                        {`${truthcoinDecision.current_period_name} (period ${truthcoinDecision.current_period})`}
+                      </Text>
+                      <Text style={styles.asideBody}>
+                        {truthcoinDecision.is_testing_mode
+                          ? "The chain reports testing mode."
+                          : "Live oracle period on the relaunched chain."}
+                      </Text>
+                    </View>
+                  ) : (
+                    <Text style={styles.soonNote}>
+                      Live period data unavailable right now.
+                    </Text>
+                  )}
+
+                  {truthcoinDecisionList != null ? (
+                    <View style={styles.formCard} testID="truthcoin-decision-list">
+                      <Text style={styles.eyebrowMuted}>
+                        {truthcoinDecisionList.length} decision record
+                        {truthcoinDecisionList.length === 1 ? "" : "s"}
+                      </Text>
+                      {truthcoinDecisionList.slice(0, 12).map((record) => (
+                        <View key={record.decision_id_hex} style={styles.tableRow}>
+                          <View style={styles.tableCellGrow}>
+                            <Text style={styles.tableHeader}>
+                              {record.decision_id_hex} · {record.state}
+                            </Text>
+                            <Text style={styles.tableCell}>
+                              period {record.period_index} · decision{" "}
+                              {record.decision_index}
+                            </Text>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
+
             {selectedTab &&
             selectedTab?.kind !== "overview" &&
             selectedTab?.kind !== "thunder-payments" &&
@@ -2510,7 +2901,10 @@ export function PlatformDetailScreen(): React.JSX.Element {
             selectedTab?.kind !== "parent-chain" &&
             selectedTab?.kind !== "activity" &&
             selectedTab?.kind !== "contacts" &&
-            selectedTab?.kind !== "messages" ? (
+            selectedTab?.kind !== "messages" &&
+            selectedTab?.kind !== "truthcoin-markets" &&
+            selectedTab?.kind !== "truthcoin-positions" &&
+            selectedTab?.kind !== "truthcoin-decisions" ? (
               <View style={styles.sectionColumn}>
                 <View>
                   <Text style={styles.sectionHeading}>
@@ -2905,6 +3299,12 @@ const styles = StyleSheet.create({
     borderColor: GRAY[800],
     backgroundColor: GRAY[950],
     padding: CARD_INSET,
+  },
+  // Market list cards: the density law's max-8dp between-card gap
+  // (SPACE[100] = 8), applied as margin so the tappable card surfaces
+  // stay flush with the section column.
+  marketCardSpacing: {
+    marginTop: SPACE[100],
   },
   insetTitle: {
     marginTop: 8,

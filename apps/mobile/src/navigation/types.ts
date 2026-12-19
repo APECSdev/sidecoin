@@ -58,6 +58,8 @@ export type RootStackParamList = {
   swap: undefined;
   markets: undefined;
   "platform-detail": { platformId: string };
+  /** Hivemind prediction-market drill-down (market UI arc 2026-12-19). */
+  "market-detail": { marketId: string };
   hardware: undefined;
   toolbox: undefined;
   pro: undefined;

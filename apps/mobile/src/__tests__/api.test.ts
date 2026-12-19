@@ -20,6 +20,12 @@ import {
   getRawTransaction,
   getL1TxStatus,
   getL1TipHeight,
+  getTruthcoinMarkets,
+  getTruthcoinMarket,
+  getTruthcoinPositions,
+  getTruthcoinVotecoinBalance,
+  getTruthcoinDecisionStatus,
+  getTruthcoinDecisionList,
   ApiError,
 } from "../api";
 import { DEFAULT_BASE_URL, SidecoinClient } from "@sidecoin/api-client";
@@ -854,5 +860,375 @@ describe("Tier-A L1 signals — getL1TipHeight", () => {
       new Response("oops", { status: 200 }),
     );
     expect(await getL1TipHeight("mainnet")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Hivemind (Truthcoin) prediction-market reads — the market UI arc
+// ---------------------------------------------------------------------------
+// Every fixture below was captured LIVE from the relaunched 1.0.1 chain
+// (2026-12-19, through the public adapter; receipts in
+// docs/HANDOFF-SIDECOIN-20261219-HIVEMIND-RELAUNCH-MARKETS-LIVE.md):
+// market_list summaries, market_get with binary + scaled + multi-dimension
+// shapes and a settled market's resolution, the populated two-position
+// portfolio (the live creator shape), votecoin_balance (a plain number that
+// reads 0 even while positions exist — distinct figures, live-verified),
+// decision_status, and the decision_list period shells.
+
+/** Wrap a result in the node's JSON-RPC envelope. */
+function rpcBody(result: unknown, status = 200) {
+  return jsonBody({ jsonrpc: "2.0", id: 1, result }, status);
+}
+
+/** Wrap a JSON-RPC error. */
+function rpcError(message: string) {
+  return jsonBody({
+    jsonrpc: "2.0",
+    id: 1,
+    error: { code: -32601, message },
+  });
+}
+
+describe("Hivemind market reads — /v1/truthcoin", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const TRUTHCOIN_PROXY = "https://sidecoin.app/v1/truthcoin";
+
+  it("getTruthcoinMarkets parses the live market_list summaries", async () => {
+    const fetchSpy = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        rpcBody([
+          {
+            market_id: "f2604c239f8c",
+            title: "Is Coinholio a Gey perma bear ?",
+            description: "Resolves GEEEYYYY…",
+            outcome_count: 2,
+            state: "trading",
+            volume_sats: 509000001,
+            created_at_height: 327,
+          },
+          {
+            market_id: "15d34465707e",
+            title: "QA: BTC above 100k on 1 Jan 2027?",
+            description: "QA market.",
+            outcome_count: 2,
+            state: "settled",
+            volume_sats: 7,
+            created_at_height: 311,
+          },
+        ]),
+      );
+
+    const markets = await getTruthcoinMarkets();
+
+    expect(fetchSpy.mock.calls[0][0]).toBe(TRUTHCOIN_PROXY);
+    const sent = JSON.parse(
+      (fetchSpy.mock.calls[0][1] as RequestInit).body as string,
+    );
+    expect(sent.method).toBe("market_list");
+    expect(markets).toHaveLength(2);
+    expect(markets[0]).toEqual({
+      market_id: "f2604c239f8c",
+      title: "Is Coinholio a Gey perma bear ?",
+      description: "Resolves GEEEYYYY…",
+      outcome_count: 2,
+      state: "trading",
+      volume_sats: 509000001,
+      created_at_height: 327,
+    });
+  });
+
+  it("getTruthcoinMarkets throws on a non-array list", async () => {
+    jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(rpcBody({ not: "a list" }));
+    await expect(getTruthcoinMarkets()).rejects.toThrow(/non-array market list/);
+  });
+
+  it("getTruthcoinMarkets throws on a malformed record", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      rpcBody([{ market_id: 42, title: "x", state: "trading", volume_sats: 1, created_at_height: 1, outcome_count: 1 }]),
+    );
+    await expect(getTruthcoinMarkets()).rejects.toThrow(
+      /market record id.*missing string/,
+    );
+  });
+
+  it("getTruthcoinMarket parses binary, scaled, and multi-dimension markets + the settled resolution", async () => {
+    jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        rpcBody({
+          market_id: "6f4dd0982dd6",
+          title: "NVIDIA price with vs. without Jensen Huang as CEO",
+          description: "Two-dimension market.",
+          tags: [],
+          creator_address: "2Lw39bA7UNYfYdQMptphaKZp3CLu",
+          created_at_height: 330,
+          expires_at_height: null,
+          dimensions: [
+            {
+              dimension_index: 0,
+              decision_id: "80080001",
+              name: "Is Jensen Huang the CEO of NVIDIA Corporation?",
+              kind: {
+                type: "binary",
+                lower_label: "No",
+                upper_label: "Yes",
+              },
+            },
+            {
+              dimension_index: 1,
+              decision_id: "80080002",
+              name: "NVIDIA share price at close",
+              kind: {
+                type: "scaled",
+                min: 50,
+                max: 500,
+                increment: 0.1,
+                unit: null,
+                lower_label: "Lower basis",
+                upper_label: "Upper basis",
+              },
+            },
+          ],
+          outcomes: [
+            {
+              outcome_index: 0,
+              label: "combo 0",
+              price: 0.2,
+              volume_sats: 0,
+              full_state_index: 0,
+              coordinates: [0, 0],
+            },
+            {
+              outcome_index: 3,
+              label: "combo 3",
+              price: 0.4,
+              volume_sats: 16096405,
+              full_state_index: 3,
+              coordinates: [1, 1],
+            },
+          ],
+          state: "trading",
+          beta: 2,
+          liquidity_base_sats: 100000,
+          treasury_sats: 16196405,
+          total_volume_sats: 16096405,
+          trading_fee_rate: 0.005,
+          step_fee_sats: 10,
+          resolution: null,
+        }),
+      );
+
+    const market = await getTruthcoinMarket("6f4dd0982dd6");
+    expect(market.market_id).toBe("6f4dd0982dd6");
+    expect(market.dimensions).toHaveLength(2);
+    expect(market.dimensions[0].kind).toEqual({
+      type: "binary",
+      lower_label: "No",
+      upper_label: "Yes",
+    });
+    expect(market.dimensions[1].kind).toEqual({
+      type: "scaled",
+      min: 50,
+      max: 500,
+      increment: 0.1,
+      unit: null,
+      lower_label: "Lower basis",
+      upper_label: "Upper basis",
+    });
+    expect(market.outcomes[1].coordinates).toEqual([1, 1]);
+    expect(market.resolution).toBeNull();
+  });
+
+  it("getTruthcoinMarket parses the settled market's resolution", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      rpcBody({
+        market_id: "15d34465707e",
+        title: "QA: BTC above 100k on 1 Jan 2027?",
+        description: "QA.",
+        tags: [],
+        creator_address: "2Wzf9uTQ3rrPAZj7W2ZL2rz3MDZT",
+        created_at_height: 311,
+        expires_at_height: null,
+        dimensions: [
+          {
+            dimension_index: 0,
+            decision_id: "80080002",
+            name: "BTC above 100k USD on 1 Jan 2027",
+            kind: { type: "binary", lower_label: "No", upper_label: "Yes" },
+          },
+        ],
+        outcomes: [],
+        state: "settled",
+        beta: 1,
+        liquidity_base_sats: 0,
+        treasury_sats: 7,
+        total_volume_sats: 7,
+        trading_fee_rate: 0.005,
+        step_fee_sats: 10,
+        resolution: {
+          winning_outcomes: [
+            {
+              outcome_index: 0,
+              label: "BTC above 100k USD on 1 Jan 2027: No",
+              price: 0.5,
+              volume_sats: 0,
+              full_state_index: 0,
+              coordinates: [0],
+            },
+          ],
+          summary:
+            "Resolved: BTC above 100k USD on 1 Jan 2027: No (50.0%)",
+        },
+      }),
+    );
+
+    const market = await getTruthcoinMarket("15d34465707e");
+    expect(market.state).toBe("settled");
+    expect(market.resolution?.summary).toContain("Resolved:");
+    expect(market.resolution?.winning_outcomes[0].outcome_index).toBe(0);
+  });
+
+  it("getTruthcoinMarket throws on an unknown dimension kind", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      rpcBody({
+        market_id: "x",
+        title: "X",
+        description: "",
+        tags: [],
+        creator_address: "c",
+        created_at_height: 1,
+        expires_at_height: null,
+        dimensions: [
+          {
+            dimension_index: 0,
+            decision_id: "d",
+            name: "n",
+            kind: { type: "quantum" },
+          },
+        ],
+        outcomes: [],
+        state: "trading",
+        beta: 1,
+        liquidity_base_sats: 0,
+        treasury_sats: 0,
+        total_volume_sats: 0,
+        trading_fee_rate: 0,
+        step_fee_sats: 0,
+        resolution: null,
+      }),
+    );
+    await expect(getTruthcoinMarket("x")).rejects.toThrow(
+      /unknown kind/,
+    );
+  });
+
+  it("getTruthcoinPositions parses the populated live portfolio shape", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      rpcBody({
+        address: "3JQMSK82quKkQmPL4FX2VXyqJCAD",
+        positions: [
+          {
+            market_id: "b0c84d1a602d",
+            outcome_index: 0,
+            outcome_name: "Outcome 0: [0]",
+            shares: 1000000,
+            avg_purchase_price: 0.6358381839893822,
+            current_price: 0.6358381839893822,
+            current_value: 635838.1839893822,
+            unrealized_pnl: 0,
+            cost_basis: 635838.1839893822,
+          },
+        ],
+        total_value: 635838.1839893822,
+        total_cost_basis: 635838.1839893822,
+        total_unrealized_pnl: 0,
+        active_markets: 1,
+        last_updated_height: 345,
+      }),
+    );
+
+    const positions = await getTruthcoinPositions("3JQMSK82quKkQmPL4FX2VXyqJCAD");
+    expect(positions.active_markets).toBe(1);
+    expect(positions.positions[0].shares).toBe(1000000);
+    expect(positions.positions[0].current_value).toBeCloseTo(635838.18, 2);
+    expect(positions.total_value).toBeCloseTo(635838.18, 2);
+  });
+
+  it("getTruthcoinPositions parses an honest empty portfolio", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      rpcBody({
+        address: "CuF45kxyEG1Vm5ba3uFuVLxGqBX",
+        positions: [],
+        total_value: 0,
+        total_cost_basis: 0,
+        total_unrealized_pnl: 0,
+        active_markets: 0,
+        last_updated_height: 0,
+      }),
+    );
+
+    const positions = await getTruthcoinPositions("CuF45kxyEG1Vm5ba3uFuVLxGqBX");
+    expect(positions.positions).toEqual([]);
+    expect(positions.active_markets).toBe(0);
+  });
+
+  it("getTruthcoinVotecoinBalance returns the plain sats number", async () => {
+    const fetchSpy = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(rpcBody(0));
+    const balance = await getTruthcoinVotecoinBalance("CuF45kxyEG1Vm5ba3uFuVLxGqBX");
+    expect(balance).toBe(0);
+    const sent = JSON.parse(
+      (fetchSpy.mock.calls[0][1] as RequestInit).body as string,
+    );
+    expect(sent.method).toBe("votecoin_balance");
+    expect(sent.params).toEqual(["CuF45kxyEG1Vm5ba3uFuVLxGqBX"]);
+  });
+
+  it("getTruthcoinDecisionStatus parses the live period status", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      rpcBody({
+        is_testing_mode: false,
+        blocks_per_period: 0,
+        current_period: 9,
+        current_period_name: "Period 9",
+      }),
+    );
+
+    const status = await getTruthcoinDecisionStatus();
+    expect(status.current_period).toBe(9);
+    expect(status.current_period_name).toBe("Period 9");
+    expect(status.is_testing_mode).toBe(false);
+  });
+
+  it("getTruthcoinDecisionList parses the period decision shells", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      rpcBody([
+        {
+          decision_id_hex: "80090003",
+          period_index: 9,
+          decision_index: 3,
+          state: "Created",
+          decision: null,
+        },
+      ]),
+    );
+
+    const decisions = await getTruthcoinDecisionList();
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0].decision_id_hex).toBe("80090003");
+    expect(decisions[0].state).toBe("Created");
+    expect(decisions[0].decision).toBeNull();
+  });
+
+  it("surfaces the adapter's JSON-RPC errors with the upstream message", async () => {
+    jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(rpcError("Method not found"));
+    await expect(getTruthcoinMarkets()).rejects.toThrow(/Method not found/);
   });
 });

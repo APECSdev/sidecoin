@@ -59,6 +59,7 @@ import {
   DashboardScreen,
   ExploreScreen,
   FeedScreen,
+  MarketDetailScreen,
   MarketsScreen,
   OnboardingScreen,
   PlatformDetailScreen,
@@ -348,6 +349,13 @@ export function RootNavigator(): React.JSX.Element {
           name="platform-detail"
           component={PlatformDetailScreen}
           options={{ title: "Platform" }}
+        />
+        {/* Hivemind prediction-market drill-down (market UI arc 2026-12-19;
+            RN-only route, registered unconditionally per the nav gotcha). */}
+        <Stack.Screen
+          name="market-detail"
+          component={MarketDetailScreen}
+          options={{ title: "Market" }}
         />
         <Stack.Screen
           name="hardware"

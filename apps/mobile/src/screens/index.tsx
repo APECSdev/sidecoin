@@ -36,6 +36,9 @@ export const SCREEN_SOURCES = {
   markets: "apps/wallet/src/views/MarketsView.vue",
   platforms: "apps/wallet/src/views/SidechainsView.vue",
   "platform-detail": "apps/wallet/src/views/PlatformDetailView.vue",
+  // NEW RN-only route (like feed/explore/connect — no Vue counterpart): the
+  // Hivemind prediction-market drill-down (market UI arc 2026-12-19).
+  "market-detail": "(RN-only) Hivemind prediction market detail",
   hardware: "apps/wallet/src/views/HardwareWalletView.vue",
   toolbox: "apps/wallet/src/views/ToolboxView.vue",
   pro: "apps/wallet/src/views/ProBenefitsView.vue",
@@ -50,6 +53,7 @@ export { ConnectScreen } from "./ConnectScreen";
 export { DashboardScreen } from "./DashboardScreen";
 export { ExploreScreen } from "./ExploreScreen";
 export { FeedScreen } from "./FeedScreen";
+export { MarketDetailScreen } from "./MarketDetailScreen";
 export { MarketsScreen } from "./MarketsScreen";
 export { OnboardingScreen } from "./OnboardingScreen";
 export { PlaceholderScreen } from "./PlaceholderScreen";

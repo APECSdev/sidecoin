@@ -1,0 +1,259 @@
+// apps/mobile/src/__tests__/MarketDetailScreen.test.tsx
+//
+// The Hivemind prediction-market drill-down (the market UI arc 2026-12-19):
+// market_get rendering (title, live outcome prices with bars, dimensions,
+// fees, resolution for settled markets, the wallet's position card) and the
+// honest empty/no-market states. Every fixture below was captured LIVE from
+// the relaunched 1.0.1 chain on 2026-12-19 (receipts in
+// docs/HANDOFF-SIDECOIN-20261219-HIVEMIND-RELAUNCH-MARKETS-LIVE.md):
+// the top-volume binary market, its near-zero outcome price, the settled QA
+// market's resolution, and the creator two-position portfolio shape.
+
+import React from "react";
+import { act, fireEvent, render } from "@testing-library/react-native";
+import type { ReactTestRendererJSON } from "react-test-renderer";
+import { MarketDetailScreen, formatProbability } from "../screens/MarketDetailScreen";
+
+const mockGoBack = jest.fn();
+
+jest.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ goBack: mockGoBack }),
+  useRoute: () => ({ params: { marketId: "f2604c239f8c" } }),
+}));
+
+// Screen (components/ui.tsx) reads useSafeAreaInsets.
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+
+jest.mock("../keystore", () => ({
+  loadWallet: jest.fn(async () => ({
+    version: 1,
+    network: "signet",
+    mnemonic:
+      "abandon abandon abandon abandon abandon abandon abandon abandon " +
+      "abandon abandon abandon about",
+    createdAt: 0,
+  })),
+}));
+
+jest.mock("../truthcoin/service", () => ({
+  __esModule: true,
+  truthcoinReceiveAddress: jest.fn(() => ({
+    address: "TMCi4dtasbUgeyxcbAFQ682rUxp",
+    depositString: "s13_TMCi4dtasbUgeyxcbAFQ682rUxp_7ef0ed",
+    index: 1,
+  })),
+}));
+
+// The live-verified market_get shape for the top-volume binary market —
+// including the near-zero outcome price (2.98e-154) that the formatter
+// must render as "<0.01%", never as a float soup.
+const LIVE_BINARY_MARKET = {
+  market_id: "f2604c239f8c",
+  title: "Is Coinholio a Gey perma bear ?",
+  description:
+    "This market resolves to GEEEYYYY if Coinholion is a gey perma bear on Jan 1st 2027",
+  tags: [],
+  creator_address: "4GB7fevGMH3J1fBPVKsTTJsFraeV",
+  created_at_height: 327,
+  expires_at_height: null,
+  dimensions: [
+    {
+      dimension_index: 0,
+      decision_id: "80080000",
+      name: "Is Coinholio a gey perma bear ?",
+      kind: {
+        type: "binary",
+        lower_label: "GEEEYYYYY",
+        upper_label: "Not GEEEYYYYY",
+      },
+    },
+  ],
+  outcomes: [
+    {
+      outcome_index: 0,
+      label: "Is Coinholio a gey perma bear ?: GEEEYYYYY",
+      price: 1.0,
+      volume_sats: 509000001,
+      full_state_index: 0,
+      coordinates: [0],
+    },
+    {
+      outcome_index: 1,
+      label: "Is Coinholio a gey perma bear ?: Not GEEEYYYYY",
+      price: 2.983336292480129e-154,
+      volume_sats: 0,
+      full_state_index: 1,
+      coordinates: [1],
+    },
+  ],
+  state: "trading",
+  beta: 1442695.0408889635,
+  liquidity_base_sats: 1000000,
+  treasury_sats: 510000001,
+  total_volume_sats: 509000001,
+  trading_fee_rate: 0.005,
+  step_fee_sats: 10,
+  resolution: null,
+  tx_pow_hash_selector: 0,
+  tx_pow_ordering: 0,
+  tx_pow_difficulty: 0,
+};
+
+// The settled QA market (the live resolution shape — 50/50 winning
+// outcomes + the human summary string).
+const LIVE_SETTLED_MARKET = {
+  ...LIVE_BINARY_MARKET,
+  market_id: "15d34465707e",
+  title: "QA: BTC above 100k on 1 Jan 2027?",
+  state: "settled",
+  resolution: {
+    winning_outcomes: LIVE_BINARY_MARKET.outcomes.map((outcome) => ({
+      ...outcome,
+      price: 0.5,
+    })),
+    summary:
+      "Resolved: BTC above 100k USD on 1 Jan 2027: No (50.0%), BTC above 100k USD on 1 Jan 2027: Yes (50.0%)",
+  },
+};
+
+let mockMarket: unknown = LIVE_BINARY_MARKET;
+
+jest.mock("../api", () => ({
+  __esModule: true,
+  satsToBtc: jest.fn((sats: bigint) => String(sats)),
+  getTruthcoinMarket: jest.fn(async () => mockMarket),
+  getTruthcoinPositions: jest.fn(async (address: string) => ({
+    address,
+    positions: [
+      {
+        market_id: "f2604c239f8c",
+        outcome_index: 1,
+        outcome_name: "Is Coinholio a gey perma bear ?: Not GEEEYYYYY",
+        shares: 1000000,
+        avg_purchase_price: 0.6358381839893822,
+        current_price: 0.6358381839893822,
+        current_value: 635838.1839893822,
+        unrealized_pnl: 0,
+        cost_basis: 635838.1839893822,
+      },
+    ],
+    total_value: 635838.1839893822,
+    total_cost_basis: 635838.1839893822,
+    total_unrealized_pnl: 0,
+    active_markets: 1,
+    last_updated_height: 345,
+  })),
+}));
+
+/** Flatten every rendered string in the tree (the PlatformDetailScreen
+ * suite's helper — RNTL splits interpolated text across children, so
+ * substring assertions need the whole-tree text). */
+function treeText(node: ReactTestRendererJSON | string | null): string {
+  if (node == null) return "";
+  if (typeof node === "string") return node;
+
+  const own = node.children ?? [];
+  return own
+    .map((child) => treeText(child))
+    .join(" ")
+    .replace(/\s+/g, " ");
+}
+
+function renderScreen() {
+  return render(<MarketDetailScreen />);
+}
+
+/** The whole-tree text after the async reads settle. (RNTL's toJSON
+ * returns a root-or-children union; only the single root flattens.) */
+async function screenText(
+  toJSON: () => ReactTestRendererJSON | ReactTestRendererJSON[] | null,
+): Promise<string> {
+  for (let i = 0; i < 6; i++) await act(async () => {});
+  const tree = toJSON();
+  return tree && !Array.isArray(tree) ? treeText(tree) : "";
+}
+
+describe("formatProbability", () => {
+  it("renders the live price extremes honestly", () => {
+    expect(formatProbability(1.0)).toBe("100%");
+    expect(formatProbability(0)).toBe("0%");
+    expect(formatProbability(2.983336292480129e-154)).toBe("<0.01%");
+    expect(formatProbability(0.4991327)).toBe("49.91%");
+    expect(formatProbability(0.6358381839893822)).toBe("63.58%");
+  });
+});
+
+describe("MarketDetailScreen", () => {
+  beforeEach(() => {
+    mockGoBack.mockClear();
+    mockMarket = LIVE_BINARY_MARKET;
+  });
+
+  it("renders the live binary market: title, state, prices, dimension, fees", async () => {
+    const { toJSON } = renderScreen();
+    const flat = await screenText(toJSON);
+    expect(flat).toContain("Is Coinholio a Gey perma bear ?");
+    expect(flat).toContain("Trading");
+    expect(flat).toContain("509000001 ECX total volume");
+    // The near-zero outcome renders as <0.01% — never a float soup.
+    expect(flat).toContain("<0.01%");
+    expect(flat).toContain("100%");
+    expect(flat).toContain("Binary — GEEEYYYYY / Not GEEEYYYYY");
+    expect(flat).toContain("0.5%");
+    expect(flat).toContain("4GB7fevGMH3J1fBPVKsTTJsFraeV");
+
+    // The wallet's position in THIS market (the fixture's positions include
+    // f2604c239f8c): shares + price render (toLocaleString commas).
+    expect(flat).toContain("1,000,000 shares");
+  });
+
+  it("renders the settled market's resolution summary", async () => {
+    mockMarket = LIVE_SETTLED_MARKET;
+    const { toJSON } = renderScreen();
+    const flat = await screenText(toJSON);
+    expect(flat).toContain("Settled");
+    expect(flat).toContain("Resolution");
+    expect(flat).toContain(
+      "Resolved: BTC above 100k USD on 1 Jan 2027: No (50.0%)",
+    );
+  });
+
+  it("shows the honest no-position card when the wallet holds none", async () => {
+    const api = jest.requireMock("../api");
+    (api.getTruthcoinPositions as jest.Mock).mockResolvedValueOnce({
+      address: "TMCi4dtasbUgeyxcbAFQ682rUxp",
+      positions: [],
+      total_value: 0,
+      total_cost_basis: 0,
+      total_unrealized_pnl: 0,
+      active_markets: 0,
+      last_updated_height: 0,
+    });
+    const { toJSON } = renderScreen();
+    const flat = await screenText(toJSON);
+    expect(flat).toContain(
+      "No votecoin position in this market at your Hivemind address.",
+    );
+  });
+
+  it("surfaces a failed market read honestly", async () => {
+    const api = jest.requireMock("../api");
+    (api.getTruthcoinMarket as jest.Mock).mockRejectedValueOnce(
+      new Error("Truthcoin RPC market_get failed with HTTP 403."),
+    );
+    const { toJSON } = renderScreen();
+    const flat = await screenText(toJSON);
+    expect(flat).toContain(
+      "Truthcoin RPC market_get failed with HTTP 403.",
+    );
+  });
+
+  it("goes back on the back link", async () => {
+    const { getByTestId } = renderScreen();
+    for (let i = 0; i < 6; i++) await act(async () => {});
+    fireEvent.press(getByTestId("market-detail-back"));
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
+  });
+});

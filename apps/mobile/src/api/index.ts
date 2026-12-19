@@ -1214,3 +1214,489 @@ export async function getTruthcoinBalance(
 export async function getTruthcoinBlockCount(): Promise<number> {
   return truthcoinRpc<number>("getblockcount", []);
 }
+
+// ---------------------------------------------------------------------------
+// Hivemind (Truthcoin) prediction-market reads — the market UI arc
+// ---------------------------------------------------------------------------
+// The relaunched chain (node 1.0.1) carries REAL markets: 15 of them at
+// 2026-12-19 (14 trading + 1 settled), live-verified through the PUBLIC
+// adapter — receipts in
+// docs/HANDOFF-SIDECOIN-20261219-HIVEMIND-RELAUNCH-MARKETS-LIVE.md.
+// All of these are adapter-allowlisted reads; every wire shape below was
+// captured from the live chain (market_list, market_get — binary, scaled,
+// multi-dimension cartesian outcomes, a settled market's resolution —
+// market_positions populated AND empty, votecoin_balance, decision_status,
+// decision_list).
+
+/** One market summary, as market_list reports it. */
+export interface TruthcoinMarketSummary {
+  market_id: string;
+  title: string;
+  description: string;
+  /** Number of tradable outcomes (the dimensions' cartesian product). */
+  outcome_count: number;
+  /** "trading" | "settled" (lowercased for display). */
+  state: string;
+  volume_sats: number;
+  created_at_height: number;
+}
+
+/** One dimension's kind — binary or scaled (live-verified shapes). */
+export type TruthcoinMarketDimensionKind =
+  | {
+      type: "binary";
+      lower_label: string;
+      upper_label: string;
+    }
+  | {
+      type: "scaled";
+      min: number;
+      max: number;
+      increment: number;
+      unit: string | null;
+      lower_label: string;
+      upper_label: string;
+    };
+
+/** One resolution dimension of a market. */
+export interface TruthcoinMarketDimension {
+  dimension_index: number;
+  decision_id: string;
+  name: string;
+  kind: TruthcoinMarketDimensionKind;
+}
+
+/** One tradable outcome of a market. `price` is a probability 0..1. */
+export interface TruthcoinMarketOutcome {
+  outcome_index: number;
+  label: string;
+  price: number;
+  volume_sats: number;
+  full_state_index: number;
+  /** The per-dimension choice vector (one coordinate per dimension). */
+  coordinates: number[];
+}
+
+/** A settled market's resolution (live-verified on the QA market). */
+export interface TruthcoinMarketResolution {
+  winning_outcomes: TruthcoinMarketOutcome[];
+  summary: string;
+}
+
+/** One market in full, as market_get reports it. */
+export interface TruthcoinMarketDetail {
+  market_id: string;
+  title: string;
+  description: string;
+  tags: string[];
+  creator_address: string;
+  created_at_height: number;
+  expires_at_height: number | null;
+  dimensions: TruthcoinMarketDimension[];
+  outcomes: TruthcoinMarketOutcome[];
+  state: string;
+  beta: number;
+  liquidity_base_sats: number;
+  treasury_sats: number;
+  total_volume_sats: number;
+  trading_fee_rate: number;
+  step_fee_sats: number;
+  resolution: TruthcoinMarketResolution | null;
+}
+
+/** One votecoin position, as market_positions reports it. The value
+ * fields are sats-equivalents (shares × price; live-verified: 1,000,000
+ * shares at 0.6358 → current_value 635,838.18…). */
+export interface TruthcoinPosition {
+  market_id: string;
+  outcome_index: number;
+  outcome_name: string;
+  shares: number;
+  avg_purchase_price: number;
+  current_price: number;
+  current_value: number;
+  unrealized_pnl: number;
+  cost_basis: number;
+}
+
+/** The full portfolio envelope for one address. */
+export interface TruthcoinPositions {
+  address: string;
+  positions: TruthcoinPosition[];
+  total_value: number;
+  total_cost_basis: number;
+  total_unrealized_pnl: number;
+  active_markets: number;
+  last_updated_height: number;
+}
+
+/** The chain's current voting-period status (decision_status). */
+export interface TruthcoinDecisionStatus {
+  is_testing_mode: boolean;
+  blocks_per_period: number;
+  current_period: number;
+  current_period_name: string;
+}
+
+/** One oracle decision record (decision_list — period bookkeeping shells
+ * on the young chain; `decision` is null until finalized). */
+export interface TruthcoinDecisionRecord {
+  decision_id_hex: string;
+  period_index: number;
+  decision_index: number;
+  state: string;
+  decision: unknown;
+}
+
+/** Read a required finite number off a defensive record. */
+function truthcoinNumber(
+  value: unknown,
+  where: string,
+): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`A Hivemind ${where} carries a non-finite number.`);
+  }
+  return value;
+}
+
+/** Read a required non-empty string off a defensive record. */
+function truthcoinString(
+  value: unknown,
+  where: string,
+): string {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error(`A Hivemind ${where} carries a missing string.`);
+  }
+  return value;
+}
+
+function parseMarketSummary(raw: unknown): TruthcoinMarketSummary {
+  const record = raw as Record<string, unknown>;
+  return {
+    market_id: truthcoinString(record.market_id, "market record id"),
+    title: truthcoinString(record.title, "market record title"),
+    description:
+      typeof record.description === "string" ? record.description : "",
+    outcome_count: truthcoinNumber(
+      record.outcome_count,
+      "market record outcome count",
+    ),
+    state: truthcoinString(record.state, "market record state"),
+    volume_sats: truthcoinNumber(
+      record.volume_sats,
+      "market record volume",
+    ),
+    created_at_height: truthcoinNumber(
+      record.created_at_height,
+      "market record created height",
+    ),
+  };
+}
+
+/** Parse one dimension's kind — binary and scaled are the two live shapes. */
+function parseDimensionKind(
+  raw: unknown,
+): TruthcoinMarketDimensionKind {
+  const record = raw as Record<string, unknown>;
+  const type = record.type;
+  if (type === "binary") {
+    return {
+      type: "binary",
+      lower_label: truthcoinString(
+        record.lower_label,
+        "binary dimension lower label",
+      ),
+      upper_label: truthcoinString(
+        record.upper_label,
+        "binary dimension upper label",
+      ),
+    };
+  }
+  if (type === "scaled") {
+    return {
+      type: "scaled",
+      min: truthcoinNumber(record.min, "scaled dimension min"),
+      max: truthcoinNumber(record.max, "scaled dimension max"),
+      increment: truthcoinNumber(
+        record.increment,
+        "scaled dimension increment",
+      ),
+      unit:
+        typeof record.unit === "string" || record.unit === null
+          ? record.unit
+          : null,
+      lower_label: truthcoinString(
+        record.lower_label,
+        "scaled dimension lower label",
+      ),
+      upper_label: truthcoinString(
+        record.upper_label,
+        "scaled dimension upper label",
+      ),
+    };
+  }
+  throw new Error(
+    "A Hivemind market dimension carries an unknown kind.",
+  );
+}
+
+function parseOutcome(raw: unknown): TruthcoinMarketOutcome {
+  const record = raw as Record<string, unknown>;
+  return {
+    outcome_index: truthcoinNumber(
+      record.outcome_index,
+      "outcome index",
+    ),
+    label: truthcoinString(record.label, "outcome label"),
+    price: truthcoinNumber(record.price, "outcome price"),
+    volume_sats: truthcoinNumber(record.volume_sats, "outcome volume"),
+    full_state_index: truthcoinNumber(
+      record.full_state_index,
+      "outcome state index",
+    ),
+    coordinates: Array.isArray(record.coordinates)
+      ? record.coordinates.map((coordinate) =>
+          truthcoinNumber(coordinate, "outcome coordinate"),
+        )
+      : [],
+  };
+}
+
+function parseResolution(raw: unknown): TruthcoinMarketResolution {
+  const record = raw as Record<string, unknown>;
+  if (!Array.isArray(record.winning_outcomes)) {
+    throw new Error(
+      "A Hivemind market resolution carries no winning outcomes.",
+    );
+  }
+  return {
+    winning_outcomes: record.winning_outcomes.map(parseOutcome),
+    summary: truthcoinString(record.summary, "market resolution summary"),
+  };
+}
+
+function parseMarketDetail(raw: unknown): TruthcoinMarketDetail {
+  const record = raw as Record<string, unknown>;
+  return {
+    market_id: truthcoinString(record.market_id, "market record id"),
+    title: truthcoinString(record.title, "market record title"),
+    description:
+      typeof record.description === "string" ? record.description : "",
+    tags: Array.isArray(record.tags)
+      ? record.tags.filter(
+          (tag): tag is string => typeof tag === "string",
+        )
+      : [],
+    creator_address: truthcoinString(
+      record.creator_address,
+      "market creator address",
+    ),
+    created_at_height: truthcoinNumber(
+      record.created_at_height,
+      "market record created height",
+    ),
+    expires_at_height:
+      typeof record.expires_at_height === "number"
+        ? record.expires_at_height
+        : null,
+    dimensions: Array.isArray(record.dimensions)
+      ? record.dimensions.map((dimension) => {
+          const dimRecord = dimension as Record<string, unknown>;
+          return {
+            dimension_index: truthcoinNumber(
+              dimRecord.dimension_index,
+              "dimension index",
+            ),
+            decision_id: truthcoinString(
+              dimRecord.decision_id,
+              "dimension decision id",
+            ),
+            name:
+              typeof dimRecord.name === "string" ? dimRecord.name : "",
+            kind: parseDimensionKind(dimRecord.kind),
+          };
+        })
+      : [],
+    outcomes: Array.isArray(record.outcomes)
+      ? record.outcomes.map(parseOutcome)
+      : [],
+    state: truthcoinString(record.state, "market record state"),
+    beta: truthcoinNumber(record.beta, "market beta"),
+    liquidity_base_sats: truthcoinNumber(
+      record.liquidity_base_sats,
+      "market liquidity base",
+    ),
+    treasury_sats: truthcoinNumber(
+      record.treasury_sats,
+      "market treasury",
+    ),
+    total_volume_sats: truthcoinNumber(
+      record.total_volume_sats,
+      "market total volume",
+    ),
+    trading_fee_rate: truthcoinNumber(
+      record.trading_fee_rate,
+      "market trading fee rate",
+    ),
+    step_fee_sats: truthcoinNumber(
+      record.step_fee_sats,
+      "market step fee",
+    ),
+    resolution:
+      record.resolution !== null && record.resolution !== undefined
+        ? parseResolution(record.resolution)
+        : null,
+  };
+}
+
+/** Every market on the chain (market_list) — trading and settled. */
+export async function getTruthcoinMarkets(): Promise<
+  TruthcoinMarketSummary[]
+> {
+  const raw = await truthcoinRpc<unknown[]>("market_list", []);
+  if (!Array.isArray(raw)) {
+    throw new Error("The Hivemind node returned a non-array market list.");
+  }
+  return raw.map(parseMarketSummary);
+}
+
+/** One market in full (market_get) — dimensions, outcomes, fees,
+ * resolution. */
+export async function getTruthcoinMarket(
+  marketId: string,
+): Promise<TruthcoinMarketDetail> {
+  const raw = await truthcoinRpc<unknown>("market_get", [marketId]);
+  return parseMarketDetail(raw);
+}
+
+/** The votecoin portfolio for one address (market_positions). An empty
+ * positions list is an honest empty portfolio, not an error. */
+export async function getTruthcoinPositions(
+  address: string,
+): Promise<TruthcoinPositions> {
+  const raw = await truthcoinRpc<unknown>("market_positions", [address]);
+  const record = raw as Record<string, unknown>;
+  return {
+    address: truthcoinString(record.address, "positions record address"),
+    positions: Array.isArray(record.positions)
+      ? record.positions.map((position) => {
+          const posRecord = position as Record<string, unknown>;
+          return {
+            market_id: truthcoinString(
+              posRecord.market_id,
+              "position market id",
+            ),
+            outcome_index: truthcoinNumber(
+              posRecord.outcome_index,
+              "position outcome index",
+            ),
+            outcome_name: truthcoinString(
+              posRecord.outcome_name,
+              "position outcome name",
+            ),
+            shares: truthcoinNumber(posRecord.shares, "position shares"),
+            avg_purchase_price: truthcoinNumber(
+              posRecord.avg_purchase_price,
+              "position purchase price",
+            ),
+            current_price: truthcoinNumber(
+              posRecord.current_price,
+              "position current price",
+            ),
+            current_value: truthcoinNumber(
+              posRecord.current_value,
+              "position current value",
+            ),
+            unrealized_pnl: truthcoinNumber(
+              posRecord.unrealized_pnl,
+              "position unrealized pnl",
+            ),
+            cost_basis: truthcoinNumber(
+              posRecord.cost_basis,
+              "position cost basis",
+            ),
+          };
+        })
+      : [],
+    total_value: truthcoinNumber(
+      record.total_value,
+      "positions record total value",
+    ),
+    total_cost_basis: truthcoinNumber(
+      record.total_cost_basis,
+      "positions record total cost basis",
+    ),
+    total_unrealized_pnl: truthcoinNumber(
+      record.total_unrealized_pnl,
+      "positions record total pnl",
+    ),
+    active_markets: truthcoinNumber(
+      record.active_markets,
+      "positions record active markets",
+    ),
+    last_updated_height: truthcoinNumber(
+      record.last_updated_height,
+      "positions record updated height",
+    ),
+  };
+}
+
+/** The address's votecoin balance (votecoin_balance — a plain sats
+ * number; DISTINCT from the market position value: an address can hold
+ * positions while this reads 0, live-verified 2026-12-19). */
+export async function getTruthcoinVotecoinBalance(
+  address: string,
+): Promise<number> {
+  return truthcoinRpc<number>("votecoin_balance", [address]);
+}
+
+/** The chain's voting-period status (decision_status). */
+export async function getTruthcoinDecisionStatus(): Promise<TruthcoinDecisionStatus> {
+  const raw = await truthcoinRpc<unknown>("decision_status", []);
+  const record = raw as Record<string, unknown>;
+  return {
+    is_testing_mode: record.is_testing_mode === true,
+    blocks_per_period: truthcoinNumber(
+      record.blocks_per_period,
+      "decision status blocks per period",
+    ),
+    current_period: truthcoinNumber(
+      record.current_period,
+      "decision status current period",
+    ),
+    current_period_name: truthcoinString(
+      record.current_period_name,
+      "decision status period name",
+    ),
+  };
+}
+
+/** The oracle decision records (decision_list — bookkeeping shells with
+ * `decision: null` until the oracle layer finalizes them). */
+export async function getTruthcoinDecisionList(): Promise<
+  TruthcoinDecisionRecord[]
+> {
+  const raw = await truthcoinRpc<unknown[]>("decision_list", []);
+  if (!Array.isArray(raw)) {
+    throw new Error("The Hivemind node returned a non-array decision list.");
+  }
+  return raw.map((entry) => {
+    const record = entry as Record<string, unknown>;
+    return {
+      decision_id_hex: truthcoinString(
+        record.decision_id_hex,
+        "decision record id",
+      ),
+      period_index: truthcoinNumber(
+        record.period_index,
+        "decision record period",
+      ),
+      decision_index: truthcoinNumber(
+        record.decision_index,
+        "decision record index",
+      ),
+      state: truthcoinString(record.state, "decision record state"),
+      decision: record.decision ?? null,
+    };
+  });
+}

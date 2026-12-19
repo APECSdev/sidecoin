@@ -25,6 +25,7 @@ import {
 } from "../alpha";
 
 const mockGoBack = jest.fn();
+const mockNavigate = jest.fn();
 let mockPlatformId = "thunder";
 // The stored wallet's network (default mainnet so every existing test is
 // untouched; the truthcoin tests flip it to signet — the chain is
@@ -32,7 +33,7 @@ let mockPlatformId = "thunder";
 let mockWalletNetwork: string = "mainnet";
 
 jest.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ goBack: mockGoBack, navigate: jest.fn() }),
+  useNavigation: () => ({ goBack: mockGoBack, navigate: mockNavigate }),
   useRoute: () => ({ params: { platformId: mockPlatformId } }),
   // PlatformDetailScreen opens/closes its Alpha drain session from
   // useFocusEffect; the gate tests drive the meter directly instead.
@@ -207,6 +208,84 @@ jest.mock("../api", () => ({
     totalSats: address === "TMCi4dtasbUgeyxcbAFQ682rUxp" ? 20000000n : 0n,
   })),
   getTruthcoinBlockCount: jest.fn(async () => 3043),
+  // The market UI arc (2026-12-19) — the PUBLIC market reads, fixtures
+  // captured LIVE from the relaunched 1.0.1 chain (2026-12-19; receipts
+  // in HANDOFF-SIDECOIN-20261219-HIVEMIND-RELAUNCH-MARKETS-LIVE.md): two
+  // trading markets (the top-volume one + the category test), one settled
+  // market (the QA resolution), the Period-9 decision status, a decision
+  // shell, and the golden index-1 address holding a populated two-position
+  // portfolio (the live creator shape).
+  getTruthcoinMarkets: jest.fn(async () => [
+    {
+      market_id: "f2604c239f8c",
+      title: "Is Coinholio a Gey perma bear ?",
+      description:
+        "This market resolves to GEEEYYYY if Coinholion is a gey perma bear on Jan 1st 2027",
+      outcome_count: 2,
+      state: "trading",
+      volume_sats: 509000001,
+      created_at_height: 327,
+    },
+    {
+      market_id: "033f91d0b6ba",
+      title: "SIGNET TEST: Which test option will be picked?",
+      description:
+        "Signet feature test only, made to check that category markets work in Truthcoin.",
+      outcome_count: 3,
+      state: "trading",
+      volume_sats: 3380,
+      created_at_height: 314,
+    },
+    {
+      market_id: "15d34465707e",
+      title: "QA: BTC above 100k on 1 Jan 2027?",
+      description: "QA market.",
+      outcome_count: 2,
+      state: "settled",
+      volume_sats: 7,
+      created_at_height: 311,
+    },
+  ]),
+  getTruthcoinDecisionStatus: jest.fn(async () => ({
+    is_testing_mode: false,
+    blocks_per_period: 0,
+    current_period: 9,
+    current_period_name: "Period 9",
+  })),
+  getTruthcoinDecisionList: jest.fn(async () => [
+    {
+      decision_id_hex: "80090003",
+      period_index: 9,
+      decision_index: 3,
+      state: "Created",
+      decision: null,
+    },
+  ]),
+  getTruthcoinPositions: jest.fn(async (address: string) => ({
+    address,
+    positions:
+      address === "TMCi4dtasbUgeyxcbAFQ682rUxp"
+        ? [
+            {
+              market_id: "f2604c239f8c",
+              outcome_index: 1,
+              outcome_name: "Outcome 1: [1]",
+              shares: 20000,
+              avg_purchase_price: 0.01777790118463229,
+              current_price: 0.01777790118463229,
+              current_value: 355.5580236926458,
+              unrealized_pnl: 0,
+              cost_basis: 355.5580236926458,
+            },
+          ]
+        : [],
+    total_value: address === "TMCi4dtasbUgeyxcbAFQ682rUxp" ? 355.5580236926458 : 0,
+    total_cost_basis: address === "TMCi4dtasbUgeyxcbAFQ682rUxp" ? 355.5580236926458 : 0,
+    total_unrealized_pnl: 0,
+    active_markets: address === "TMCi4dtasbUgeyxcbAFQ682rUxp" ? 1 : 0,
+    last_updated_height: 345,
+  })),
+  getTruthcoinVotecoinBalance: jest.fn(async () => 0),
 }));
 
 // The Flush service (receive + M5 deposit) — mocked like the Thunder one.
@@ -795,8 +874,11 @@ describe("PlatformDetailScreen", () => {
     expect(flat).toContain("3043");
     expect(flat).toContain("Live signet chain");
     expect(flat).toContain("Unspent coins at your address");
-    // The market layer stays honest placeholders until its UI arc ships.
-    expect(flat).toContain("market discovery");
+    // The market UI arc is LIVE (2026-12-19): the Markets + Decisions tiles
+    // read the relaunched chain — 2 trading of 3 mocked markets, and the
+    // current voting period from decision_status.
+    expect(flat).toContain("live trading · 3 on chain");
+    expect(flat).toContain("Period 9");
   });
 
   it("reviews then broadcasts a truthcoin M5 deposit (two explicit steps)", async () => {
@@ -874,5 +956,92 @@ describe("PlatformDetailScreen", () => {
     const text = tree && !Array.isArray(tree) ? treeText(tree) : "";
     expect(text).toContain("Hivemind is signet-only");
     expect(text).toContain("switch to Signet in Settings first");
+  });
+
+  // -------------------------------------------------------------------
+  // Hivemind market UI arc (2026-12-19) — the live Markets / Positions /
+  // Decisions tabs, the overview browse CTA, and the market-detail
+  // drill-down navigation.
+  // -------------------------------------------------------------------
+
+  it("opens the live Markets tab from the overview CTA and renders the market cards", async () => {
+    mockPlatformId = "truthcoin";
+    mockWalletNetwork = "signet";
+    mockNavigate.mockClear();
+    const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
+    for (let i = 0; i < 6; i++) await act(async () => {});
+
+    // The overview card is REAL now (the dead Start-workflow card is
+    // retired for truthcoin) — the CTA switches to the Markets tab.
+    fireEvent.press(getByTestId("truthcoin-browse-markets"));
+    await act(async () => {});
+
+    const tree = toJSON();
+    const text = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(text).toContain("Prediction markets");
+    expect(text).toContain("Is Coinholio a Gey perma bear ?");
+    // Trading markets sort first (volume desc), settled last.
+    expect(text).toContain("Trading · height 327");
+    expect(text).toContain("Settled · height 311");
+    expect(text.indexOf("Trading · height 327")).toBeLessThan(
+      text.indexOf("Settled · height 311"),
+    );
+  });
+
+  it("navigates a market card to the market-detail route", async () => {
+    mockPlatformId = "truthcoin";
+    mockWalletNetwork = "signet";
+    mockNavigate.mockClear();
+    const { getByTestId } = render(<PlatformDetailScreen />);
+    for (let i = 0; i < 6; i++) await act(async () => {});
+
+    fireEvent.press(getByTestId("platform-menu-button"));
+    fireEvent.press(getByTestId("platform-menu-markets"));
+    await act(async () => {});
+
+    fireEvent.press(getByTestId("truthcoin-market-card-f2604c239f8c"));
+    await act(async () => {});
+    expect(mockNavigate).toHaveBeenCalledWith("market-detail", {
+      marketId: "f2604c239f8c",
+    });
+  });
+
+  it("renders the votecoin portfolio on the Positions tab", async () => {
+    mockPlatformId = "truthcoin";
+    mockWalletNetwork = "signet";
+    const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
+    for (let i = 0; i < 6; i++) await act(async () => {});
+
+    fireEvent.press(getByTestId("platform-menu-button"));
+    fireEvent.press(getByTestId("platform-menu-positions"));
+    await act(async () => {});
+
+    const tree = toJSON();
+    const text = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(text).toContain("Your votecoin portfolio");
+    // The golden index-1 address holds the populated fixture: one active
+    // market, 20,000 shares (the live creator-position shape).
+    expect(text).toContain("1 active market");
+    // toLocaleString renders the share count with commas.
+    expect(text).toContain("20,000 shares");
+    expect(text).toContain("Outcome 1: [1]");
+  });
+
+  it("renders the voting period and decision shells on the Decisions tab", async () => {
+    mockPlatformId = "truthcoin";
+    mockWalletNetwork = "signet";
+    const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
+    for (let i = 0; i < 6; i++) await act(async () => {});
+
+    fireEvent.press(getByTestId("platform-menu-button"));
+    fireEvent.press(getByTestId("platform-menu-decisions"));
+    await act(async () => {});
+
+    const tree = toJSON();
+    const text = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(text).toContain("Oracle decisions");
+    expect(text).toContain("Period 9 (period 9)");
+    expect(text).toContain("80090003 · Created");
+    expect(text).toContain("1 decision record");
   });
 });
