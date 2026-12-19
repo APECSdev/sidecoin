@@ -451,7 +451,7 @@ function bincodeOutPointSize(out: TruthcoinOutPoint): bigint {
   return 4n /* u32 enum tag */ + BigInt(fieldBytes);
 }
 
-function bincodeDataSize(dataOrdinal: number, dataFieldsBorshLen: number): bigint {
+function bincodeDataSize(dataFieldsBorshLen: number): bigint {
   return 1n /* Option tag */ + 4n /* u32 enum tag */ + BigInt(dataFieldsBorshLen);
 }
 
@@ -481,7 +481,7 @@ export function ballotMinFeeSats(
     : 0n;
   const dataFields =
     20n + /* voter */ 4n + /* period */ (isReveal ? 32n /* salt */ + votesSize : 32n /* commitment */);
-  const dataSize = bincodeDataSize(isReveal ? 4 : 3, Number(dataFields));
+  const dataSize = bincodeDataSize(Number(dataFields));
   const body = inputsSize + outputsSize + dataSize;
   const authorizations =
     BigInt(nInputs) + (hasActorProof ? 1n : 0n);
@@ -635,7 +635,7 @@ export function buildSubmitBallot(args: BuildBallotArgs): SealedBallotBuild {
   };
   const canonical = canonicalBytes(plan);
 
-  const authorizations = chosen.map((coin) =>
+  const authorizations = chosen.map(() =>
     authorizationJson(canonical, fundingKey),
   );
   const actorProof = authorizationJson(canonical, voterKey);
@@ -736,7 +736,7 @@ export function buildRevealBallot(args: BuildRevealArgs): RevealBallotBuild {
   };
   const canonical = canonicalBytes(plan);
 
-  const authorizations = chosen.map((coin) =>
+  const authorizations = chosen.map(() =>
     authorizationJson(canonical, fundingKey),
   );
   const actorProof = authorizationJson(canonical, voterKey);
