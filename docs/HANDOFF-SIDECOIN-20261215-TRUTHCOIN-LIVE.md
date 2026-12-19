@@ -4,6 +4,13 @@
 > read path + client surfaces) is COMPLETE — adapter route, dedicated
 > hostname, wallet + mobile surfaces all live. Full receipts in
 > docs/HANDOFF-SIDECOIN-20261215-HIVEMIND-UI-SESSIONEND.md.
+>
+> STATUS 2026-12-19: the chain described below (the 3096-block chain,
+> the sha-de1aa6f image, the node.signet.drivechain.info seed) was
+> RELAUNCHED under node 1.0.1 — the pre-relaunch network is DEAD and the
+> old seed speaks a dead protocol. The CTIP/deposit receipts below are
+> pre-relaunch history; the relaunched chain re-ingested the owner's
+> credit. See docs/HANDOFF-SIDECOIN-20261219-HIVEMIND-RELAUNCH-MARKETS-LIVE.md.
 
 Owner ask 2026-12-15: "Hivemind (aka Truthcoin) should be going live soon
 — review and confirm if its CTIP is now available; if so, what do we need

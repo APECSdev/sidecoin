@@ -1,5 +1,12 @@
 # Handoff — session end 2026-12-15 (second session: HIVEMIND balance read + UI/UX pass + versioning rule) — READ THIS FIRST
 
+> STATUS 2026-12-19: the chain this doc describes was RELAUNCHED — the
+> "ZERO real markets" honest-absence in §5 below is SUPERSEDED (15 live
+> markets verified through the adapter), the node was upgraded to the
+> official 1.0.1 release, and the client parsers follow the 1.0.1 wire
+> (commit bbd141e). Full receipts:
+> docs/HANDOFF-SIDECOIN-20261219-HIVEMIND-RELAUNCH-MARKETS-LIVE.md.
+
 This session completed the PREVIOUS session's mission (the Hivemind
 balance-read path — see HANDOFF-SIDECOIN-20261215-SESSIONEND.md, now
 DONE) and then ran an owner-directed UI/UX pass over the mobile

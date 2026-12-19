@@ -1964,6 +1964,10 @@ STATE (all live-verified):
   design; the "Q2 Y2014" voting-period label is the node's
   period_to_name bookkeeping (genesis anchored in Bitcoin's 2009 era),
   not a real-world date.
+  [SUPERSEDED 2026-12-19: the chain RELAUNCHED under node 1.0.1 — the
+  view above was a DEAD pre-relaunch chain. 15 REAL MARKETS are live,
+  adapter-verified; the relaunched chain runs DAILY "Period N" voting
+  periods. See the 2026-12-19 addendum + its handoff doc.]
 
 NEXT (in order): owner restores the seed on the phone (the Hivemind
 balance card then reads the real credit; any other seed reads an honest
@@ -1971,6 +1975,9 @@ balance card then reads the real credit; any other seed reads an honest
 allowlists the reads) → zz-* harness drift cleanup → the showcase
 video RE-CAPTURE (this session's card redesign changed the Platforms
 hub + BitNames + Hivemind screens the video features).
+[2026-12-19: the market-UI condition is MET — the arc awaits the owner's
+GO, mobile first; the balance card works (parser fix bbd141e); the video
+re-capture is now doubly due.]
 
 --- OPERATIONAL ADDENDUM — session end 2026-12-15, THIRD session (the DENSITY LAW + owner UI rounds) ---
 
@@ -2021,3 +2028,70 @@ rows, scanner chrome, and internal vertical rhythm are NOT the two
 levels. AUDIT DISCIPLINE: enumerate a style class COMPLETELY (map
 every hit to its style block name) — truncated greps silently skip
 whole files; that truncation is why the first sweep missed components/.
+
+--- OPERATIONAL ADDENDUM — 2026-12-19: the HIVEMIND chain RELAUNCHED (node 1.0.1) — LIVE MARKETS, node upgrade, wire fix (session end) ---
+
+FULL HANDOFF: read docs/HANDOFF-SIDECOIN-20261219-HIVEMIND-RELAUNCH-MARKETS-LIVE.md
+FIRST in every Hivemind/Truthcoin session. It supersedes the 2026-12-15
+"ZERO real markets" honest-absence and carries all receipts: the
+forensics, the node swap, the 15-market table, the 1.0.1 wire changes,
+and the security posture.
+
+THE HEADLINE (owner confirmed right, markets live): the Truthcoin
+signet network RELAUNCHED 2026-12-16 under node 1.0.1 (new protocol,
+new seed signet.ecash.eu.com, fresh ~409-block chain, DAILY voting
+periods). Our node — and every read through it, including the
+"market_list → []" I reported earlier this session — was stranded on
+the DEAD pre-relaunch chain (last block 3095, mainchain anchor 3409,
+2026-12-16 03:40 UTC). 15 REAL MARKETS are live and verified through
+the PUBLIC adapter (14 trading + 1 settled, volumes to 509M sats; the
+wECX market prices Yes/No at ~0.499). The owner's 0.20 ECX credit was
+RE-INGESTED by the relaunch and reads correctly end-to-end.
+
+THE NODE SWAP (orch-1, zero builds — the official release binary):
+old container STOPPED + RENAMED truthcoin-old-de1aa6f (archive/
+rollback; its datadir holds the dead-chain state). New container
+`truthcoin` = ubuntu:24.04 + the SHA256SUMS-verified 1.0.1 binary
+(releases.ecash.com/L2-S13-Truthcoin/stable/1.0.1, built from master
+7cedda2), fresh datadir /root/signet-stack/data/truthcoin-node-v101,
+Cmd: --network signet --mainchain-grpc-url http://172.18.0.1:50052
+--rpc-addr 0.0.0.0:6013 --private-rpc-addr 127.0.0.1:6015 --datadir
+/data --add-peer signet.ecash.eu.com:4013 --headless (1.0.1 renamed the
+CLI flags). Same container name + ports → caddy sidecar + CF tunnel +
+adapter unchanged. Resynced genesis→tip in under a minute. The seed
+dialer was repointed at signet.ecash.eu.com:4013; NEVER dial the old
+seed (node.signet.drivechain.info) again — it speaks the dead protocol.
+
+SECURITY (better than before, all live-probed): node 1.0.1 splits the
+RPC — public 6013 serves READS only (transfer/withdraw = method-not-
+found there), wallet methods live on the container-internal
+127.0.0.1:6015 behind a Bearer cookie (/data/.cookie on the host
+bind). The adapter's 22-method allowlist is unchanged and remains the
+internet boundary (transfer/market_create → 403 through
+sidecoin.app/v1/truthcoin). All 22 allowlisted reads exist on 1.0.1.
+
+THE 1.0.1 WIRE + THE CLIENT FIX (commit bbd141e, CI green, deploy-
+wallet PUBLISHED): list_utxos transparent coins serialize as
+output.content.Value (was BitcoinSats), Coinbase outpoints {txid, vout}
+(was {merkle_root, vout}), Payout outpoints {hash, vout} are new, memo
+is gone, and market-pool records (MarketFunds/ListingFees/Withdrawal/
+UnsuccessfulWithdrawal — 37 of 110 live records) ride the same list.
+Both wallet parsers (web + mobile, 1:1) now read Value with BitcoinSats
+kept as fallback, render the new outpoints, and SKIP the known
+market-pool types; the crash-on-unknown-shape discipline is kept. The
+wallet's Hivemind suite carries live-verified fixtures.
+
+OWNER ORDERS THIS SESSION (standing): withdrawal NOT a concern at this
+time · mobile-first, desktop Truthcoin surface NOT ordered · the
+"market UI only when real markets exist" condition is MET — the mobile
+market UI arc awaits the owner's explicit GO (all reads already
+allowlisted; shapes in the handoff §3).
+
+WATCH ITEMS: the drivechain.dev registry STILL pins the dead image +
+dead seed (ghcr images are ABANDONED — latest is 2026-11-28;
+releases.ecash.com/L2-S13-Truthcoin is the artifact home for upgrades)
+· truthcoin.signet.drivechain.info vhost mid-deployment (hangs; L2L's
+coming public surface) · phone seed restore still pending (the balance
+card now WORKS; it reads the real credit once the seed is back) · the
+showcase video re-capture is now DOUBLY due · zz-* harness cleanup
+still queued.

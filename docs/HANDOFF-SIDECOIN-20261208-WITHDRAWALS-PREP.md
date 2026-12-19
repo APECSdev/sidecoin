@@ -1,5 +1,15 @@
 # Handoff — Withdrawals session prep (written 2026-12-07 evening, owner order: "start preparing for the next session WITHDRAWALS")
 
+> STATUS 2026-12-19: the slot-13 CTIP facts below (and every Truthcoin
+> chain state in this doc) are PRE-RELAUNCH history — the chain relaunched
+> 2026-12-16 under node 1.0.1; re-read the LIVE CTIP at session time via
+> POST /v1/enforcer/ctip {"network":"signet","sidechainNumber":13}.
+> The withdrawal surface facts (the node's create_withdrawal RPC) survive;
+> the chain receipts do not. See
+> docs/HANDOFF-SIDECOIN-20261219-HIVEMIND-RELAUNCH-MARKETS-LIVE.md.
+> Withdrawal remains NOT ORDERED (owner, 2026-12-19: "NOT concerned
+> about withdrawal at this time").
+
 Read this FIRST in the withdrawals session. It carries the owner's confirmed
 decisions, the live-verified ecash.exchange review, the liquidity map, and
 the native-withdrawal plan of record.
