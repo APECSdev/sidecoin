@@ -44,6 +44,12 @@ jest.mock("../truthcoin/service", () => ({
     depositString: "s13_TMCi4dtasbUgeyxcbAFQ682rUxp_7ef0ed",
     index: 1,
   })),
+  // The REAL index-0 trader address for the fixture mnemonic (positions
+  // live there, never at the index-1 receive address — the first live
+  // trade proved it).
+  truthcoinTraderAddress: jest.fn(
+    () => "3YnVG4jVEYvX5NSextxCqV9VE11n",
+  ),
 }));
 
 // The live-verified market_get shape for the top-volume binary market —
@@ -271,6 +277,14 @@ describe("MarketDetailScreen", () => {
     // The wallet's position in THIS market (the fixture's positions include
     // f2604c239f8c): shares + price render (toLocaleString commas).
     expect(flat).toContain("1,000,000 shares");
+
+    // The position card queries the TRADER identity (index-0 voter
+    // address), never the index-1 receive address — live-proven by the
+    // first trade: shares landed at the trader, the receive address
+    // honestly reads none.
+    expect(jest.requireMock("../api").getTruthcoinPositions).toHaveBeenCalledWith(
+      "3YnVG4jVEYvX5NSextxCqV9VE11n",
+    );
   });
 
   it("parses + renders the live CATEGORY market (11 options, no unknown-kind crash)", async () => {

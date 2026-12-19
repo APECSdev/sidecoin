@@ -32,7 +32,10 @@ import {
   type TruthcoinMarketDetail,
   type TruthcoinPosition,
 } from "../api";
-import { truthcoinReceiveAddress } from "../truthcoin/service";
+import {
+  truthcoinReceiveAddress,
+  truthcoinTraderAddress,
+} from "../truthcoin/service";
 import { loadWallet } from "../keystore";
 import {
   quotePositionMove,
@@ -202,8 +205,11 @@ export function MarketDetailScreen(): React.JSX.Element {
           if (!cancelled) setPosition(null);
           return;
         }
-        const receive = truthcoinReceiveAddress(wallet.mnemonic);
-        const positions = await getTruthcoinPositions(receive.address);
+        // Positions live at the TRADER identity (index-0 voter address),
+        // not the index-1 receive address — the chain books the share
+        // account at the Trade.trader (live-proven on the first trade).
+        const trader = truthcoinTraderAddress(wallet.mnemonic);
+        const positions = await getTruthcoinPositions(trader);
         if (cancelled) return;
         setPosition(
           positions.positions.find((p) => p.market_id === marketId) ??

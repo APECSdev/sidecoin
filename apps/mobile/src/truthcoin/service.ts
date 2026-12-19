@@ -80,6 +80,20 @@ export function truthcoinReceiveAddress(mnemonic: string): {
   };
 }
 
+/**
+ * The wallet's Hivemind TRADER identity — the reserved index-0 voter
+ * address. Share positions and trade change coins land at THIS address
+ * (the Trade.trader; the chain books the share account + mints the
+ * Payout change there — live-proven on the first trade 2026-12-19),
+ * never at the index-1 receive address.
+ */
+export function truthcoinTraderAddress(mnemonic: string): string {
+  return truthcoin.deriveTruthcoinSigningKey(
+    mnemonic,
+    truthcoin.TRUTHCOIN_VOTER_ADDRESS_INDEX,
+  ).address;
+}
+
 export interface TruthcoinDepositBuild {
   network: L1Network;
   l2Address: string;
