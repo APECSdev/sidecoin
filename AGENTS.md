@@ -2188,3 +2188,37 @@ tmp/truthcoin-review/truthcoin-dc; receipts in the handoff §9):
   exists; -32001 cookie-guard class for writes needs re-probing after
   the 1.0.1 split — the adapter allowlist + the node's own public/
   private split are BOTH security boundaries to re-verify live).
+
+--- OPERATIONAL ADDENDUM — 2026-12-19 THIRD session (the VOTING arc SHIPPED · trading still the release gate) ---
+
+THE VOTING ARC IS WIRED + LIVE ON THE PHONE (all CI green, run
+50438354443; the adapter door deployed + live-probed; the full record
+in the handoff §10): the mobile wallet builds, signs (frost-
+ristretto255 over borsh-canonical) and submits Hivemind commit/reveal
+ballots CLIENT-SIDE through the adapter's newly-opened submit_transaction
+door (the single write method; push_tx stays 403). The Decisions tab
+renders the LIVE period decisions with per-type vote controls, the
+seal/reveal flows, the on-device sealed-ballot store, and the honest
+votecoin gate. Commits: monorepo 3e4dfce + bb803ca (the TS6133 fix —
+wallet/desktop type-checkers are stricter than mobile's), adapter
+d84524c (version ddba4264).
+
+THE OPEN OWNER QUESTION: the chain's votecoin sits with the 26
+hardcoded genesis voters (20,000 each — L2L's keys, none in the
+repo); a fresh wallet's index-0 voter address reads 0 and the UI
+gates honestly. A live seal needs a genesis key or a
+TransferReputation — owner decision (handoff §10.4).
+
+RELEASE STATE: v26.12.18 remains HELD — the standing order was
+"trading BEFORE the cut"; the trading arc is source-studied + recorded
+(handoff §9) but NOT built. Voting shipped first per the owner's
+fresh order. The phone holds the vote-arc APK (20261218) for review.
+
+BOX NOTES: the release APK builds NATIVELY on the box (JDK
+/usr/lib/jvm + ANDROID_HOME=/opt/android-sdk) — the node:22 container
+approach fails (host-JDK glibc mismatch + gradle variant resolution);
+51 s incremental. Shared changes must ALSO pass the wallet/desktop
+type-checks on the box (noUnusedParameters — CI catches what the
+mobile tsc ignores). Truthcoin values cross the bare @sidecoin/shared
+root ONLY via the `truthcoin` namespace (Metro-safe pattern) — flat
+root imports of truthcoin values do not exist.

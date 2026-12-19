@@ -384,3 +384,125 @@ JSON shape needs one live probe).
   zero-code pushes never pay a CI gate — guardian.yml now carries the
   canonical paths-ignore (this docs push is its own first proof: it
   must start NO run).
+
+---
+
+## 10. The VOTING arc — WIRED, LIVE ON THE PHONE (owner order 2026-12-19, third session: "please continue with wiring-up the VOTING")
+
+**SHIPPED (monorepo `3e4dfce` + `bb803ca`, CI green run 50438354443;
+adapter `d84524c` deployed, version ddba4264; APK 20,804,084 bytes,
+sha256 fc1bfb64…a033, installed on the Pixel 5 at held 20261218,
+walked live on-device).**
+
+The full client-ownership vote path: the mobile wallet builds, signs
+(frost-ristretto255 over the borsh-canonical tx) and submits
+commit/reveal ballots itself; the node holds no secrets and only
+validates. Every wire rule cites the v1.0.1 source of the RUNNING
+binary (upstream HEAD is a later refactor — DecisionConfig differs:
+v1.0.1 is an enum Blocks/Quarters/Seconds; Signet = Seconds{86400,
+offset 3600} → DAILY periods; reveal window = 86400/13 ≈ 6,646 s).
+
+### 10.1 The protocol facts (all v1.0.1-verified + live-probed)
+
+- **SubmitBallot {voter, voting_period, commitment}** seals; the
+  commitment = blake3 over borsh(voter20 ‖ period u32 ‖ Vec<BallotItem
+  {id[4], f64 bits}> ‖ salt32). **RevealBallot {voter, period, votes,
+  salt}** opens it; the node recomputes the commitment and must match.
+  TransactionData borsh ordinals at v1.0.1: SubmitBallot 3,
+  RevealBallot 4.
+- **Validation**: voter reputation (votecoin at the index-0 VOTER
+  address) must be non-zero; the period must have decisions in Voting
+  state; ONE ballot per voter per period; a valid ballot covers EVERY
+  standard decision (Period 10 has three: Category 80090000, Scaled
+  80090001 {5000..500000 step 10}, Binary 80090002); values follow
+  validate_normalized (binary 0/0.5/1; scaled [0,1] step-aligned or
+  the midpoint; category integer index); reveal needs the period in
+  Revealing state + the sealed ballot unrevealed.
+- **The fee**: 1 sat/B × the bincode-1.3.3 size of (inputs, outputs,
+  data) + 104 sats per authorization (inputs + actor proof) — a few
+  hundred sats, funded from the wallet's transparent coins with a
+  change output back (ballots CAN carry change; trade txs cannot).
+- **The write door is OPEN on the node's public RPC**: submit_transaction
+  (JSON) AND push_tx (bincode) both live-probed to their protocol
+  layers (no cookie guard); wallet methods are method-not-found or
+  Bearer-guarded. The ADAPTER now allows exactly ONE write method —
+  submit_transaction (push_tx stays 403) with the client-ownership
+  review recorded in the route header.
+- **The JSON payload shape (live-proven to the node's utreexo layer)**:
+  inputs [[outpoint, [32-byte array]], …] (Deposit outpoints echo as
+  "txid:vout" strings; Deposit BORSH carries the byte-REVERSED internal
+  txid); proof {targets:[], hashes:[]} — the node regenerates it
+  server-side (regenerate_proof, verified at v1.0.1); Address = base58;
+  commitment/salt = byte arrays; verifying_key = bech32m HRP "ba-svk";
+  signature = 128 hex chars (R‖z).
+- **The signature**: frost-core 3.0.0 @ ZcashFoundation/frost 0966bd1
+  single-signer default_sign over Ristretto255Sha512: k ← random, R =
+  k·G, c = SHA-512("FROST-RISTRETTO255-SHA512-v1" ‖ "chal" ‖ R ‖ V ‖
+  msg) mod ℓ (wide LE), z = k + c·x; message = 0x00 (Dst::Transaction) ‖
+  borsh-canonical tx; txid = blake3 of the same canonical bytes.
+- **The reserved voter identity**: index 0 (VOTER_ADDRESS_INDEX —
+  shared truthcoin/keys.ts, pinned since the keys arc); the wallet
+  funds the fee from its index-1 coins and the VOTER key signs the
+  actor proof (validate_actor_identity accepts input-or-actor_proof).
+
+### 10.2 What shipped where
+
+- **Shared** (packages/shared/src/sidechains/truthcoin/ballot.ts,
+  837 lines): the borsh canonical encoder, the commitment, the utreexo
+  input hash (PointedOutput), the fee model (bincode size basis), the
+  frost sign, the ba-svk bech32m codec, buildSubmitBallot /
+  buildRevealBallot (funding + change + full payload), vote-value
+  validation parity, the voter-identity helper. Byte-level test pins
+  (truthcoin-ballot.test.ts — 642-file shared suite green).
+- **Mobile** (vote.ts service + VoteSection component + the api reads +
+  the write door): the Decisions tab now renders the LIVE period
+  decisions with per-type vote controls (category options, scaled
+  real-value input normalized + step-aligned, binary no/inconclusive/
+  yes), the Seal flow (review → sign → submit → persist the sealed
+  record on-device), the Reveal flow, the sealed-ballot list, and the
+  HONEST votecoin gate. 507/507 mobile tests (45 suites).
+- **Adapter**: submit_transaction allowlisted as the single write door
+  (deployed; live-probed through sidecoin.app/v1 — a shaped dummy now
+  parses to the node's state layer, and push_tx still 403s).
+
+### 10.3 The device walk (Pixel 5, live)
+
+Platforms → Hivemind → Decisions: "ORACLE VOTING · PERIOD 10" + ACTIVE
+badge; the device's voter identity 3G86M5pdT2QVj4ziWscnXrCerYCx; the
+honest gate copy ("No votecoins at the reserved voter address — the
+chain only counts ballots of votecoin holders…"); all three Period-10
+decisions with their controls; "SEAL THE BALLOT" + the commitment-only
+copy. Screenshots OCR-verified in
+~/Downloads/APECSdev/vote-arc-review/ (01/02).
+
+### 10.4 THE OPEN OWNER QUESTION — votecoin for the live seal
+
+The chain's votecoin sits ENTIRELY with the 26 hardcoded GENESIS
+voters (lib/state/reputation.rs GENESIS_VOTERS constants — 20,000
+votecoin each, split_equally; keys belong to whoever generated them —
+L2L's signet release; no keys in the repo). A fresh wallet's index-0
+voter address reads 0 → the UI gates honestly and the chain would
+refuse the seal ("Voter has no reputation (voting rights)"). OPTIONS
+for the owner: (a) ask L2L for a genesis-voter key or a
+TransferReputation to the wallet's voter address (the keys may simply
+be documented test keys), (b) vote via a provided key directly, or
+(c) leave the feature votecoin-gated until the chain distributes
+voting rights to users. The seal+reveal loop is fully wired and
+verified short of that one chain-side fact.
+
+### 10.5 House notes from this arc
+
+- **The bare @sidecoin/shared import resolves the NAMESPACE pattern
+  for truthcoin values** (sidechains/index.ts: `truthcoinNamespace as
+  truthcoin` — Metro-safe) — flat value imports from the root DO NOT
+  exist for truthcoin (mobile jest caught it; the subpath import does
+  work). Types go through the curated flat type re-export list.
+- The wallet/desktop/explorer type-checkers run with
+  noUnusedLocals/noUnusedParameters — the mobile's does NOT; box
+  verification must include THEIR tsc for shared changes (CI caught
+  three unused params the mobile tsc ignored; fixed in bb803ca).
+- The box release build runs NATIVELY (JDK 17 at /usr/lib/jvm +
+  ANDROID_HOME=/opt/android-sdk) — the node:22 container approach
+  breaks on glibc (host JDK) and on gradle variant resolution (the
+  "No matching variant … No variants exist" class). The native run:
+  BUILD SUCCESSFUL in 51 s.
