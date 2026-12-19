@@ -165,7 +165,10 @@ jobs:
 
       - name: Run Mobile Tests
         if: matrix.platform == 'ubuntu-24.04'
-        run: pnpm --filter @sidecoin/mobile test
+        # --maxWorkers=2: the documented mitigation for the useThunderAccount
+        # cold-start timing flake (fails under the 2-core runner's parallel
+        # load; passes at 2 workers — the same pin the local runs use).
+        run: pnpm --filter @sidecoin/mobile test -- --maxWorkers=2
 
       - name: Run E2E Tests
         if: matrix.platform == 'ubuntu-24.04'
