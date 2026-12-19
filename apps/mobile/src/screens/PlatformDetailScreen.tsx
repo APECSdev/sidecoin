@@ -49,6 +49,7 @@ import {
 import { ProBadge } from "../components/pro/ProBadge";
 import { ProGate } from "../components/pro/ProGate";
 import { BitMessagesPreview } from "../components/bitnames/BitMessagesPreview";
+import { VoteSection } from "../components/truthcoin/VoteSection";
 import {
   getDrivechainSlot,
   getTruthcoinBalance,
@@ -2839,6 +2840,7 @@ export function PlatformDetailScreen(): React.JSX.Element {
 
             {selectedTab?.kind === "truthcoin-decisions" ? (
               <View style={styles.sectionColumn} testID="truthcoin-decisions-tab">
+                <VoteSection />
                 <View>
                   <Text style={styles.sectionHeading}>
                     Oracle decisions

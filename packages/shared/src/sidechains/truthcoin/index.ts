@@ -5,3 +5,4 @@
 // live (owner order 2026-12-08).
 
 export * from "./keys";
+export * from "./ballot";

@@ -286,6 +286,48 @@ jest.mock("../api", () => ({
     last_updated_height: 345,
   })),
   getTruthcoinVotecoinBalance: jest.fn(async () => 0),
+  // The vote arc (2026-12-19): the period read returns the LIVE
+  // Period-10 shape (three standard decisions — Category/Scaled/Binary,
+  // ids 80090000/01/02, daily boundaries; captured on the relaunched
+  // chain). The funding read returns the golden index-1 deposit coin
+  // (0.20 ECX); the write door returns a txid.
+  getTruthcoinVotePeriod: jest.fn(async () => ({
+    period_id: 9,
+    status: "Active",
+    start_time: 1797642000,
+    end_time: 2797728400,
+    decisions: [
+      {
+        decision_id_hex: "80090000",
+        header: "SIGNET TEST: Which test option will be picked?",
+        is_standard: true,
+        decision_type: { Category: { options: ["Option A", "Option B", "Option C"] } },
+      },
+      {
+        decision_id_hex: "80090001",
+        header:
+          "What is the Bitcoin price at the close of the period. Average between Coinbase and Binance.",
+        is_standard: true,
+        decision_type: { Scaled: { min: 5000, max: 500000, increment: 10 } },
+      },
+      {
+        decision_id_hex: "80090002",
+        header:
+          "Is bip300 ativated and usable in the heaviest Bitcoin chain by the end of the period",
+        is_standard: true,
+        decision_type: "Binary",
+      },
+    ],
+    consensus: null,
+  })),
+  getTruthcoinFundingCoins: jest.fn(async () => [
+    {
+      outpoint: { kind: "deposit", txid: "1058f9e4" + "0".repeat(56), vout: 0 },
+      address: "TMCi4dtasbUgeyxcbAFQ682rUxp",
+      valueSats: 20000000n,
+    },
+  ]),
+  submitTruthcoinTransaction: jest.fn(async () => "ab".repeat(32)),
 }));
 
 // The Flush service (receive + M5 deposit) — mocked like the Thunder one.
@@ -1043,5 +1085,37 @@ describe("PlatformDetailScreen", () => {
     expect(text).toContain("Period 9 (period 9)");
     expect(text).toContain("80090003 · Created");
     expect(text).toContain("1 decision record");
+  });
+
+  it("renders the vote section with the live period decisions and the honest votecoin gate", async () => {
+    mockPlatformId = "truthcoin";
+    mockWalletNetwork = "signet";
+    const { getByTestId, toJSON } = render(<PlatformDetailScreen />);
+    for (let i = 0; i < 6; i++) await act(async () => {});
+
+    fireEvent.press(getByTestId("platform-menu-button"));
+    fireEvent.press(getByTestId("platform-menu-decisions"));
+    for (let i = 0; i < 6; i++) await act(async () => {});
+
+    // The vote section mounted with its own card.
+    expect(getByTestId("truthcoin-vote-section")).toBeTruthy();
+
+    const tree = toJSON();
+    const text = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    // The three live Period-9 decisions render with their type controls.
+    expect(text).toContain("Oracle voting · period 9");
+    expect(text).toContain("80090000 · standard");
+    expect(text).toContain("Option A");
+    expect(text).toContain("80090002 · standard");
+    expect(text).toContain("Inconclusive");
+    expect(text).toContain("Seal the ballot");
+    // The honest gate: votecoin_balance reads 0 at the reserved voter
+    // address — the section says so and the seal button stays disabled.
+    expect(text).toContain(
+      "No votecoins at the reserved voter address",
+    );
+    expect(text).toContain(
+      "Voting needs votecoin at the voter address.",
+    );
   });
 });

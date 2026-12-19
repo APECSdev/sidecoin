@@ -71,4 +71,12 @@ export { truthcoinNamespace as truthcoin };
 export type {
   TruthcoinPrivateKey,
   TruthcoinSigningKey,
+  AuthorizationWire,
+  BallotFundingCoin,
+  BallotVoteItem,
+  FrostSignature,
+  RevealBallotBuild,
+  SealedBallotBuild,
+  TruthcoinOutPoint,
+  VoteDecisionType,
 } from "./truthcoin";

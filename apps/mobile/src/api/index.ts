@@ -20,6 +20,10 @@ import {
   type GetUtxosParams,
 } from "@sidecoin/api-client";
 import { scriptPubKeyFromAddress } from "@sidecoin/shared";
+import type {
+  BallotFundingCoin,
+  TruthcoinOutPoint,
+} from "@sidecoin/shared";
 import type { Ctip, L1TxStatus } from "@sidecoin/shared";
 
 export type {
@@ -1699,4 +1703,163 @@ export async function getTruthcoinDecisionList(): Promise<
       decision: record.decision ?? null,
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Hivemind VOTING — the oracle decision reads + the client-signed write door
+// ---------------------------------------------------------------------------
+// The vote arc (2026-12-19): the chain's two-phase commit/reveal ballots,
+// signed CLIENT-SIDE (frost-ristretto255 over the borsh-canonical tx —
+// packages/shared/src/sidechains/truthcoin/ballot.ts) and submitted via
+// the adapter's newly-opened submit_transaction door. The vote_period
+// read gives the CURRENT period's decisions (id + type + is_standard);
+// votecoin at the reserved index-0 VOTER address is the voting right.
+// The period shapes were live-captured on 2026-12-19 (Period 10: three
+// standard decisions — Category/Scaled/Binary, ids 80090000/01/02;
+// Signet periods are DAILY: start/end 86,400 s apart).
+
+/** One decision of a voting period, as vote_period reports it. */
+export interface TruthcoinPeriodDecision {
+  /** Hex of the 4-byte decision id — the ballot's decision_id_bytes. */
+  decision_id_hex: string;
+  header: string;
+  /** Whether a ballot MUST cover it (the seal validation requires every
+   * standard decision of the period). */
+  is_standard: boolean;
+  /** "Binary" | {Category: {options}} | {Scaled: {min,max,increment}} —
+   * the raw wire shape, defensively parsed. */
+  decision_type: unknown;
+}
+
+/** One voting period, as vote_period reports it. */
+export interface TruthcoinVotePeriod {
+  period_id: number;
+  /** "Active" while ballots seal; the reveal window follows the period
+   * end (Signet: 86,400/13 ≈ 6,646 s). */
+  status: string;
+  start_time: number;
+  end_time: number;
+  decisions: TruthcoinPeriodDecision[];
+  consensus: unknown;
+}
+
+/** The decisions + boundaries of one voting period (vote_period —
+ * allowlisted). */
+export async function getTruthcoinVotePeriod(
+  period: number,
+): Promise<TruthcoinVotePeriod> {
+  const raw = await truthcoinRpc<unknown>("vote_period", [period]);
+  const record = raw as Record<string, unknown>;
+  const decisions = Array.isArray(record.decisions)
+    ? record.decisions
+    : [];
+  const parsed = decisions.map((entry): TruthcoinPeriodDecision => {
+    const d = entry as Record<string, unknown>;
+    return {
+      decision_id_hex: truthcoinString(d.decision_id_hex, "period decision id"),
+      header: truthcoinString(d.header, "period decision header"),
+      is_standard: d.is_standard === true,
+      decision_type: d.decision_type ?? null,
+    };
+  });
+  return {
+    period_id: truthcoinNumber(record.period_id, "vote period id"),
+    status: truthcoinString(record.status, "vote period status"),
+    start_time: truthcoinNumber(record.start_time, "vote period start"),
+    end_time: truthcoinNumber(record.end_time, "vote period end"),
+    decisions: parsed,
+    consensus: record.consensus ?? null,
+  };
+}
+
+/**
+ * THE WRITE DOOR: submit a fully-signed Hivemind transaction
+ * (submit_transaction — the client-ownership door; the payload is built
+ * + signed by @sidecoin/shared's ballot builder, never by the adapter or
+ * the node). The node fills the utreexo proof server-side and validates
+ * everything. Returns the chain's txid.
+ */
+export async function submitTruthcoinTransaction(
+  payload: unknown,
+): Promise<string> {
+  return truthcoinRpc<string>("submit_transaction", [payload]);
+}
+
+/**
+ * The wallet-spendable transparent coins of one address in STRUCTURED
+ * form (outpoint + value), for the ballot builder's funding inputs.
+ * Same wire records as getTruthcoinUtxos, but keeping the typed
+ * outpoint the builder echoes back into the transaction. Regular
+ * outpoints (chain-tx change) are accepted alongside the
+ * deposit/coinbase/payout shapes — a sealed ballot's change coin is a
+ * Regular outpoint and re-spends it as funding.
+ */
+export async function getTruthcoinFundingCoins(
+  address: string,
+): Promise<BallotFundingCoin[]> {
+  const raw = await truthcoinRpc<unknown[]>("list_utxos", []);
+  if (!Array.isArray(raw)) {
+    throw new Error("The Hivemind node returned a non-array coin set.");
+  }
+  const coins: BallotFundingCoin[] = [];
+  for (const entry of raw) {
+    const record = entry as {
+      outpoint?: Record<string, unknown>;
+      output?: { address?: unknown; content?: unknown };
+    };
+    const outAddress = record.output?.address;
+    if (outAddress !== address) continue;
+    const content = record.output?.content as
+      | { Value?: unknown; BitcoinSats?: unknown }
+      | undefined;
+    const sats = content?.Value ?? content?.BitcoinSats;
+    if (typeof sats !== "number" || !Number.isSafeInteger(sats) || sats < 0) {
+      // Non-value coins (market pools, fees, withdrawals) are not
+      // wallet funding; anything malformed is skipped here (the balance
+      // reader still throws on it).
+      continue;
+    }
+    const outpoint = parseTruthcoinOutPoint(record.outpoint);
+    if (outpoint) {
+      coins.push({ outpoint, address, valueSats: BigInt(sats) });
+    }
+  }
+  return coins;
+}
+
+/** Parse one list_utxos outpoint record into the builder's typed shape.
+ * Returns null for the non-spendable variants (market funds, listing
+ * fees, withdrawals). */
+function parseTruthcoinOutPoint(
+  record: Record<string, unknown> | undefined,
+): TruthcoinOutPoint | null {
+  if (!record) return null;
+  if (typeof record.Deposit === "string") {
+    // bitcoin::OutPoint serializes as "txid:vout"
+    const [txid, voutStr] = record.Deposit.split(":");
+    const vout = Number(voutStr);
+    if (!/^[0-9a-fA-F]{64}$/.test(txid ?? "") || !Number.isInteger(vout)) {
+      return null;
+    }
+    return { kind: "deposit", txid: txid.toLowerCase(), vout };
+  }
+  const coinbase = record.Coinbase as { txid?: unknown; vout?: unknown } | undefined;
+  if (coinbase && typeof coinbase.txid === "string") {
+    const vout = Number(coinbase.vout);
+    if (!Number.isInteger(vout)) return null;
+    return { kind: "coinbase", txid: coinbase.txid, vout };
+  }
+  const regular = record.Regular as { txid?: unknown; vout?: unknown } | undefined;
+  if (regular && typeof regular.txid === "string") {
+    const vout = Number(regular.vout);
+    if (!Number.isInteger(vout)) return null;
+    return { kind: "regular", txid: regular.txid, vout };
+  }
+  const payout = record.Payout as { hash?: unknown; vout?: unknown } | undefined;
+  if (payout && typeof payout.hash === "string") {
+    const vout = Number(payout.vout);
+    if (!Number.isInteger(vout)) return null;
+    return { kind: "payout", hash: payout.hash, vout };
+  }
+  return null;
 }
