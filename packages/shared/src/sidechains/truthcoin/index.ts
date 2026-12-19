@@ -6,3 +6,4 @@
 
 export * from "./keys";
 export * from "./ballot";
+export * from "./trade";

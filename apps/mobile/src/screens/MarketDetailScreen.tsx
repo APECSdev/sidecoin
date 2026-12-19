@@ -34,6 +34,10 @@ import {
 } from "../api";
 import { truthcoinReceiveAddress } from "../truthcoin/service";
 import { loadWallet } from "../keystore";
+import {
+  quotePositionMove,
+  takePosition,
+} from "../truthcoin/trade";
 import type { RootStackParamList } from "../navigation/types";
 import { ECASH, GRAY, ROLES } from "../theme/colors";
 import { CARD_INSET, SCREEN_GUTTER, SPACE } from "../theme/spacing";
@@ -45,8 +49,10 @@ import {
   Alert,
   Badge,
   Body,
+  Button,
   Card,
   Eyebrow,
+  Field,
   Mono,
   Muted,
   Screen,
@@ -77,6 +83,20 @@ export function MarketDetailScreen(): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [position, setPosition] = useState<TruthcoinPosition | null>(null);
 
+  // ---- The trade flow (the client-side position taker) ----
+  const [tradeOutcome, setTradeOutcome] = useState<number | null>(null);
+  const [tradeSell, setTradeSell] = useState(false);
+  const [tradeShares, setTradeShares] = useState("");
+  const [tradeQuote, setTradeQuote] = useState<{
+    buy_cost_sats: bigint;
+    sell_gross_sats: bigint;
+    fee_sats: bigint;
+    net_cost_sats: bigint;
+  } | null>(null);
+  const [tradeBusy, setTradeBusy] = useState(false);
+  const [tradeError, setTradeError] = useState<string | null>(null);
+  const [tradeReceipt, setTradeReceipt] = useState<string | null>(null);
+
   const load = useCallback(async (): Promise<void> => {
     if (!marketId) {
       setError("No market id was provided.");
@@ -98,6 +118,78 @@ export function MarketDetailScreen(): React.JSX.Element {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Live quote preview: as the user picks an outcome, a side and a share
+  // count, run the same math the chain applies (from the market's wire
+  // prices — C-invariant; the shared suite pins the exact arithmetic).
+  useEffect(() => {
+    let cancelled = false;
+    setTradeQuote(null);
+    setTradeError(null);
+    const shares = Number(tradeShares);
+    if (
+      market == null ||
+      tradeOutcome == null ||
+      tradeShares.trim() === "" ||
+      !Number.isInteger(shares) ||
+      shares === 0
+    ) {
+      return;
+    }
+    void (async () => {
+      try {
+        const quote = await quotePositionMove(market.market_id, [
+          {
+            outcome_index: tradeOutcome,
+            shares: tradeSell ? -shares : shares,
+          },
+        ]);
+        if (!cancelled) setTradeQuote(quote);
+      } catch (e) {
+        if (!cancelled) setTradeError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [market, tradeOutcome, tradeSell, tradeShares]);
+
+  /** Build + sign + submit the reviewed trade (client-side signing —
+   * the node never sees a key; refusals surface verbatim). */
+  const submitTrade = useCallback(async (): Promise<void> => {
+    if (tradeBusy || market == null || tradeOutcome == null) return;
+    const shares = Number(tradeShares);
+    if (!Number.isInteger(shares) || shares === 0) {
+      setTradeError("Enter a non-zero whole share count.");
+      return;
+    }
+    setTradeBusy(true);
+    setTradeError(null);
+    setTradeReceipt(null);
+    try {
+      const wallet = await loadWallet();
+      if (!wallet) throw new Error("No wallet on this device.");
+      const review = await takePosition({
+        mnemonic: wallet.mnemonic,
+        marketIdHex: market.market_id,
+        deltas: [
+          {
+            outcome_index: tradeOutcome,
+            shares: tradeSell ? -shares : shares,
+          },
+        ],
+      });
+      setTradeReceipt(review.txid);
+      setTradeShares("");
+      setTradeQuote(null);
+      await load(); // refresh prices + the position card
+    } catch (e) {
+      setTradeError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setTradeBusy(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tradeBusy, market, tradeOutcome, tradeSell, tradeShares, load]);
 
   // The wallet's position IN THIS MARKET, best-effort: without a stored
   // wallet the card renders its honest empty state, never an error.
@@ -270,6 +362,116 @@ export function MarketDetailScreen(): React.JSX.Element {
         </Card>
       ) : null}
 
+      {market && trading ? (
+        <Card testID="market-detail-trade">
+          <Eyebrow>Take a position</Eyebrow>
+          <Body style={styles.bodySpacing}>
+            Pick an outcome and a share count — the price moves with the
+            LMSR curve as you buy. Sells need shares you already hold.
+          </Body>
+          <View style={styles.tradeOutcomeRow}>
+            {market.outcomes.map((outcome) => (
+              <Pressable
+                key={outcome.outcome_index}
+                accessibilityRole="button"
+                testID={`trade-outcome-${outcome.outcome_index}`}
+                disabled={tradeBusy}
+                onPress={() => setTradeOutcome(outcome.outcome_index)}
+                style={[
+                  styles.tradeOutcome,
+                  tradeOutcome === outcome.outcome_index
+                    ? styles.tradeOutcomeSelected
+                    : null,
+                ]}
+              >
+                <Body>{formatProbability(outcome.price)}</Body>
+              </Pressable>
+            ))}
+          </View>
+          {market.outcomes[tradeOutcome ?? 0] ? (
+            <Muted style={styles.tradeOutcomeLabel}>
+              {market.outcomes[tradeOutcome ?? 0].label}
+            </Muted>
+          ) : null}
+          <View style={styles.tradeModeRow}>
+            <Pressable
+              accessibilityRole="button"
+              testID="trade-mode-buy"
+              disabled={tradeBusy}
+              onPress={() => setTradeSell(false)}
+              style={[
+                styles.tradeMode,
+                !tradeSell ? styles.tradeOutcomeSelected : null,
+              ]}
+            >
+              <Body>Buy</Body>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              testID="trade-mode-sell"
+              disabled={tradeBusy}
+              onPress={() => setTradeSell(true)}
+              style={[
+                styles.tradeMode,
+                tradeSell ? styles.tradeOutcomeSelected : null,
+              ]}
+            >
+              <Body>Sell</Body>
+            </Pressable>
+          </View>
+          <Field
+            label="Shares"
+            placeholder="e.g. 500"
+            value={tradeShares}
+            editable={!tradeBusy}
+            keyboardType="numeric"
+            onChangeText={setTradeShares}
+          />
+          {tradeQuote ? (
+            <View style={styles.tradeQuoteRows} testID="market-detail-trade-quote">
+              <Mono style={styles.detailRow}>
+                {tradeSell
+                  ? `Proceeds  ${tradeQuote.sell_gross_sats.toLocaleString("en-US")} sats`
+                  : `Cost  ${tradeQuote.buy_cost_sats.toLocaleString("en-US")} sats`}
+              </Mono>
+              <Mono style={styles.detailRow}>
+                Fee  {tradeQuote.fee_sats.toLocaleString("en-US")} sats
+              </Mono>
+              <Mono style={styles.detailRow}>
+                Net  {tradeQuote.net_cost_sats.toLocaleString("en-US")} sats
+                {tradeQuote.net_cost_sats < 0n ? " (you receive)" : ""}
+              </Mono>
+            </View>
+          ) : null}
+          {tradeError ? (
+            <Alert tone="error" testID="market-detail-trade-error">
+              {tradeError}
+            </Alert>
+          ) : null}
+          {tradeReceipt ? (
+            <Alert tone="success" testID="market-detail-trade-receipt">
+              Trade submitted — txid {tradeReceipt.slice(0, 12)}… The shares
+              land when the next block applies it.
+            </Alert>
+          ) : null}
+          <Button
+            label={tradeBusy ? "Signing + submitting…" : tradeSell ? "Sell shares" : "Buy shares"}
+            onPress={submitTrade}
+            disabled={
+              tradeBusy ||
+              tradeQuote == null ||
+              tradeOutcome == null ||
+              tradeShares.trim() === ""
+            }
+          />
+          <Muted style={styles.tradeNote}>
+            Signed on this device — the trade broadcasts through the
+            sidecoin.app relay; the chain prices it at block time and
+            mints your change coin.
+          </Muted>
+        </Card>
+      ) : null}
+
       {market ? (
         <Card testID="market-detail-position">
           <Eyebrow>Your position</Eyebrow>
@@ -288,9 +490,7 @@ export function MarketDetailScreen(): React.JSX.Element {
             </View>
           ) : (
             <Muted>
-              No votecoin position in this market at your Hivemind address.
-              Trading is not wired in the wallet yet — this view reads the
-              chain.
+              No position in this market at your Hivemind address yet.
             </Muted>
           )}
         </Card>
@@ -373,5 +573,44 @@ const styles = StyleSheet.create({
     paddingVertical: SPACE[100],
     alignItems: "center",
     marginBottom: SCREEN_GUTTER,
+  },
+  tradeOutcomeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: SPACE[100],
+    marginTop: SPACE[200],
+  },
+  tradeOutcome: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+  },
+  tradeOutcomeSelected: {
+    borderColor: "#f59e0b",
+    backgroundColor: "rgba(245,158,11,0.12)",
+  },
+  tradeOutcomeLabel: {
+    marginTop: SPACE[50],
+  },
+  tradeModeRow: {
+    flexDirection: "row",
+    gap: SPACE[100],
+    marginTop: SPACE[100],
+  },
+  tradeMode: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+  },
+  tradeQuoteRows: {
+    marginTop: SPACE[100],
+    gap: SPACE[50],
+  },
+  tradeNote: {
+    marginTop: SPACE[100],
   },
 });

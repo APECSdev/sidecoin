@@ -124,6 +124,15 @@ jest.mock("../api", () => ({
   __esModule: true,
   satsToBtc: jest.fn((sats: bigint) => String(sats)),
   getTruthcoinMarket: jest.fn(async () => mockMarket),
+  getTruthcoinBestSidechainBlockHash: jest.fn(async () => "ab".repeat(32)),
+  getTruthcoinFundingCoins: jest.fn(async () => [
+    {
+      outpoint: { kind: "deposit", txid: "1058f9e4" + "0".repeat(56), vout: 0 },
+      address: "TMCi4dtasbUgeyxcbAFQ682rUxp",
+      valueSats: 20000000n,
+    },
+  ]),
+  submitTruthcoinTransaction: jest.fn(async () => "cd".repeat(32)),
   getTruthcoinPositions: jest.fn(async (address: string) => ({
     address,
     positions: [
@@ -234,7 +243,7 @@ describe("MarketDetailScreen", () => {
     const { toJSON } = renderScreen();
     const flat = await screenText(toJSON);
     expect(flat).toContain(
-      "No votecoin position in this market at your Hivemind address.",
+      "No position in this market at your Hivemind address yet.",
     );
   });
 
@@ -255,5 +264,63 @@ describe("MarketDetailScreen", () => {
     for (let i = 0; i < 6; i++) await act(async () => {});
     fireEvent.press(getByTestId("market-detail-back"));
     expect(mockGoBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a position end-to-end: pick outcome, quote, buy, receipt", async () => {
+    const { getByTestId, getByLabelText, getByText, toJSON } = renderScreen();
+    for (let i = 0; i < 6; i++) await act(async () => {});
+
+    // The trade card + outcome pickers render on a TRADING market.
+    expect(getByTestId("market-detail-trade")).toBeTruthy();
+    expect(getByTestId("trade-outcome-0")).toBeTruthy();
+    expect(getByTestId("trade-mode-buy")).toBeTruthy();
+
+    // Pick outcome 0 + type 500 shares → the live quote renders with the
+    // SHARED module's own arithmetic on the same fixture prices.
+    fireEvent.press(getByTestId("trade-outcome-0"));
+    await act(async () => {});
+    fireEvent.changeText(getByLabelText("Shares"), "500");
+    for (let i = 0; i < 6; i++) await act(async () => {});
+
+    const { truthcoin } = await import("@sidecoin/shared");
+    const expected = truthcoin.quoteTrade(
+      LIVE_BINARY_MARKET.outcomes.map((o) => o.price),
+      [{ outcome_index: 0, shares: 500 }],
+      LIVE_BINARY_MARKET.beta,
+      LIVE_BINARY_MARKET.trading_fee_rate,
+    );
+
+    let tree = toJSON();
+    let flat = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(flat).toContain(
+      `Cost ${expected.buy_cost_sats.toLocaleString("en-US")} sats`,
+    );
+    expect(flat).toContain(
+      `Fee ${expected.fee_sats.toLocaleString("en-US")} sats`,
+    );
+    expect(flat).toContain(
+      `Net ${expected.net_cost_sats.toLocaleString("en-US")} sats`,
+    );
+
+    // Submit → the write door mock fires → the receipt renders.
+    fireEvent.press(getByText("Buy shares"));
+    for (let i = 0; i < 6; i++) await act(async () => {});
+    const api = jest.requireMock("../api") as {
+      submitTruthcoinTransaction: jest.Mock;
+      getTruthcoinBestSidechainBlockHash: jest.Mock;
+    };
+    expect(api.submitTruthcoinTransaction).toHaveBeenCalledTimes(1);
+    expect(api.getTruthcoinBestSidechainBlockHash).toHaveBeenCalledTimes(1);
+    tree = toJSON();
+    flat = tree && !Array.isArray(tree) ? treeText(tree) : "";
+    expect(flat).toContain("Trade submitted — txid cdcdcdcdcdcd");
+  });
+
+  it("hides the trade card on a settled market", async () => {
+    mockMarket = LIVE_SETTLED_MARKET;
+    const { queryByTestId, toJSON } = renderScreen();
+    const flat = await screenText(toJSON);
+    expect(queryByTestId("market-detail-trade")).toBeNull();
+    expect(flat).toContain("Final prices");
   });
 });

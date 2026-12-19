@@ -207,7 +207,7 @@ function reverseBytes(bytes: Uint8Array): Uint8Array {
 }
 
 /** borsh of one outpoint — u8 ordinal + variant fields (v1.0.1). */
-function encodeOutPoint(out: TruthcoinOutPoint): Uint8Array {
+export function encodeOutPoint(out: TruthcoinOutPoint): Uint8Array {
   const w = new BorshWriter();
   switch (out.kind) {
     case "regular":
@@ -233,7 +233,7 @@ function encodeOutPoint(out: TruthcoinOutPoint): Uint8Array {
 /** The JSON-RPC form of one outpoint (serde externally-tagged enum; the
  * Deposit variant's bitcoin::OutPoint serializes as its display
  * STRING "txid:vout" — live-verified on the wire). */
-function outPointJson(out: TruthcoinOutPoint): unknown {
+export function outPointJson(out: TruthcoinOutPoint): unknown {
   switch (out.kind) {
     case "regular":
       return { Regular: { txid: out.txid, vout: out.vout } };
@@ -258,7 +258,7 @@ export interface BallotFundingCoin {
   valueSats: bigint;
 }
 
-function encodeAddressB58(address: string, what: string): Uint8Array {
+export function encodeAddressB58(address: string, what: string): Uint8Array {
   const bytes = base58.decode(address);
   if (bytes.length !== 20) {
     throw new Error(`${what}: expected a 20-byte base58 address, got ${address}.`);
@@ -334,7 +334,7 @@ export function newBallotSalt(): Uint8Array {
 // canonical transaction bytes — the txid + signed-message basis
 // ---------------------------------------------------------------------------
 
-interface BallotTxPlan {
+export interface BallotTxPlan {
   inputs: { outpoint: TruthcoinOutPoint; utxoHash: Uint8Array }[];
   outputs: { address: string; valueSats: bigint }[];
   dataOrdinal: number; // 3 SubmitBallot | 4 RevealBallot (v1.0.1)
@@ -354,7 +354,7 @@ export function fundingUtxoHash(coin: BallotFundingCoin): Uint8Array {
   return blake3(w.finish(), { dkLen: 32 });
 }
 
-function canonicalBytes(plan: BallotTxPlan): Uint8Array {
+export function canonicalBytes(plan: BallotTxPlan): Uint8Array {
   const w = new BorshWriter();
   w.vec(plan.inputs.map((input) => {
     const part = new BorshWriter();
@@ -558,7 +558,7 @@ export interface AuthorizationWire {
 }
 
 /** Sign the canonical message with a key, as an authorization JSON. */
-function authorizationJson(
+export function authorizationJson(
   canonical: Uint8Array,
   key: TruthcoinSigningKey,
 ): AuthorizationWire {

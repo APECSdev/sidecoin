@@ -79,4 +79,8 @@ export type {
   SealedBallotBuild,
   TruthcoinOutPoint,
   VoteDecisionType,
+  BuildTradeArgs,
+  ShareDelta,
+  TradeBuild,
+  TradeQuote,
 } from "./truthcoin";

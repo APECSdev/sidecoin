@@ -1219,6 +1219,12 @@ export async function getTruthcoinBlockCount(): Promise<number> {
   return truthcoinRpc<number>("getblockcount", []);
 }
 
+/** The current sidechain tip block hash (get_best_sidechain_block_hash
+ * — allowlisted). Trades must reference a block within 10 of tip. */
+export async function getTruthcoinBestSidechainBlockHash(): Promise<string> {
+  return truthcoinRpc<string>("get_best_sidechain_block_hash", []);
+}
+
 // ---------------------------------------------------------------------------
 // Hivemind (Truthcoin) prediction-market reads — the market UI arc
 // ---------------------------------------------------------------------------
