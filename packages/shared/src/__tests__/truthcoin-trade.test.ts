@@ -168,7 +168,12 @@ describe("buildTrade", () => {
     expect(payload.transaction.inputs).toHaveLength(1);
     expect(payload.transaction.outputs).toEqual([]); // trade txs carry NO outputs
     const trade = payload.transaction.data.Trade;
-    expect(trade.market_id).toBe("f2604c239f8c");
+    // MarketId on the wire is its inner [u8; 6] — a number array, NOT
+    // hex (live-proven: a hex string dies with "expected an array of
+    // length 6" at the node's parse layer).
+    expect(trade.market_id).toEqual([
+      0xf2, 0x60, 0x4c, 0x23, 0x9f, 0x8c,
+    ]);
     expect(trade.deltas).toEqual([{ outcome_index: 0, shares: 500 }]);
     expect(trade.trader).toBe(traderKey.address);
     expect(trade.max_cost).toBe(62_000);

@@ -382,7 +382,12 @@ export function buildTrade(args: BuildTradeArgs): TradeBuild {
       outputs: [],
       data: {
         Trade: {
-          market_id: marketIdHex,
+          // MarketId deserializes as its inner [u8; 6] (a plain serde
+          // newtype — NOT hex; live-proven A/B against the node: a hex
+          // string dies with "expected an array of length 6", the array
+          // reaches the state layer). The rpc DTO's hex-string ids are a
+          // different layer — never reuse them inside a transaction.
+          market_id: Array.from(marketId),
           deltas: deltas.map((d) => ({
             outcome_index: d.outcome_index,
             shares: d.shares,
