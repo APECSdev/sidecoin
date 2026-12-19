@@ -605,3 +605,70 @@ chain-follow wait, then the first live trade in the market detail
   settled-market hide). 509/509 mobile tests; the end-to-end screen
   test drives a full buy through the mocked write door and pins the
   rendered quote against the SHARED module's own math.
+
+---
+
+## 12. THE TRADING LOOP — LIVE-PROVEN END-TO-END, BOTH DIRECTIONS (2026-12-19, the trade-arc session end)
+
+**THE FULL LOOP ON THE PHONE'S OWN WALLET, every step chain-verified:**
+
+1. **Faucet**: ConnectRPC `hub.v1.FaucetService/DispenseCoins` (the
+   recipe in §11.2) → 0.01 ECX to the wallet's signet L1 address
+   `tb1quwvyn529kjsvy5l5hztmletyea4dtue4acdc0j`, tx `db85e148…`,
+   confirmed at tip 3844.
+2. **M5 deposit** (in-app, two-step review): 0.005 ECX, L1 tx
+   `7662f0d2f9c7725603fb7e5d5c2c311fdc6a6462500579dac32e8e80e4bbbf10`
+   → chain credited the Deposit coin at `3crM7Mm…` (500,000 sats) at
+   block 425 (list_utxos receipt 117→118).
+3. **BUY** (in-app trade card, the AI-model category market
+   `e1bd373bb738`): 500 OpenAI shares, live quote Cost 250 / Fee 1000
+   (the floor) / Net 1250 — the chain APPLIED it: 500 shares at avg
+   0.4983 on `market_positions` + the chain-MINTED change Payout
+   **497,750 sats at the TRADER identity `3G86M5pdT2QVj4ziWscnXrCerYCx`**
+   (500,000 − 1,250 − 1,000 miner fee — exact).
+4. **SELL** (the same session): the 500 shares back, quote Proceeds
+   249 / Fee 1000 / Net 751 (you pay — the fee floor dominates tiny
+   trades, honest) → mempool tx `0bbd2fc5…` (funded by the change
+   coin) → block 435 applied it: position EMPTY, the second change
+   Payout **495,999 sats** (497,750 − 751 − 1,000 — exact).
+5. **UI state after**: the platform balance card reads the merged
+   two-address total ("1 unspent coin at your Hivemind addresses",
+   0.005 ECX), the market position card clears on Refresh.
+
+**Four real bugs found + fixed live en route (all CI-green, each
+box-verified before push):**
+- `e8922cf` — 11 of the 15 live markets are CATEGORY dimensions; the
+  market parser knew only binary/scaled and the detail screen crashed
+  defensively ("unknown kind"). The category member + the
+  'Category — N options' summary branch + a live-captured fixture test.
+- `bfd9e18` — the FIRST real trade died at the node's parse layer:
+  "expected an array of length 6". MarketId's JSON is its inner
+  [u8;6] NUMBER ARRAY (a plain serde newtype), NOT hex — proven by
+  the live A/B (hex → parse error; array → the parse passes every
+  Trade field). One-line payload fix + the test pin.
+- `4baf0bd` — after the buy, the position card read "No position":
+  it queried the index-1 RECEIVE address, but the chain books shares
+  at the Trade.trader (index-0 voter identity). The card now queries
+  the trader + a test pin on the exact queried address.
+- `bf7d9ba` — the same gap class for FUNDING + the platform reads:
+  trade change is minted at the trader, so a follow-up trade had no
+  visible funding and the balance card missed the coin. shared
+  buildTrade now signs each chosen coin with its OWNER (mixed
+  receive+trader funding pinned: both keys sign, no actor proof when
+  a trader coin is chosen — the node's validate_actor_identity rule);
+  takePosition merges both addresses' coins; the platform balance
+  merges both, the portfolio reads the trader.
+- `392c5e0` — Refresh market now also refreshes the position card
+  (a sell that lands while the screen is open must clear on tap —
+  found live at the end of the loop).
+
+**The trade txids**: buy block ~427 (change `bf4ae21a…`), sell
+`0bbd2fc5…` block 435 (change `f7a73b0e…`). Screenshots 01-09 at
+`~/Downloads/APECSdev/trade-arc-review/`.
+
+**The phone is READY FOR THE OWNER'S TEST** (their standing ask): APK
+`8037f25c…` (held 20261218, in-place), the wallet on signet with
+~495,999 chain sats at the trader + ~499,592 L1 sats — enough for a
+few more trades. The trade card: pick an outcome pill → Buy/Sell →
+shares → the live quote → submit. AFTER THE OWNER'S REVIEW: the
+v26.12.18 cut decision (the trading gate is MET — live-proven).

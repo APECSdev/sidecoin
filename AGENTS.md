@@ -2279,3 +2279,30 @@ trade UI on the phone → owner GO → cut v26.12.18 (the bot path — tag +
 release asset app-fdroid-release.apk + checkupdates simulation; the
 recipe is in AGENTS.md). The standing trading gate is now MET in code;
 the votecoin question for VOTING stays open (L2L genesis keys).
+
+--- OPERATIONAL ADDENDUM — 2026-12-19 FIFTH session (THE TRADING LOOP LIVE-PROVEN BOTH DIRECTIONS · phone READY FOR THE OWNER) ---
+
+THE TRADING ARC IS DONE, LIVE, ON CHAIN: faucet → M5 deposit → BUY
+500 shares (category market e1bd373bb738, avg 0.4983) → the
+chain-minted change 497,750 sats at the TRADER identity → SELL the
+shares back → position EMPTY → the second change 495,999 sats —
+every number exact to the sat. Four real bugs found + fixed live en
+route (category dimensions 11/15 markets; the MarketId [u8;6] number
+array at the JSON layer; the position card querying the receive
+address instead of the trader; funding/balance reads missing the
+trader change coins + Refresh not refreshing the position). Commits
+e8922cf → bfd9e18 → 4baf0bd → bf7d9ba → 392c5e0, ALL CI-green
+(runs 50446358127 / 50449220428 / 50450985909 / 50452618547 /
+50454401519), each box-verified (shared 43-file suite, mobile 510
+tsc+jest, wallet/desktop/explorer tsc) BEFORE the push.
+
+THE PHONE IS READY FOR THE OWNER'S TEST RIGHT NOW: APK 8037f25c…
+(held 20261218), wallet on signet, ~495,999 chain sats at the trader
++ ~499,592 L1 sats. THE RELEASE QUESTION: the trading gate (owner
+order: trading wires BEFORE the v26.12.18 cut) is MET and
+live-proven — after the owner's on-device review + GO, cut
+v26.12.18 (the bot path, no MR — the recipe is in AGENTS.md).
+Key wire facts for any future trade work: MarketId JSON = the inner
+[u8;6] number array (never hex); BlockHash JSON = plain hex; Address
+JSON = base58; [u8;N] fields (Hash, salt, decision ids) = number
+arrays. Receipts in handoff §12.
