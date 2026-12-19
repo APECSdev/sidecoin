@@ -118,6 +118,61 @@ const LIVE_SETTLED_MARKET = {
   },
 };
 
+// The live CATEGORY market (the AI-model one — a category dimension's
+// options carry the outcome strings; captured live 2026-12-19 from
+// market_get e1bd373bb738, the shape that crashed the pre-category
+// parser: "A Hivemind market dimension carries an unknown kind.").
+const CATEGORY_OPTIONS = [
+  "OpenAI",
+  "Anthropic",
+  "Google",
+  "Meta",
+  "xAI",
+  "Alibaba",
+  "Mistral",
+  "DeepSeek",
+  "Z.ai",
+  "Moonshot",
+  "Microsoft",
+];
+const LIVE_CATEGORY_MARKET = {
+  market_id: "e1bd373bb738",
+  title: "Which company has best AI model end of 2026?",
+  description:
+    "Resolves to the company owning the highest-ranked model on the Chatbot Arena LLM Leaderboard.",
+  tags: [],
+  creator_address: "46oMeWBx7Hwkw9A7bPgQ1UKJko2B",
+  created_at_height: 343,
+  expires_at_height: null,
+  liquidity_base_sats: 100000000,
+  dimensions: [
+    {
+      dimension_index: 0,
+      decision_id: "80170000",
+      name: "Which company has best AI model end of 2026?",
+      kind: { type: "category", options: CATEGORY_OPTIONS },
+    },
+  ],
+  outcomes: CATEGORY_OPTIONS.map((option, index) => ({
+    outcome_index: index,
+    label: `Which company has best AI model end of 2026?: ${option}`,
+    price: index === 0 || index === 2 ? 0.4983152377386748 : 0.0003743916136278544,
+    volume_sats: index === 0 ? 128472411 : index === 2 ? 100574830 : 0,
+    full_state_index: index,
+    coordinates: [index],
+  })),
+  state: "trading",
+  beta: 1442695.0408889635,
+  treasury_sats: 229047241,
+  total_volume_sats: 229047241,
+  trading_fee_rate: 0.005,
+  step_fee_sats: 10,
+  resolution: null,
+  tx_pow_hash_selector: 0,
+  tx_pow_ordering: 0,
+  tx_pow_difficulty: 0,
+};
+
 let mockMarket: unknown = LIVE_BINARY_MARKET;
 
 jest.mock("../api", () => ({
@@ -216,6 +271,19 @@ describe("MarketDetailScreen", () => {
     // The wallet's position in THIS market (the fixture's positions include
     // f2604c239f8c): shares + price render (toLocaleString commas).
     expect(flat).toContain("1,000,000 shares");
+  });
+
+  it("parses + renders the live CATEGORY market (11 options, no unknown-kind crash)", async () => {
+    mockMarket = LIVE_CATEGORY_MARKET;
+    const { toJSON } = renderScreen();
+    const flat = await screenText(toJSON);
+    expect(flat).toContain("Which company has best AI model end of 2026?");
+    expect(flat).toContain("Category \u2014 11 options");
+    // The category outcome labels come from the wire, priced honestly.
+    expect(flat).toContain("Which company has best AI model end of 2026?: OpenAI");
+    expect(flat).toContain("49.83%");
+    // The trade card is present on the category market too.
+    expect(flat).toContain("Take a position");
   });
 
   it("renders the settled market's resolution summary", async () => {

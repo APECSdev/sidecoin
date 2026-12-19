@@ -341,7 +341,9 @@ export function MarketDetailScreen(): React.JSX.Element {
                 <Muted>
                   {dimension.kind.type === "binary"
                     ? `Binary — ${dimension.kind.lower_label} / ${dimension.kind.upper_label}`
-                    : `Scaled ${dimension.kind.min.toLocaleString("en-US")}–${dimension.kind.max.toLocaleString("en-US")} (step ${dimension.kind.increment.toLocaleString("en-US")}${dimension.kind.unit ? ` ${dimension.kind.unit}` : ""})`}
+                    : dimension.kind.type === "category"
+                      ? `Category — ${dimension.kind.options.length} options`
+                      : `Scaled ${dimension.kind.min.toLocaleString("en-US")}–${dimension.kind.max.toLocaleString("en-US")} (step ${dimension.kind.increment.toLocaleString("en-US")}${dimension.kind.unit ? ` ${dimension.kind.unit}` : ""})`}
                 </Muted>
               </View>
             ))}

@@ -1234,7 +1234,8 @@ export async function getTruthcoinBestSidechainBlockHash(): Promise<string> {
 // docs/HANDOFF-SIDECOIN-20261219-HIVEMIND-RELAUNCH-MARKETS-LIVE.md.
 // All of these are adapter-allowlisted reads; every wire shape below was
 // captured from the live chain (market_list, market_get — binary, scaled,
-// multi-dimension cartesian outcomes, a settled market's resolution —
+// category, multi-dimension cartesian outcomes, a settled market's
+// resolution —
 // market_positions populated AND empty, votecoin_balance, decision_status,
 // decision_list).
 
@@ -1251,7 +1252,9 @@ export interface TruthcoinMarketSummary {
   created_at_height: number;
 }
 
-/** One dimension's kind — binary or scaled (live-verified shapes). */
+/** One dimension's kind — binary, scaled, or category (live-verified
+ * shapes; category captured live on the 11-outcome AI-model market
+ * e1bd373bb738, 2026-12-19). */
 export type TruthcoinMarketDimensionKind =
   | {
       type: "binary";
@@ -1266,6 +1269,10 @@ export type TruthcoinMarketDimensionKind =
       unit: string | null;
       lower_label: string;
       upper_label: string;
+    }
+  | {
+      type: "category";
+      options: string[];
     };
 
 /** One resolution dimension of a market. */
@@ -1403,12 +1410,26 @@ function parseMarketSummary(raw: unknown): TruthcoinMarketSummary {
   };
 }
 
-/** Parse one dimension's kind — binary and scaled are the two live shapes. */
+/** Parse one dimension's kind — binary, scaled, and category are the
+ * live shapes. */
 function parseDimensionKind(
   raw: unknown,
 ): TruthcoinMarketDimensionKind {
   const record = raw as Record<string, unknown>;
   const type = record.type;
+  if (type === "category") {
+    const options = Array.isArray(record.options)
+      ? record.options.filter(
+          (option): option is string => typeof option === "string",
+        )
+      : [];
+    if (options.length === 0 || options.length !== (record.options as unknown[]).length) {
+      throw new Error(
+        "A Hivemind category dimension carries a malformed options list.",
+      );
+    }
+    return { type: "category", options };
+  }
   if (type === "binary") {
     return {
       type: "binary",
