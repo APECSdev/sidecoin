@@ -157,6 +157,35 @@ export function MarketDetailScreen(): React.JSX.Element {
     };
   }, [market, tradeOutcome, tradeSell, tradeShares]);
 
+  // The wallet's position IN THIS MARKET, best-effort: without a stored
+  // wallet the card renders its honest empty state, never an error.
+  // Positions live at the TRADER identity (index-0 voter address), not
+  // the index-1 receive address — the chain books the share account at
+  // the Trade.trader (live-proven on the first trade). Refreshable with
+  // the market (a sell that lands while the screen is open must clear
+  // on Refresh).
+  const loadPosition = useCallback(async (): Promise<void> => {
+    try {
+      const wallet = await loadWallet();
+      if (!wallet) {
+        setPosition(null);
+        return;
+      }
+      const trader = truthcoinTraderAddress(wallet.mnemonic);
+      const positions = await getTruthcoinPositions(trader);
+      setPosition(
+        positions.positions.find((p) => p.market_id === marketId) ??
+          null,
+      );
+    } catch {
+      setPosition(null);
+    }
+  }, [marketId]);
+
+  useEffect(() => {
+    void loadPosition();
+  }, [loadPosition]);
+
   /** Build + sign + submit the reviewed trade (client-side signing —
    * the node never sees a key; refusals surface verbatim). */
   const submitTrade = useCallback(async (): Promise<void> => {
@@ -185,44 +214,17 @@ export function MarketDetailScreen(): React.JSX.Element {
       setTradeReceipt(review.txid);
       setTradeShares("");
       setTradeQuote(null);
-      await load(); // refresh prices + the position card
+      await load(); // refresh prices
+      void loadPosition(); // + the position card
     } catch (e) {
       setTradeError(e instanceof Error ? e.message : String(e));
     } finally {
       setTradeBusy(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tradeBusy, market, tradeOutcome, tradeSell, tradeShares, load]);
+  }, [tradeBusy, market, tradeOutcome, tradeSell, tradeShares, load, loadPosition]);
 
-  // The wallet's position IN THIS MARKET, best-effort: without a stored
-  // wallet the card renders its honest empty state, never an error.
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const wallet = await loadWallet();
-        if (!wallet) {
-          if (!cancelled) setPosition(null);
-          return;
-        }
-        // Positions live at the TRADER identity (index-0 voter address),
-        // not the index-1 receive address — the chain books the share
-        // account at the Trade.trader (live-proven on the first trade).
-        const trader = truthcoinTraderAddress(wallet.mnemonic);
-        const positions = await getTruthcoinPositions(trader);
-        if (cancelled) return;
-        setPosition(
-          positions.positions.find((p) => p.market_id === marketId) ??
-            null,
-        );
-      } catch {
-        if (!cancelled) setPosition(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [marketId]);
+
 
   const trading = (market?.state ?? "").toLowerCase() === "trading";
 
@@ -508,7 +510,10 @@ export function MarketDetailScreen(): React.JSX.Element {
         accessibilityRole="button"
         testID="market-detail-refresh"
         disabled={busy}
-        onPress={() => void load()}
+        onPress={() => {
+          void load();
+          void loadPosition();
+        }}
         style={styles.refreshButton}
       >
         <Muted>{busy ? "Reading…" : "Refresh market"}</Muted>
