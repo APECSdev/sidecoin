@@ -345,11 +345,13 @@ export function buildTrade(args: BuildTradeArgs): TradeBuild {
   dataFields[off] = 0; off += 1; // tx_pow_nonce: None
   dataFields.set(prevBlock, off);
 
-  const hasActorProof = funding.every((c) => c.address !== traderKey.address);
+  // The fee estimate stays conservative: proof-inclusive whenever ANY
+  // funding coin sits away from the trader (over-estimates only the
+  // 104-byte auth, never under-pays).
   const minerFee = tradeMinerFeeSats(
     Math.max(1, funding.length),
     deltas.length,
-    hasActorProof,
+    funding.every((c) => c.address !== traderKey.address),
   );
   const required = (maxCostSats > 0n ? maxCostSats : 0n) + minerFee;
   const chosen = selectFunding(funding, required);
@@ -365,10 +367,19 @@ export function buildTrade(args: BuildTradeArgs): TradeBuild {
   };
   const canonical = canonicalBytes(plan);
 
-  const authorizations = chosen.map(() =>
-    authorizationJson(canonical, fundingKey),
+  // Each chosen coin signs with the key that OWNS it — the funding set
+  // can mix receive-address (index 1) coins and trade-change coins at
+  // the trader identity (index 0), where the chain mints them.
+  const authorizations = chosen.map((coin) =>
+    authorizationJson(
+      canonical,
+      coin.address === traderKey.address ? traderKey : fundingKey,
+    ),
   );
-  const actorProof = hasActorProof
+  // The actor proof is required only when NO CHOSEN input belongs to the
+  // trader (the node's validate_actor_identity) — a chosen trader coin
+  // already proves the actor.
+  const actorProof = chosen.every((c) => c.address !== traderKey.address)
     ? authorizationJson(canonical, traderKey)
     : null;
 

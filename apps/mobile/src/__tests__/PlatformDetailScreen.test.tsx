@@ -263,8 +263,10 @@ jest.mock("../api", () => ({
   ]),
   getTruthcoinPositions: jest.fn(async (address: string) => ({
     address,
+    // The populated fixture lives at the TRADER identity (index 0) —
+    // shares land there, never at the receive address.
     positions:
-      address === "TMCi4dtasbUgeyxcbAFQ682rUxp"
+      address === "3YnVG4jVEYvX5NSextxCqV9VE11n"
         ? [
             {
               market_id: "f2604c239f8c",
@@ -279,10 +281,10 @@ jest.mock("../api", () => ({
             },
           ]
         : [],
-    total_value: address === "TMCi4dtasbUgeyxcbAFQ682rUxp" ? 355.5580236926458 : 0,
-    total_cost_basis: address === "TMCi4dtasbUgeyxcbAFQ682rUxp" ? 355.5580236926458 : 0,
+    total_value: address === "3YnVG4jVEYvX5NSextxCqV9VE11n" ? 355.5580236926458 : 0,
+    total_cost_basis: address === "3YnVG4jVEYvX5NSextxCqV9VE11n" ? 355.5580236926458 : 0,
     total_unrealized_pnl: 0,
-    active_markets: address === "TMCi4dtasbUgeyxcbAFQ682rUxp" ? 1 : 0,
+    active_markets: address === "3YnVG4jVEYvX5NSextxCqV9VE11n" ? 1 : 0,
     last_updated_height: 345,
   })),
   getTruthcoinVotecoinBalance: jest.fn(async () => 0),
@@ -403,6 +405,10 @@ jest.mock("../truthcoin/service", () => ({
     depositString: "s13_TMCi4dtasbUgeyxcbAFQ682rUxp_7ef0ed",
     index: 1,
   })),
+  // The REAL index-0 trader identity for the fixture mnemonic.
+  truthcoinTraderAddress: jest.fn(
+    () => "3YnVG4jVEYvX5NSextxCqV9VE11n",
+  ),
   buildTruthcoinDeposit: jest.fn(),
   broadcastTruthcoinDeposit: jest.fn(),
 }));
@@ -902,7 +908,7 @@ describe("PlatformDetailScreen", () => {
     // raw sats, so the card reads "20000000 ECX" under the mock (the real
     // formatter renders "0.20 ECX" on device — format.test.ts pins it).
     expect(flat).toContain("20000000 ECX");
-    expect(flat).toContain("1 unspent coin at this address");
+    expect(flat).toContain("1 unspent coin at your Hivemind addresses");
   });
 
   it("shows the live chain height + balance on the truthcoin main-screen metrics", async () => {
@@ -915,7 +921,7 @@ describe("PlatformDetailScreen", () => {
     const flat = tree && !Array.isArray(tree) ? treeText(tree) : "";
     expect(flat).toContain("3043");
     expect(flat).toContain("Live signet chain");
-    expect(flat).toContain("Unspent coins at your address");
+    expect(flat).toContain("Unspent coins at your Hivemind addresses");
     // The market UI arc is LIVE (2026-12-19): the Markets + Decisions tiles
     // read the relaunched chain — 2 trading of 3 mocked markets, and the
     // current voting period from decision_status.

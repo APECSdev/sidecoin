@@ -91,6 +91,7 @@ import {
   broadcastTruthcoinDeposit,
   buildTruthcoinDeposit,
   truthcoinReceiveAddress,
+  truthcoinTraderAddress,
   TRUTHCOIN_NETWORK_STATUS_NOTE,
   type TruthcoinDepositBuild,
 } from "../truthcoin/service";
@@ -301,6 +302,9 @@ export function PlatformDetailScreen(): React.JSX.Element {
     address: string;
     depositString: string;
     index: number;
+    /** The index-0 TRADER identity — shares + trade change coins land
+     * there (never at the receive address). */
+    traderAddress: string;
   } | null>(null);
   const [truthcoinReceiveError, setTruthcoinReceiveError] = useState<string | null>(null);
   const [truthcoinBalance, setTruthcoinBalance] = useState<TruthcoinBalance | null>(null);
@@ -492,15 +496,22 @@ export function PlatformDetailScreen(): React.JSX.Element {
    * the client-derived address) + the chain height (getblockcount).
    * Refreshable; failures surface honestly on the card. */
   const loadTruthcoinLive = useCallback(
-    async (address: string): Promise<void> => {
+    async (address: string, traderAddress: string): Promise<void> => {
       setTruthcoinBalanceBusy(true);
       setTruthcoinBalanceError(null);
       try {
-        const [balance, height] = await Promise.all([
+        // The wallet's transparent Hivemind wealth spans BOTH addresses:
+        // deposits at the receive (index 1) address, trade change minted
+        // at the trader identity (index 0). Merge for the honest total.
+        const [receiveSide, traderSide, height] = await Promise.all([
           getTruthcoinBalance(address),
+          getTruthcoinBalance(traderAddress),
           getTruthcoinBlockCount(),
         ]);
-        setTruthcoinBalance(balance);
+        setTruthcoinBalance({
+          coins: [...receiveSide.coins, ...traderSide.coins],
+          totalSats: receiveSide.totalSats + traderSide.totalSats,
+        });
         setTruthcoinChainHeight(height);
       } catch (e) {
         setTruthcoinBalance(null);
@@ -544,12 +555,15 @@ export function PlatformDetailScreen(): React.JSX.Element {
    * positions envelope (market_positions) + the votecoin balance. An
    * empty portfolio is honest, not an error. */
   const loadTruthcoinPortfolio = useCallback(
-    async (address: string): Promise<void> => {
+    async (traderAddress: string): Promise<void> => {
       setTruthcoinPortfolioError(null);
       try {
+        // Shares AND votecoin live at the index-0 voter/trader identity —
+        // never at the receive address (the first live trade proved the
+        // share account sits at the trader).
         const [positions, votecoinBalance] = await Promise.all([
-          getTruthcoinPositions(address),
-          getTruthcoinVotecoinBalance(address),
+          getTruthcoinPositions(traderAddress),
+          getTruthcoinVotecoinBalance(traderAddress),
         ]);
         setTruthcoinPositions(positions);
         setTruthcoinVotecoinBalance(votecoinBalance);
@@ -575,11 +589,12 @@ export function PlatformDetailScreen(): React.JSX.Element {
         return;
       }
       const receive = truthcoinReceiveAddress(wallet.mnemonic);
-      setTruthcoinReceive(receive);
+      const traderAddress = truthcoinTraderAddress(wallet.mnemonic);
+      setTruthcoinReceive({ ...receive, traderAddress });
       setTruthcoinReceiveError(null);
       await Promise.all([
-        loadTruthcoinLive(receive.address),
-        loadTruthcoinPortfolio(receive.address),
+        loadTruthcoinLive(receive.address, traderAddress),
+        loadTruthcoinPortfolio(traderAddress),
       ]);
     } catch (e) {
       setTruthcoinReceiveError(e instanceof Error ? e.message : String(e));
@@ -1047,7 +1062,7 @@ export function PlatformDetailScreen(): React.JSX.Element {
           label: "Platform Balance",
           value: truthcoinBalance ? satsToBtc(truthcoinBalance.totalSats) : "—",
           caption: truthcoinBalance
-            ? "Unspent coins at your address"
+            ? "Unspent coins at your Hivemind addresses"
             : "Live balance unavailable",
         },
         {
@@ -2238,7 +2253,7 @@ export function PlatformDetailScreen(): React.JSX.Element {
                           <Text style={styles.asideBody}>
                             {truthcoinBalance.coins.length} unspent coin
                             {truthcoinBalance.coins.length === 1 ? "" : "s"} at
-                            this address
+                            your Hivemind addresses
                           </Text>
                         ) : null}
                         <Pressable
@@ -2247,7 +2262,10 @@ export function PlatformDetailScreen(): React.JSX.Element {
                           disabled={truthcoinBalanceBusy}
                           onPress={() =>
                             truthcoinReceive
-                              ? void loadTruthcoinLive(truthcoinReceive.address)
+                              ? void loadTruthcoinLive(
+                                  truthcoinReceive.address,
+                                  truthcoinReceive.traderAddress,
+                                )
                               : undefined
                           }
                           style={[styles.outlineButton, styles.soonButton]}
@@ -2749,7 +2767,7 @@ export function PlatformDetailScreen(): React.JSX.Element {
                         testID="truthcoin-positions-summary"
                       >
                         <Text style={styles.eyebrowMuted}>
-                          Portfolio at {truthcoinReceive.address}
+                          Portfolio at {truthcoinReceive.traderAddress}
                         </Text>
                         {truthcoinPositions != null ? (
                           <>
@@ -2822,7 +2840,7 @@ export function PlatformDetailScreen(): React.JSX.Element {
                         onPress={() =>
                           truthcoinReceive
                             ? void loadTruthcoinPortfolio(
-                                truthcoinReceive.address,
+                                truthcoinReceive.traderAddress,
                               )
                             : undefined
                         }

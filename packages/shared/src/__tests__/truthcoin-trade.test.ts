@@ -188,6 +188,52 @@ describe("buildTrade", () => {
     expect(built.txid).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it("signs mixed funding per-owner: trader change coins sign with the trader key and cover the actor", () => {
+    // The live follow-up-trade case: after the first trade the chain mints
+    // the change at the TRADER identity, so the funding set mixes
+    // receive-address coins and trader change coins. Each coin signs with
+    // its owner; a chosen trader coin already proves the actor, so NO
+    // separate actor proof attaches.
+    const traderKey = deriveTruthcoinSigningKey(MNEMONIC, TRUTHCOIN_VOTER_ADDRESS_INDEX);
+    const fundingKey = deriveTruthcoinSigningKey(MNEMONIC, TRUTHCOIN_FIRST_ISSUED_INDEX);
+    const built = buildTrade({
+      traderKey,
+      fundingKey,
+      funding: [
+        // Each coin alone is below required (max cost 62,000 + the fee),
+        // so the selection must take BOTH.
+        {
+          outpoint: { kind: "deposit", txid: "11".repeat(32), vout: 0 },
+          address: fundingKey.address,
+          valueSats: 40_000n,
+        },
+        {
+          // The chain-minted trade change: a Payout outpoint at the
+          // trader identity.
+          outpoint: { kind: "payout", hash: "cd".repeat(32), vout: 0 },
+          address: traderKey.address,
+          valueSats: 40_000n,
+        },
+      ],
+      marketIdHex: "f2604c239f8c",
+      deltas: [{ outcome_index: 0, shares: 500 }],
+      maxCostSats: 62_000n,
+      prevBlockHashHex: "ab".repeat(32),
+    });
+
+    const payload = built.payload as {
+      authorizations: { verifying_key: string }[];
+      actor_proof: { verifying_key: string } | null;
+    };
+    // Both keys signed (one authorization per coin, each by its owner).
+    const vks = payload.authorizations.map((a) => a.verifying_key);
+    expect(vks).toHaveLength(2);
+    expect(new Set(vks).size).toBe(2);
+    // The chosen set includes a trader-owned coin → the actor is proven
+    // by that input's signature → NO separate actor proof.
+    expect(payload.actor_proof).toBeNull();
+  });
+
   it("refuses to build without funding for max cost + miner fee", () => {
     const traderKey = deriveTruthcoinSigningKey(MNEMONIC, TRUTHCOIN_VOTER_ADDRESS_INDEX);
     const fundingKey = deriveTruthcoinSigningKey(MNEMONIC, TRUTHCOIN_FIRST_ISSUED_INDEX);

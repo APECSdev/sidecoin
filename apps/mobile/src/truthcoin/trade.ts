@@ -102,7 +102,15 @@ export async function takePosition(args: TakePositionArgs): Promise<TradeReview>
     mnemonic,
     truthcoin.TRUTHCOIN_FIRST_ISSUED_INDEX,
   );
-  const funding = await getTruthcoinFundingCoins(fundingKey.address);
+  // Trade change is minted at the TRADER identity — after the first
+  // trade the wallet's spendable Hivemind coins span BOTH addresses
+  // (receive deposits + trader change). Merge them so a follow-up trade
+  // can fund from either (the builder signs each coin with its owner).
+  const [receiveCoins, traderCoins] = await Promise.all([
+    getTruthcoinFundingCoins(fundingKey.address),
+    getTruthcoinFundingCoins(traderKey.address),
+  ]);
+  const funding = [...receiveCoins, ...traderCoins];
   if (funding.length === 0) {
     throw new Error(
       "No transparent Hivemind coins to trade with — deposit to the receive " +
