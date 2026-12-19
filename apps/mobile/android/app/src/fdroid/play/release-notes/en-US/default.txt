@@ -1,6 +1,6 @@
-• Hivemind (Truthcoin): LIVE prediction markets — browse every market on the relaunched signet chain, sorted trading-first with volumes and outcome counts, and tap through to the full market view: live outcome prices, dimensions (binary and scaled), fees, treasury, and the resolution on settled markets
-• Hivemind: your votecoin portfolio — positions, share counts, values and P&L read live at your on-device-derived address; the honest empty states show exactly what the chain holds
-• Hivemind: the oracle layer — the current voting period and the period's decision records, read live
+• Hivemind (Truthcoin): LIVE prediction markets — browse every market on the relaunched signet chain, sorted trading-first with volumes and outcome counts, and tap through to the full market view: live outcome prices, dimensions (binary, scaled, and category), fees, treasury, and the resolution on settled markets
+• Take a position: pick an outcome on any live market, Buy or Sell, and see the live LMSR quote (cost, fee, net) as you type — every trade is signed on this device and the chain mints your change coin; your shares and P&L read live at your Hivemind identity
+• Oracle voting: the current period's decision records with client-signed seal and reveal ballots — honestly gated while the wallet holds no votecoin
 • Hivemind: the platform's Markets and Decisions metrics on the main screen are live numbers now, not placeholders
 • The Hivemind chain relaunched under node 1.0.1 on December 16 — the wallet follows the new chain (balances, deposits and market reads all verified end-to-end against it)
 • The overview's dead "Start workflow" card is retired for Hivemind — a real "Browse markets" action opens the live market list

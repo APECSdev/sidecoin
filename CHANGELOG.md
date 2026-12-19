@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 26.12.18 — Sidecoin mobile (Android)
+
+The Hivemind release — prediction markets, live trading, and oracle voting on the relaunched slot-13 chain:
+
+- **Live markets everywhere** — every market on the Hivemind chain, trading-first with volumes and outcome counts; tap through to the full view: live outcome prices, dimensions (binary, scaled, and category), fees, treasury, and the resolution on settled markets
+- **Take a position** — pick an outcome, choose Buy or Sell, and see the live LMSR quote as you type: cost, fee, and net, computed with the same math the chain applies at block time; every trade is signed on this device and the chain mints your change coin
+- **Your positions** — shares, prices, and P&L read live at your on-device-derived Hivemind identity; the honest empty states show exactly what the chain holds
+- **Oracle voting** — the current voting period and its decision records; seal a ballot (blake3 commitment, signed on-device) and reveal it after the period closes — honestly gated while the wallet holds no votecoins
+- **Two-step BIP-300 deposits** into the slot-13 sidechain, with the live chain balance card following your coins across both wallet addresses
+- The Hivemind chain relaunched under node 1.0.1 on December 16 — balances, deposits, market reads, trades, and ballots all verified end-to-end against it
+
 ## 26.12.15 — Sidecoin mobile (Android)
 
 The privacy release — plus Hivemind and a full design-density pass:
